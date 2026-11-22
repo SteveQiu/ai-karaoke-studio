@@ -13,6 +13,7 @@ import {
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { snapshotProtectedCommit } from './release-artifact-verification.mjs'
+import { verifyWindowsInstallerPolicy } from './windows-installer-policy.mjs'
 
 const moduleRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const BUMP_KINDS = new Set(['major', 'minor', 'patch'])
@@ -54,9 +55,9 @@ export function completionInstructions() {
     'That builds NSIS and APPX and does not change package versions.',
     'Optional --zip or --install may be added only with that explicit approval.',
     'Update the version without packaging:',
-    '  npm run release:major',
-    '  npm run release:minor',
-    '  npm run release:patch',
+    '  npm run version:major',
+    '  npm run version:minor',
+    '  npm run version:patch',
     'To prepare a future version without packaging:',
     '  npm run release -- --bump=patch',
     'Preparation exits non-zero, does not package, and is not release completion.',
@@ -761,6 +762,7 @@ function runInherited(command, args, cwd, env = process.env) {
 
 export async function defaultRunSetupBuild(request) {
   const { root, outputRelative, setupName } = request
+  await verifyWindowsInstallerPolicy(root, request.packageJson)
   const node = process.execPath
   const tsc = path.join(root, 'node_modules', 'typescript', 'bin', 'tsc')
   const vite = path.join(root, 'node_modules', 'vite', 'bin', 'vite.js')

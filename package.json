@@ -1,9 +1,11 @@
 {
   "name": "karaoke-studio",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Private, local-AI karaoke creation studio for Windows.",
   "main": "dist-electron/main.js",
-  "author": "Karaoke Studio",
+  "author": {
+    "name": "Karaoke Studio"
+  },
   "license": "UNLICENSED",
   "type": "module",
   "scripts": {
@@ -18,6 +20,7 @@
     "version:major": "node scripts/release-version.mjs --bump=major --version-update",
     "version:minor": "node scripts/release-version.mjs --bump=minor --version-update",
     "version:patch": "node scripts/release-version.mjs --bump=patch --version-update",
+    "verify:installer": "node scripts/windows-installer-policy.mjs",
     "dist": "npm run release --",
     "dist:store": "npm run release --",
     "preview": "vite preview"
@@ -102,7 +105,13 @@
       "artifactName": "${productName}-Setup-${version}.${ext}"
     },
     "nsis": {
+      "useZip": true,
+      "differentialPackage": false,
       "oneClick": false,
+      "perMachine": false,
+      "include": "build/installer.nsh",
+      "uninstallDisplayName": "Karaoke Studio",
+      "deleteAppDataOnUninstall": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true

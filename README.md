@@ -123,6 +123,301 @@ not Windows release/signing approval. The local docs preview remains docs-only.
 
 ## Windows installer
 
+### Rebased source and historical artifacts
+
+The current source and lockfile are **0.4.1**, with the local installer fixes
+integrated onto the rebased 0.4.0 source from `origin/main`. This patch update did
+not build, install, sign, or publish a new 0.4.1 installer. The retained local
+0.3.7 download and measurements below describe that historical artifact only;
+its filename, version, and hashes
+are unchanged. They do not verify the updated 0.4.1 source or the separately pinned
+upstream 0.4.0 website download. Any future build needs fresh source review and
+exact-artifact verification; historical 0.3.7 approval does not transfer.
+
+### Local downloads and 0.3.7 verification status
+
+- Built and locally verified repair setup:
+  [Karaoke Studio-Setup-0.3.7.exe](release/Karaoke%20Studio-Setup-0.3.7.exe).
+  The versioned file is `release\0.3.7\Karaoke Studio-Setup-0.3.7.exe`; the top-level
+  alias has the same SHA-256 recorded below.
+- Retained older setup: [Karaoke Studio-Setup-0.3.5.exe](release/Karaoke%20Studio-Setup-0.3.5.exe).
+- Retained, **rejected for incomplete installed payload**:
+  [Karaoke Studio-Setup-0.3.6.exe](release/Karaoke%20Studio-Setup-0.3.6.exe).
+  Its versioned file is `release\0.3.6\Karaoke Studio-Setup-0.3.6.exe`; the top-level
+  hardlink has the same SHA-256. These are existing local files, not hosted HTTPS downloads.
+
+Tank approved the exact 0.3.7 source before this build. The local build and authorized
+normal silent upgrade checks below passed; **final Tank exact-artifact/installed review
+is still pending**. No 0.3.7 signing, publication, APPX build, or Store submission occurred.
+
+The 0.3.7 revision retains every dependency asset and switches the standard NSIS
+application archive to ZIP (`nsis.useZip: true`, `nsis.differentialPackage: false`).
+Both options are necessary: the installed electron-builder otherwise continues
+creating a 7z archive when differential packaging is enabled, even with `useZip`.
+ZIP uses Deflate and the builder's standard `nsisunz` extraction path, avoiding the
+ARM64 BCJ codec used by exactly the eleven missing 0.3.6 assets. No custom extractor,
+dependency-file exclusion, parity-check waiver, or third-party installer is added.
+Differential update archives are disabled; the full local setup remains supported.
+Silent scope selection, branding, app GUID, and data-preservation settings are unchanged.
+`npm run verify:installer` now also requires this exact archive-option pair and rejects
+either option being removed or changed before a build begins.
+
+### Measured 0.3.7 build and normal silent upgrade
+
+Plain `npm run release` exited **0**, building only the local **x64 NSIS** setup with
+publishing disabled and leaving the 0.3.5/0.3.6 artifacts intact:
+
+```text
+File: C:\git\ai-karaoke-studio\release\0.3.7\Karaoke Studio-Setup-0.3.7.exe
+Bytes: 467232632
+SHA256: bdebb532c6f8f469450eacdde69e9e2043f3e303d7313327c218cc10152d0906
+Authenticode: NotSigned
+```
+
+- Exact EXE extraction yielded one application **ZIP**, the standard NSIS resources/
+  plugins, and the generated Karaoke Studio uninstaller. All **555/555** application
+  files matched `release\0.3.7\win-unpacked` by path, size, and SHA-256.
+  Packaged ASAR metadata reports **0.3.7**; all **33** compiled renderer/Electron
+  outputs matched it. The embedded `nsisunz.dll` matched Tank's reviewed tool hash.
+- The package secret scanner found **zero findings** across the exact extracted
+  application tree (**555 files**) and ASAR view (**6,615 file entries**).
+  Payload executables were only Karaoke Studio, functional Windows FFmpeg, and
+  electron-builder's elevation helper; no unrelated installer/product was observed.
+  This is not antivirus/SmartScreen certification or warning-clearance proof.
+- Within the user's explicit permission, that exact EXE ran with **`/S` only** against
+  the normal existing per-user **0.3.6** installation, not a test `/D` directory.
+  It exited **0**. No installer dialogs or automatically launched app were observed
+  in native process/window snapshots sampled every **20ms**, including three seconds
+  after exit. Shorter-lived events can evade sampling.
+- The same existing HKCU ARP entry now reports **DisplayName: Karaoke Studio**,
+  **Publisher: Karaoke Studio**, **DisplayVersion: 0.3.7** and the unchanged normal
+  install location. `UninstallString` targets `Uninstall Karaoke Studio.exe` with
+  `/currentuser`; `QuietUninstallString` adds `/S`. HKCU/HKLM comparison found exactly
+  that expected entry changed, **zero added or removed products**, and **zero matching
+  HKLM product registrations**. The quiet command was inspected, not executed.
+- Installed application parity is now **555/555**, with **zero missing or changed
+  files**, including **all eleven formerly omitted ARM64 ONNX assets**. The only
+  additional installed file is the generated uninstaller, byte-identical to the
+  exact setup's uninstaller. Installed ASAR is byte-identical to the candidate:
+  `82316d400130f9421564ce13df70a8a90deeb38850f333a4ef6715290dcd06cf`.
+  ASAR app version is **0.3.7**; the installed executable's Windows product version
+  is **0.3.7.0**.
+- Both installed **x64 ONNX native bindings** (1.23.0 and nested 1.21.0) initialized
+  successfully and constructed tensors under installed Electron **38.8.6**, using
+  Electron-as-Node and an isolated QA profile. This is not a rendered normal-app,
+  playback, processing, or model-inference acceptance test.
+- All **82 user-data files (943,444,456 bytes)** retained identical paths, sizes,
+  and SHA-256 values across the stopped-state upgrade, before any relaunch.
+  No private file contents were printed. The app was not previously running, so
+  no user process was closed or relaunched; it remains stopped as before.
+- All **32** Tank-bound source/dependency/tool checks matched immediately before
+  build, after build, and after upgrade/native verification. README was intentionally
+  updated only afterward, separately from the unchanged approved packaging inputs.
+  Preexisting lockfile removals, installer policy, and release scripts were preserved.
+
+Reproducible scripts, exact hashes, scans, installed inventories, private hash-only data
+inventories, ARP snapshots, and monitoring evidence are under ignored
+`qa\installer-0.3.7\`, principally `artifact-verification.json`,
+`authorized-upgrade.json`, `installed-verification.json`, and `bindings-*.json`.
+Clean install, standalone quiet uninstall, retained-data uninstall/reinstall,
+interactive/all-users/HKLM-only scope, offline/network-disabled setup, services/tasks/
+browser changes, shortcuts, and rendered app acceptance remain untested and require a
+disposable account/VM. Never uninstall the normal user's app for those tests.
+The unsigned local download is not an immutable hosted HTTPS Store URL; signing,
+hosting, Partner Center identity, and final independent review remain separate gates.
+
+### Bounded archive compatibility check (not an installation)
+
+Using the exact retained 0.3.6 archive, a hash-identical copy of its embedded
+`nsis7z.dll`, and the installed builder's unchanged
+`decompress` macro/plugins, a QA-only extractor reproduced **544/555** files and
+exactly the same eleven missing ARM64-BCJ entries. A ZIP generated by the builder's
+archive helper from the same existing stage extracted **555/555**, with zero missing,
+extra, or changed-content files by path and SHA-256. The ZIP integrity test and
+**30/30** focused source/configuration tests passed, including actual builder format
+selection, synchronized manifests, preserved lockfile edits, silent-launch handling,
+and fail-closed rejection of either archive option reverting.
+
+This demonstrates the legacy 7z extraction-path incompatibility and the supported ZIP
+alternative. That earlier test alone was not a completed 0.3.7 installer test; the
+subsequent production build and normal-upgrade measurements are recorded above.
+The earlier test compiled only QA extraction
+harnesses with external archives under ignored `qa\installer-0.3.7\`; it did not build a
+production setup, register a product, run the normal installer/app, or access user data.
+The 0.3.6 setup and stage stayed unchanged. Reproducible scripts, tool/template hashes,
+archive logs, and path/hash comparison results are in
+`qa\installer-0.3.7\archive-compatibility.json` and `source-policy.log`.
+The retained extraction-only evidence does not replace final independent review of
+the subsequently built and installed 0.3.7 artifact.
+
+### Retained 0.3.6 measurements
+
+The following historical measurements describe the retained, **rejected 0.3.6**.
+They are not current installation status; 0.3.7 repaired its eleven-file omission.
+
+Version 0.3.6 configures explicit Add/Remove Programs **DisplayName: Karaoke Studio**,
+**Publisher: Karaoke Studio**, and **DisplayVersion: 0.3.6**. Publisher comes from
+the explicit `author.name` through electron-builder's standard `COMPANY_NAME` and
+registry writer; `nsis.uninstallDisplayName` supplies DisplayName. This is existing
+product branding, not an assertion of a legal certificate identity.
+
+The installed electron-builder templates were inspected: `/S` is supported, assisted
+setup does not launch the app silently unless explicitly given `--force-run`, and
+the standard uninstaller records `QuietUninstallString`. Previously, automatic scope
+selection could choose an existing all-users install. The new small NSIS include makes
+plain `/S` current-user even in that case, while retaining explicit `/allusers` and
+interactive scope/upgrade handling. `/currentuser` is recommended for Store EXE install
+parameters. Existing per-user install locations, `/D` overrides, shortcut handling,
+the app GUID, and default user-data preservation remain under electron-builder.
+No post-install launch override or replacement installer/uninstaller is added.
+
+`npm run verify:installer` checks synchronized versions, branded registration inputs,
+the reviewed scope-only include, and the standalone app-only installer configuration.
+Both the normal local setup build and approval-gated packaging run this production
+check before packaging. It rejects downloader targets, root and Windows-specific
+`extraFiles`/`extraResources`, Windows `files` overrides, inherited/automatic builder
+presets, extra packaging hooks, and unreviewed NSIS customization. The release commands
+use package.json's `build` configuration with only an output-directory CLI override;
+that configuration takes precedence over auto-discovered electron-builder config files.
+This is **source/configuration verification**, not proof of installer runtime or Store
+compliance. Static checks and the explicitly authorized normal per-user silent
+upgrade checks below passed. Full installed-payload equivalence failed Tank's review;
+clean-install, standalone uninstall, and other scope/runtime tests remain pending.
+No 0.3.6 signing, publication, or submission has occurred; the existing 0.3.5 download
+is unchanged.
+
+### Historical 0.3.6 artifact checks
+
+After Tank's independent 34/34 source approval, plain `npm run release` exited **0**
+and built only the local x64 NSIS setup with publishing disabled:
+
+```text
+File: C:\git\ai-karaoke-studio\release\0.3.6\Karaoke Studio-Setup-0.3.6.exe
+Bytes: 340827760
+SHA256: d7e18ddebc80f4ebe526d33b51fab6c72a1cd06d3db6e03872b393103d071331
+Authenticode: NotSigned
+```
+
+- Extracting this exact EXE without executing it yielded one application archive,
+  standard NSIS plugins/wizard resources, and Karaoke Studio's uninstaller.
+  All **555** extracted application files matched the generated `win-unpacked` tree
+  by path and SHA-256. Packaged ASAR metadata is `karaoke-studio` **0.3.6**;
+  all **33** current compiled renderer/Electron outputs matched the ASAR.
+- Application payload executables were only `Karaoke Studio.exe`, the functional
+  Windows FFmpeg dependency, and electron-builder's elevation helper. No unrelated
+  installer or extra application payload was observed. Existing ONNX dependencies
+  still contain Linux/macOS/ARM64 native runtime assets; these are not extra installers.
+- The existing package secret scanner found **zero findings** across the extracted
+  payload (**555 files**) and ASAR view (**6,615 file entries**).
+  This is not antivirus/SmartScreen certification or proof that scanner warnings cleared.
+- Reviewed package/lock, installer include, policy, and release scripts stayed
+  byte-identical through build and artifact verification. README was then updated
+  with these results. The original lockfile removals and 0.3.5 artifact were preserved.
+
+### Historical 0.3.6 silent upgrade measurements
+
+The initial shared-GUID safety blocker was resolved by the user's explicit
+authorization to upgrade their normal installed app silently while preserving data.
+The exact hashed EXE above ran with **`/S` only**, using the existing per-user install
+location, not an isolated `/D`. The installer exited **0**.
+
+- No visible installer windows or application starts were observed during sampled
+  monitoring, including three seconds after installer exit. Native process/window
+  snapshots used a 20ms sampling interval; WMI process-start tracing was unavailable.
+  Processes/windows shorter than the sampling interval could evade observation.
+- After that historical upgrade, the HKCU uninstall entry reported **DisplayName: Karaoke Studio**,
+  **Publisher: Karaoke Studio**, and **DisplayVersion: 0.3.6**. Its unchanged normal
+  install location is recorded in the companion `HKCU\Software\<app GUID>` key
+  (the uninstall entry itself does not expose an `InstallLocation` value).
+  `UninstallString` targets `Uninstall Karaoke Studio.exe` with `/currentuser`;
+  `QuietUninstallString` is that same command plus `/S`. Both commands target the
+  existing normal application directory; the uninstaller executable exists.
+- Full HKCU/HKLM ARP comparison found exactly the expected existing Karaoke Studio
+  entry changed, **zero additional products**, zero removed entries, and no matching
+  HKLM product registration.
+- All **82** user-data files (**943,444,456 bytes**) retained identical file paths,
+  sizes, and SHA-256 values across the upgrade, measured before any possible relaunch.
+  Only private local hash inventories were recorded, not file contents. The app was
+  not running before upgrade, so no process was closed or relaunched. Renderer
+  readiness and launched application behavior were therefore not exercised.
+- Installed ASAR is byte-identical to the exact candidate's ASAR and reports
+  **0.3.6**; SHA-256:
+  `96e3cd1480974be47d1d79579a73fd4b42e58cd543eff2339f4033de8be818f5`.
+  **544/555** candidate application files matched installed paths/hashes, with zero
+  changed-content files. **11 ARM64 ONNX native dependency files were absent** across
+  Windows, Linux, and macOS dependency directories. The missing files are not x64
+  assets, but this is still a real full-payload equivalence gap: Tank rejected the
+  release. Installer exit 0 must not be treated as proof of complete extraction.
+  The sole additional installed file is Karaoke Studio's generated uninstaller.
+
+No standalone uninstall was authorized or executed: the quiet-uninstall command was
+**inspected only**. Fresh `/S /D` installation, offline/network-disabled setup,
+interactive/upgrade/all-users behavior, retained-data uninstall/reinstall, shortcuts,
+services, tasks, browser-change checks, and launched installed runtime remain
+manual/pending in a disposable account/VM. An isolated `/D` alone still does not
+isolate the shared application registry GUID. Tank's exact installed-artifact review
+rejected 0.3.6; a fresh reviewed candidate must address the installed-payload gap.
+
+Evidence is retained under ignored `qa\installer-0.3.6\switch-authorized-upgrade.json`
+and `switch-installed-verification.json`, alongside the historical static evidence,
+extraction logs, registry snapshots, and private data hash inventories. No APPX was
+produced; Store identity, signing, hosted download, and submission remain unresolved.
+
+### Manual installer verification after review/build
+
+The following 0.3.7 examples apply to the retained historical candidate. For a
+future reviewed build, use its actual versioned path, version, and new hash;
+do not relabel the retained installer or reuse its acceptance evidence.
+
+Use a disposable Windows account/VM with no real Karaoke Studio installation or data.
+An isolated `/D` alone is **not sufficient isolation**: the same application GUID can
+still upgrade a registered per-user install. Keep all test scripts, profiles, screenshots,
+registry snapshots, and reports under ignored root `qa\`; never use the normal user's
+profile or stop their app.
+
+1. Only after review and separately authorized packaging, record the exact 0.3.7
+   candidate SHA-256 and Authenticode status. With networking disabled,
+   run this silent install from PowerShell in the disposable account:
+
+   ```powershell
+   $setup = (Resolve-Path 'release\Karaoke Studio-Setup-0.3.7.exe').Path
+   Get-FileHash $setup -Algorithm SHA256
+   Get-AuthenticodeSignature $setup
+   $install = 'C:\git\ai-karaoke-studio\qa\installer-0.3.7\installed'
+   $process = Start-Process -FilePath $setup -ArgumentList "/S /currentuser /D=$install" -PassThru
+   if (-not $process.WaitForExit(120000)) { throw 'Installer timed out' }
+   if ($process.ExitCode -ne 0) { throw "Installer exit: $($process.ExitCode)" }
+   ```
+
+   `/S` is case-sensitive; `/D` must be last and its value must not be quoted.
+   Verify no installer dialogs, no automatically launched app, and no setup downloads.
+   In additional disposable snapshots, test plain `/S` fresh install and with an existing
+   HKLM-only install: it must install current-user, not upgrade the HKLM installation.
+   Explicit `/allusers` remains opt-in and may request UAC.
+2. In **Settings → Apps → Installed apps** or **Add/Remove Programs**, confirm the exact
+   name **Karaoke Studio**, publisher **Karaoke Studio**, and version **0.3.7**.
+   Inspect the matching entry under
+   `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall` (electron-builder uses its
+   generated GUID, not the appId as the key). Verify InstallLocation, DisplayIcon,
+   UninstallString, and QuietUninstallString target this test install. Confirm silent
+   per-user setup did not add/change an HKLM entry.
+3. Snapshot installed applications, shortcuts, services, scheduled tasks, and browser
+   settings before/after. Require only Karaoke Studio and its functional runtime assets;
+   no offers, unrelated programs, secondary installers, browser changes, or bundled ads.
+   The configuration check does not replace this package-backed comparison.
+4. In the VM, install the retained 0.3.5 setup first, create a disposable library/playlist
+   and processed output, close only that test app, then upgrade silently to 0.3.7.
+   Verify the same per-user location, one registration entry, retained data/shortcuts,
+   and no auto-launch. Also test the interactive upgrade and deliberate `/allusers`
+   upgrade separately. Never exercise this against the real user's installation.
+5. Invoke the recorded QuietUninstallString (or the test uninstaller with
+   `/currentuser /S`); require exit 0, no UI, removed application files/registration/
+   shortcuts, and retained disposable user data. Do not pass `--delete-app-data`.
+   Reinstall and confirm that retained data can be opened. Bind the results to the
+   candidate hash before claiming any prepublication check passed.
+
+### Build entry
+
 Build the NSIS setup with:
 
 ```powershell
@@ -136,9 +431,9 @@ bump the version and does not submit to the Store.
 Update only the version number with:
 
 ```powershell
-npm run release:major
-npm run release:minor
-npm run release:patch
+npm run version:major
+npm run version:minor
+npm run version:patch
 ```
 
 Each command updates `package.json` and both root `package-lock.json` version fields, then exits 0. It does not build a setup and does not commit. The worktree must be clean.
@@ -276,6 +571,24 @@ npm run release -- --approval=.squad\approvals\<fresh-approval>.json
 ```
 
 Before publishing, add production icons, privacy/support URLs, Store screenshots, age ratings, and license notices for the bundled AI models and media components.
+
+For a **Store EXE/MSI listing**, submit `/S /currentuser` as the silent installation
+parameters. Microsoft requires a standalone offline installer, silent installation
+(UAC is allowed), no unrelated bundled software, an immutable versioned direct HTTPS
+download URL, and trusted-CA code signatures on the installer **and every PE file**.
+The retained local download links above are not Store submission URLs; no hosted
+copy of those local 0.3.5–0.3.7 candidates is claimed. The separately pinned upstream
+0.4.0 website download is described in the website section, not verified by these
+historical local checks. Unsigned EXE candidates cannot be submitted through this route.
+See [Microsoft's EXE/MSI package requirements](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msi/app-package-requirements)
+and [electron-builder's NSIS customization guidance](https://www.electron.build/docs/nsis).
+
+The **APPX route is separate**: the current `KaraokeStudio` / `CN=ms` identity remains
+a placeholder until associated with Partner Center. Branding in Publisher/DisplayName
+does not solve certificate or reserved identity requirements. Whisper's first-use model
+download is app runtime behavior, not an installer download; setup itself must remain
+offline. For any new candidate, trusted signing identities, immutable HTTPS hosting,
+and fresh package-backed verification remain release gates, not completed checks.
 
 ## Packaged QA
 

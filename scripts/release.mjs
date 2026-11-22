@@ -11,6 +11,7 @@ import {
 } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { verifyWindowsInstallerPolicy } from './windows-installer-policy.mjs'
 import {
   assertSecretScansClean,
   scanAsar,
@@ -399,6 +400,7 @@ async function main() {
     if (JSON.stringify(stagedPackageJson) !== JSON.stringify(packageJson)) {
       throw new Error('Staged package metadata differs from the approval checkout.')
     }
+    await verifyWindowsInstallerPolicy(sourceDir, stagedPackageJson)
     await rm(releaseDir, { recursive: true, force: true })
     await mkdir(releaseDir, { recursive: true })
 
