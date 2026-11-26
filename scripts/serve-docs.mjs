@@ -1,7 +1,10 @@
 import http from 'node:http';
 import path from 'node:path';
 import { readFile, realpath, stat } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
+import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
+import { LATEST_INSTALLER, validateDownloads } from './website-downloads.mjs';
 
 const args = process.argv.slice(2);
 const portText = args.length === 0 ? '4173' : args.length === 2 && args[0] === '--port' ? args[1] : '';
@@ -29,6 +32,61 @@ const types = {
 function insideRoot(file) {
   const relative = path.relative(root, file);
   return relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
+}
+
+async function servePublishedInstaller(request, response) {
+  const catalog = validateDownloads(JSON.parse(await readFile(path.join(root, 'downloads', 'releases.json'), 'utf8')));
+  const latest = catalog.releases.at(-1);
+  if (new URL(latest.url).origin !== 'https://github.com' ||
+      !new URL(latest.url).pathname.startsWith('/SteveQiu/ai-karaoke-studio/releases/download/')) {
+    throw new Error('Preview fallback requires the canonical public release repository');
+  }
+  const range = request.headers.range;
+  const match = range === undefined ? null : /^bytes=(\d+)-(\d*)$/.exec(range);
+  const start = match ? Number(match[1]) : 0;
+  const end = match?.[2] ? Math.min(Number(match[2]), latest.size - 1) : latest.size - 1;
+  if (range !== undefined && (!match || !Number.isSafeInteger(start) || !Number.isSafeInteger(end) ||
+      start > end || start >= latest.size)) {
+    response.writeHead(416, { 'Content-Range': `bytes */${latest.size}`, 'Content-Length': '0' });
+    response.end();
+    return;
+  }
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  response.once('close', cancel);
+  try {
+    // The fallback stays on our own Pages origin, never a caller-supplied URL.
+    const url = new URL(latest.destination ?? `downloads/${LATEST_INSTALLER}`, 'https://steveqiu.github.io/ai-karaoke-studio/');
+    const upstream = await fetch(url, {
+      method: request.method, redirect: 'error', cache: 'no-store',
+      headers: { 'Accept-Encoding': 'identity', ...(range ? { Range: range } : {}) },
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10 * 60_000)])
+    });
+    const partial = upstream.status === 206;
+    const length = Number(upstream.headers.get('content-length'));
+    if ((upstream.status !== 200 && !(partial && range)) ||
+        length !== (partial ? end - start + 1 : latest.size) ||
+        (partial && upstream.headers.get('content-range') !== `bytes ${start}-${end}/${latest.size}`) ||
+        /text\/|html|json/i.test(upstream.headers.get('content-type') ?? '') ||
+        ![null, 'identity'].includes(upstream.headers.get('content-encoding'))) {
+      await upstream.body?.cancel();
+      throw new Error('Published installer response differs from the pinned release');
+    }
+    response.writeHead(upstream.status, {
+      'Content-Type': 'application/octet-stream',
+      'Content-Length': String(length),
+      'Content-Disposition': `attachment; filename="${LATEST_INSTALLER}"`,
+      'Accept-Ranges': 'bytes',
+      ...(partial ? { 'Content-Range': upstream.headers.get('content-range') } : {}),
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff'
+    });
+    if (request.method === 'HEAD') response.end();
+    else await pipeline(upstream.body, response, { signal: controller.signal });
+  } finally {
+    response.off('close', cancel);
+    controller.abort();
+  }
 }
 
 const server = http.createServer(async (request, response) => {
@@ -62,7 +120,15 @@ const server = http.createServer(async (request, response) => {
       send(403, 'Forbidden\n');
       return;
     }
-    file = await realpath(file);
+    try {
+      file = await realpath(file);
+    } catch (error) {
+      if (error.code === 'ENOENT' && pathname === `/downloads/${LATEST_INSTALLER}`) {
+        await servePublishedInstaller(request, response);
+        return;
+      }
+      throw error;
+    }
     if (!insideRoot(file)) {
       send(403, 'Forbidden\n');
       return;
@@ -86,15 +152,39 @@ const server = http.createServer(async (request, response) => {
       send(404, 'Not found\n');
       return;
     }
-    const body = request.method === 'HEAD' ? undefined : await readFile(file);
-    response.writeHead(200, {
+    let start = 0;
+    let end = details.size - 1;
+    const installer = pathname === `/downloads/${LATEST_INSTALLER}`;
+    const range = installer ? request.headers.range : undefined;
+    if (range !== undefined) {
+      const match = /^bytes=(\d+)-(\d*)$/.exec(range);
+      start = match ? Number(match[1]) : NaN;
+      end = match?.[2] ? Math.min(Number(match[2]), end) : end;
+      if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start > end || start >= details.size) {
+        response.writeHead(416, { 'Content-Range': `bytes */${details.size}`, 'Content-Length': '0' });
+        response.end();
+        return;
+      }
+    }
+    response.writeHead(range === undefined ? 200 : 206, {
       'Content-Type': types[path.extname(file).toLowerCase()] || 'application/octet-stream',
-      'Content-Length': body?.length ?? details.size,
+      'Content-Length': range === undefined ? details.size : end - start + 1,
+      ...(installer ? {
+        'Content-Disposition': `attachment; filename="${LATEST_INSTALLER}"`,
+        'Accept-Ranges': 'bytes',
+        ...(range === undefined ? {} : { 'Content-Range': `bytes ${start}-${end}/${details.size}` })
+      } : {}),
       'Cache-Control': 'no-store',
       'X-Content-Type-Options': 'nosniff'
     });
-    response.end(body);
+    if (request.method === 'HEAD') response.end();
+    else await pipeline(createReadStream(file, range === undefined ? {} : { start, end }), response);
   } catch (error) {
+    if (response.destroyed) return;
+    if (response.headersSent) {
+      response.destroy();
+      return;
+    }
     const status = ['ENOENT', 'ENOTDIR', 'EISDIR'].includes(error.code) ? 404 : error instanceof URIError ? 400 : 500;
     send(status, status === 404 ? 'Not found\n' : status === 400 ? 'Invalid path\n' : 'Unable to serve file\n');
   }

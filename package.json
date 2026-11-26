@@ -12,6 +12,7 @@
     "start": "node scripts/start-local.mjs",
     "dev": "concurrently -k \"vite\" \"npm:dev:electron\"",
     "docs": "node scripts/serve-docs.mjs",
+    "web": "node scripts/serve-docs.mjs",
     "dev:electron": "tsc -p tsconfig.electron.json --watch --preserveWatchOutput",
     "control": "node scripts/control.mjs",
     "icons": "node scripts/generate-icons.mjs",

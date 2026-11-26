@@ -62,10 +62,25 @@ This boundary does not introduce cloud engines or additional user-selectable eng
 The static landing site lives in `docs/` and needs no build step or external assets.
 It introduces the Windows desktop app; it is not a browser-based karaoke player.
 
-Preview it locally with `npm run docs`, then open <http://127.0.0.1:4173/>.
+Preview it locally with `npm run web` (or `npm run docs`), then open <http://127.0.0.1:4173/>.
 The privacy policy is at <http://127.0.0.1:4173/privacy> (redirected to `/privacy/`).
-This dependency-free server serves only `docs/`, binds to localhost, and returns
-404 for missing pages. Stop it with **Ctrl+C**. To use another local port, run
+This dependency-free server binds to localhost and serves `docs/`, returning
+404 for missing pages. To materialize the currently published, hash-pinned installer
+as a real ignored distribution file in `docs\downloads`, run:
+
+```powershell
+node scripts\prepare-pages.mjs --sync-local-installer
+```
+
+This verifies size, MZ header and SHA256 before atomically replacing
+`docs\downloads\Karaoke.Studio-Setup.exe`; a failed download preserves the previous file.
+Do not add this large binary to Git. The stable local download is
+<http://127.0.0.1:4173/downloads/Karaoke.Studio-Setup.exe>: if no staged local
+installer exists, the legacy fallback streams the registry's currently published immutable installer
+from this project's trusted Pages origin, without buffering it in memory. It supports
+HEAD, byte-range probes and cancellation, and sends the stable browser filename
+`Karaoke.Studio-Setup.exe`. It never discovers or serves unaccepted local candidates.
+Stop it with **Ctrl+C**. To use another local port, run
 `npm run docs -- --port 4174`.
 
 The recommended source in **Settings → Pages** is **GitHub Actions**. Run **Deploy
@@ -96,16 +111,26 @@ Switching the source to GitHub Actions avoids that legacy replacement window.
 Verify both workflows finish in the intended order and the direct URL remains
 available before treating a legacy-mode rollout as complete.
 
-The workflow stages only `docs/` plus the fixed downloads in
-`scripts/prepare-pages.mjs`, then uploads and deploys a Pages artifact. No installer
-is committed, built, signed, installed, or repackaged. The primary website CTA
-continues to use GitHub Releases. After a successful deployment, this direct
-distribution URL serves the original installer bytes without a release redirect:
+The workflow stages `docs/` plus the retained legacy Pages installers pinned in
+`docs/downloads/releases.json`, then uploads and atomically deploys a Pages artifact.
+No installer is committed, built, signed, installed, or repackaged by Pages. Website
+download buttons use the project-relative **`downloads/`** landing page. Its latest
+version and `latest.json` are replaced together on each successful newer release;
+already deployed versioned installer URLs are never overwritten or removed. After this change is deployed,
+the landing page is <https://steveqiu.github.io/ai-karaoke-studio/downloads/>.
+The human-facing download and `latest.json` use **`downloads/Karaoke.Studio-Setup.exe`**
+(no version in the downloaded filename). Pages materializes one verified physical latest
+installer; a newer release replaces this file and latest metadata without adding a redundant
+new versioned Pages copy. Registry entries retain immutable upstream archive URLs, but only
+entries with `destination` claim a versioned Pages URL. Keep existing versioned Store URLs;
+never submit the moving alias. A future immutable Store URL needs separately supported
+hosting; a new versioned Pages URL is not created by this publication flow.
+The existing immutable installer remains at:
 
-<https://mssteve.github.io/ai-karaoke-studio/downloads/v0.4.0/Karaoke.Studio-Setup-0.4.0.exe>
+<https://steveqiu.github.io/ai-karaoke-studio/downloads/v0.4.0/Karaoke.Studio-Setup-0.4.0.exe>
 
 The `v0.4.0` source is the public GitHub Release asset
-`https://github.com/mssteve/ai-karaoke-studio/releases/download/v0.4.0/Karaoke.Studio-Setup-0.4.0.exe`,
+`https://github.com/SteveQiu/ai-karaoke-studio/releases/download/v0.4.0/Karaoke.Studio-Setup-0.4.0.exe`,
 pinned to **495,769,406 bytes** and SHA256
 `cc3420d6a72bd9bcb655f364149d935fa31940054617143766d66f0f395d405c`.
 Every deployment follows the source's HTTPS redirects and verifies size, MZ header,
@@ -113,13 +138,82 @@ and SHA256 before upload; missing or changed assets fail deployment instead of
 substituting `latest`. Append future downloads without changing or removing this
 pin or its destination: the distribution URL must remain immutable for Store
 certification. In workflow mode, a failed build leaves the deployed site intact.
+The source landing page remains honestly pinned to public **0.4.0** until a newer
+installer has passed the acceptance and publication gates below.
 
 GitHub Pages publishes a complete replacement site on each deployment, with a
 1 GB site limit and a soft 100 GB/month bandwidth limit. The helper rejects links
-and limits staged files to 950,000,000 bytes, leaving archive headroom. Retaining
-more large installers may require a different hosting service; never silently
-drop an existing distribution URL to fit. This deployment is static hosting,
-not Windows release/signing approval. The local docs preview remains docs-only.
+and limits staged files to 999,000,000 bytes, including static assets, retained legacy
+installers and the single latest file, leaving archive headroom. Never silently
+drop an existing distribution URL to fit. Final public download bytes stay on Pages;
+if retained legacy files plus a future latest cannot fit, publication fails closed
+until a smaller accepted installer or additional hosting support is available.
+This deployment is static hosting,
+not Windows release/signing approval. The current 0.4.0 pin plus alias consumes
+991,538,812 bytes before site assets. Retaining 0.4.0 plus the 467,271,254-byte
+0.4.1 candidate as latest would use 963,040,660 bytes before site assets, with
+no redundant 0.4.1 Pages copy. This is capacity planning only: that candidate is
+not accepted or published, and source changes require fresh approval.
+
+### Publishing the latest accepted installer
+
+`npm run release` completes the website release when an independently accepted final
+for the current source/version exists. Otherwise it discovers the fresh committed
+source approval and builds only that approval's target (`exe` for the website-only
+case; legacy approvals without `target` remain `full`). It never publishes a candidate
+or fabricates installer acceptance. Explicit `--target=full` remains supported.
+
+After disposable-Windows install, rendered UI, ARP and uninstall checks pass, Tank must
+commit the existing exact-hash installed-acceptance attestation in the dedicated child
+of the source-approval commit. Keep its bound runtime report ignored under root `qa`.
+Push those reviewed source/approval/attestation commits to `main`, then finalize and
+publish those exact candidate bytes without rebuilding:
+
+```powershell
+npm run release -- --finalize=qa\.release-staging-<token> --acceptance=.squad/agents/tank/<attestation>.json
+```
+
+Finalization verifies the unchanged candidate, source approval, committed Tank identity,
+fresh exact-hash runtime report, and all existing artifact gates before promoting a
+separate copy to `release\<version>`. It does not install into the live account.
+Plain `npm run release` retries publication of that accepted final without rebuilding.
+
+Publication requires **Pages → GitHub Actions**, a public GitHub origin on `main`,
+and `GH_TOKEN`, `GITHUB_TOKEN`, or an already authenticated Git credential with contents
+write, Actions workflow-dispatch write, and Pages read permissions. Credentials stay
+in memory, never URLs/logs. The repository and site URL are resolved through GitHub
+metadata, including owner redirects. No Pages settings are changed automatically.
+
+The command uploads an absent installer to a draft GitHub Release, verifies its exact
+remote size/header/SHA256, then uses a non-forced compare-and-swap `main` commit to
+update the three small downloads files together. GitHub Releases is backing storage,
+not the website destination. Existing versioned assets with different bytes, older
+latest versions, concurrent main changes, missing acceptance, or Pages capacity overflow
+fail closed. The existing pinned installer inventory is always retained.
+The Pages workflow downloads and verifies every retained Pages pin and the latest
+installer before its atomic site deployment. New historical releases remain upstream
+archive records, not additional Pages payloads.
+It also compares the deployed registry, rejecting source rollbacks that would downgrade
+latest, remove old pins, or change immutable bytes. Deploy this implementation's initial
+0.4.0 registry successfully before attempting the first newer publication.
+Exit 0 requires the actual website landing page, latest metadata, and stable-alias installer
+size/SHA256 to match the accepted release. Failures may leave a draft/immutable asset,
+accepted local final, or pending registry commit; they do not claim website completion.
+After remote verification, the same command copies the already accepted local EXE into
+`docs\downloads\Karaoke.Studio-Setup.exe` and updates the local downloads page, registry
+and latest metadata to the published version. It creates no new versioned local/Pages
+installer copy. The canonical accepted build record and existing upstream Pages
+transport remain separate from this one current website distribution file.
+The replacement EXE is size/hash/header-verified before atomic rename; metadata failures
+roll back local changes. If remote publication succeeded but local synchronization fails,
+the command reports that distinction and does not exit successfully.
+Local generated metadata becomes an intentional unstaged change. A release-only retry
+permits just these three files when they are exact generated metadata for the verified
+accepted installer; staged changes, edited landing content, or unrelated work still block.
+Version preparation and candidate finalization retain their clean-worktree requirement.
+Inspect the Pages workflow and retry `npm run release` from the same acceptance checkout.
+After success, fetch/fast-forward your local branch to the generated website commit
+before beginning another source change. No signing or Store submission is performed.
 
 ## Windows installer
 
@@ -477,7 +571,8 @@ APPX identity requirements. It writes a candidate to an owned
 `qa\.release-staging-<token>\` directory, not `release\`. **Exit 9** means the
 candidate was built and verified but is **not publishable**. No installation,
 uninstallation, final promotion, signing, or submission occurs. Plain `npm run release`
-discovers a fresh canonical committed full-target approval or fails; it no longer
+discovers a fresh canonical committed approval and uses its bound target, or completes
+website publication of an already accepted final; it no longer
 packages live source/dependencies without approval. `npm run dist` and
 `npm run dist:store` use this same entry.
 
@@ -491,7 +586,7 @@ npm run version:patch
 
 Each command updates `package.json` and both root `package-lock.json` version fields, then exits 0. It does not build a setup and does not commit. The worktree must be clean.
 
-The default full-target workflow requires a fresh Tank schema-2 approval
+The candidate workflow requires a fresh Tank schema-2 approval
 of an already versioned source commit, then delegates packaging to the canonical deploy
 workflow with the same approval. It does not bump during that packaging. Unknown flags,
 and any mix of `--bump` with `--approval`, `--target`, `--build`, `--zip`, `--install`, or
@@ -608,10 +703,10 @@ candidate as final. Reusing a final installer requires current
 version, source, approval, provenance, hashes, APPX identity, ASAR contents, and
 secret-scan results and independent installed acceptance to match exactly. Internal
 friend archives, if a separately accepted final exists, remain under root `qa`.
-On any failure, nothing is promoted and existing
-`release`, ZIP, installation, and user data stay untouched. The workflow never publishes,
-signs, changes the version during completion, enables private automation, or submits to
-the Microsoft Store.
+Candidate failures leave existing `release`, ZIP, installation, and user data untouched.
+The packaging workflow never publishes. The public release entry publishes only after
+the independent installed-acceptance gate, as described above; it never signs, changes
+the version during completion, enables private automation, or submits to the Store.
 
 Staging verification extracts APPX only for the full target and launches Demucs
 with `ELECTRON_RUN_AS_NODE` against a generated short WAV. This does not prove

@@ -16,8 +16,9 @@ default_for:
 Run from `C:\git\karaoke-player`. This is mandatory whenever a user-facing change is
 intended for distribution or anyone asks to update, release, package, ship, publish, or
 prepare a Microsoft Store submission. Every package uses the approval-gated workflow;
-plain `npm run release` discovers fresh committed full-target approval or fails.
-Explicit `--target=exe` produces an EXE-only candidate, not a publishable release.
+plain `npm run release` discovers fresh committed approval and uses its bound target,
+or publishes the independently accepted current final to the website downloads page.
+An EXE-only approval produces an EXE-only candidate, not a publishable release.
 `npm run build` or an unpacked app is not a setup.
 
 For the command-level immutable source/dependency staging procedure, also read and apply
@@ -108,11 +109,11 @@ and then deploy in one process.
 
 The only package entry is approval-gated, including plain `npm run release`.
 `npm run dist` and `npm run dist:store` use that same entry. Do not invoke low-level
-packaging directly. Default full candidate (NSIS then APPX):
+packaging directly. Explicit full candidate (NSIS then APPX):
 
 ```powershell
 Set-Location C:\git\karaoke-player
-npm run release -- --approval=.squad\approvals\<fresh-approval>.json
+npm run release -- --approval=.squad\approvals\<fresh-approval>.json --target=full
 ```
 
 EXE-only candidate:
@@ -125,11 +126,48 @@ Both commands require fresh schema-2
 approval of an already versioned source commit. Unknown flags, and any
 mix of version mutation with `--approval`, `--target`, `--build`, `--zip`, `--install`, or
 `--dry-run` fail before any write. Target accepts only `full` or `exe`, once, with
-explicit approval. EXE-only envelope binds `target: "exe"` and `appxVersion: null`;
+explicit approval. Omitting target uses the committed approval's bound target;
+legacy approvals without target remain full. EXE-only envelope binds `target: "exe"` and `appxVersion: null`;
 legacy envelopes without `target` remain full-only. Packaging with `--zip` rejects.
 `--install` always fails closed: no directory switch isolates the per-user registry.
 Candidates stay at `qa\.release-staging-<token>\`; exit 9 is candidate completion,
 not release APPROVE, final promotion, or publication.
+After actual independent installed acceptance is committed in the required dedicated
+attestation child commit, the public entry can finalize and publish those exact bytes:
+
+```powershell
+npm run release -- --finalize=qa\.release-staging-<token> --acceptance=.squad/agents/tank/<attestation>.json
+```
+
+Finalization reuses every existing source, artifact and attestation verifier, preserves
+the candidate, and promotes a separate owned copy only after acceptance validates.
+Missing disposable Windows/runtime evidence remains a hard block. Plain
+`npm run release` can retry publication of that accepted final without rebuilding.
+Website publication requires GitHub Actions Pages mode and reviewed source/approval/
+acceptance commits pushed to main. It uploads exact verified immutable GitHub Release
+asset bytes, atomically advances the small downloads registry/landing/latest files,
+dispatches the existing Pages workflow, and requires deployed page/metadata and direct
+installer SHA256/size verification before exit 0. Old URL pins are preserved; same-version
+replacement, downgrade, concurrent main update and hosting-capacity overflow reject.
+Completion also synchronizes the physical local `docs\downloads\Karaoke.Studio-Setup.exe`
+from the accepted local artifact, with matching generated local landing/registry/latest
+metadata. No new versioned local/Pages distribution copy is created. Copy/hash failures
+preserve old local bytes; metadata replacement failures roll back. A remote-published /
+local-sync-failed result is a release failure, not exit 0. Exact accepted generated
+metadata alone may remain unstaged for a release-only retry; staged or unrelated edits
+still block, and all canonical source/acceptance verification remains mandatory.
+Human website links use `downloads/Karaoke.Studio-Setup.exe`, a verified byte-identical
+file for the highest accepted pin. Only legacy registry entries with `destination`
+materialize versioned Pages copies; new pins retain upstream archive URLs without
+claiming a new immutable Pages path. Preserve deployed versioned Store URLs; never submit
+the mutable alias. Future immutable Store URLs require separate supported hosting.
+Capacity checks include retained legacy files, one latest file and actual static assets.
+Use `node scripts\prepare-pages.mjs --sync-local-installer` to atomically materialize the
+verified published installer in ignored `docs\downloads\Karaoke.Studio-Setup.exe`.
+Local `npm run web` streams
+the current published pin from the project's trusted Pages origin when the alias is
+absent locally; it must never substitute an unaccepted candidate.
+No signing or Store submission is implied. See README for credentials and retry details.
 Store submission stays blocked until Partner Center identity replaces `KaraokeStudio` /
 `CN=ms` and a fresh signed package exists.
 

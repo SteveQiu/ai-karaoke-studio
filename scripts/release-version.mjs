@@ -5,8 +5,10 @@ import {
 } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { snapshotProtectedCommit } from './release-artifact-verification.mjs'
+import { snapshotProtectedCommit, verifyApprovedRelease } from './release-artifact-verification.mjs'
 import { assertApprovalTarget, releaseTarget } from './release-target-policy.mjs'
+import { completeWebsiteRelease, hasAcceptedRelease } from './finalize-release.mjs'
+import { assertGeneratedDownloadRetry } from './local-website-downloads.mjs'
 
 const moduleRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const BUMP_KINDS = new Set(['major', 'minor', 'patch'])
@@ -40,10 +42,12 @@ export class ReleaseVersionError extends Error {
 
 export function completionInstructions() {
   return [
-    'npm run release requires a fresh committed reviewer approval; default target is full (NSIS + APPX).',
+    'npm run release publishes the accepted installer to the website downloads page, or builds a gated candidate.',
     '  npm run release -- --approval=.squad/approvals/<approval>.json',
-    'EXE-only candidate: add --target=exe with an approval explicitly binding target exe.',
+    'The committed approval selects EXE or full; --target=full explicitly retains NSIS + APPX.',
     'Candidates remain under root qa; exit 9 means built, pending isolated installer acceptance, not publishable.',
+    'After independent installed acceptance is committed:',
+    '  npm run release -- --finalize=qa/.release-staging-<token> --acceptance=.squad/agents/tank/<attestation>.json',
     '--install is refused: /D does not isolate the existing per-user registry.',
     'Update the version without packaging:',
     '  npm run version:major',
@@ -107,12 +111,26 @@ export function parseReleaseArguments(argv) {
   let install = false
   let versionUpdate = false
   let target
+  let candidate
+  let acceptance
   const rejectDuplicate = (name) => {
     throw new ReleaseVersionError(`${name} may be supplied only once.`)
   }
   for (let index = 0; index < argv.length; index += 1) {
     const argument = argv[index]
     if (argument === '--') continue
+    if (argument.startsWith('--finalize=')) {
+      if (candidate) rejectDuplicate('--finalize')
+      candidate = argument.slice('--finalize='.length)
+      if (!candidate) throw new ReleaseVersionError('--finalize requires a root-qa candidate directory.')
+      continue
+    }
+    if (argument.startsWith('--acceptance=')) {
+      if (acceptance) rejectDuplicate('--acceptance')
+      acceptance = argument.slice('--acceptance='.length)
+      if (!acceptance) throw new ReleaseVersionError('--acceptance requires a committed Tank attestation.')
+      continue
+    }
     if (argument.startsWith('--target=')) {
       if (target) rejectDuplicate('--target')
       target = releaseTarget(argument.slice('--target='.length))
@@ -167,6 +185,11 @@ export function parseReleaseArguments(argv) {
     throw new ReleaseVersionError(`Unknown argument: ${argument}.`)
   }
   const packaging = build || dryRun || zip || install
+  if (candidate || acceptance) {
+    if (!candidate || !acceptance) throw new ReleaseVersionError('--finalize and --acceptance must be supplied together.')
+    if (bump || versionUpdate || approval || packaging) throw new ReleaseVersionError('Finalization cannot be combined with version preparation or packaging options.')
+    return { mode: 'finalize', candidate, acceptance, target }
+  }
   if (versionUpdate && !bump) {
     throw new ReleaseVersionError('--version-update requires --bump=major, --bump=minor, or --bump=patch.')
   }
@@ -188,12 +211,12 @@ export function parseReleaseArguments(argv) {
   if (zip && (approval || build)) throw new ReleaseVersionError('A packaging candidate cannot be distributed with --zip before independent installer acceptance.')
   if (bump) return { mode: 'bump', bump, versionUpdate }
   if (!approval) {
-    return { mode: 'package', approval: null, target: 'full', dryRun: false, zip: false, install: false, build: true }
+    return { mode: 'package', approval: null, target: undefined, dryRun: false, zip: false, install: false, build: true }
   }
   return {
     mode: 'package',
     approval,
-    target: target ?? 'full',
+    target,
     dryRun,
     zip: dryRun ? false : zip,
     install: dryRun ? false : install,
@@ -267,7 +290,7 @@ export function defaultGit(root, args) {
       3,
     )
   }
-  return (result.stdout ?? '').trim()
+  return args[0] === 'status' ? (result.stdout ?? '').trimEnd() : (result.stdout ?? '').trim()
 }
 
 export function checkScriptParses(root, relative = 'scripts/release.mjs') {
@@ -324,7 +347,7 @@ function readCommittedBlob(root, relative) {
   return Buffer.from(result.stdout ?? []).toString('utf8')
 }
 
-export async function assertWorktreeReady(root, dependencies = {}) {
+export async function assertWorktreeReady(root, dependencies = {}, { allowGeneratedDownloads = false } = {}) {
   const git = dependencies.git ?? defaultGit
   const read = dependencies.readFile ?? readFile
   const blockers = []
@@ -335,7 +358,11 @@ export async function assertWorktreeReady(root, dependencies = {}) {
     }
     const status = await git(root, ['status', '--porcelain=v1', '--untracked-files=all'])
     if (status) {
-      blockers.push('The worktree is not clean. Commit or remove every change before release or version preparation.')
+      if (allowGeneratedDownloads) {
+        await assertGeneratedDownloadRetry(root, status, git, dependencies.verifyApprovedRelease ?? verifyApprovedRelease)
+      } else {
+        blockers.push('The worktree is not clean. Commit or remove every change before release or version preparation.')
+      }
     }
   } catch (error) {
     blockers.push(`Git worktree status could not be proven clean: ${error.message}`)
@@ -617,12 +644,15 @@ export async function discoverCanonicalApproval(root, dependencies = {}) {
     && approval.packageVersion === committed.packageJson
     && committed.lockfile === approval.packageVersion
     && committed.lockRoot === approval.packageVersion
-    && approval.appxVersion === `${approval.packageVersion}.0`
+    && (approval.target === 'exe'
+      ? approval.appxVersion === null
+      : approval.appxVersion === `${approval.packageVersion}.0`)
   const fresh = Number.isFinite(createdAt) && Number.isFinite(expiresAt)
     && createdAt <= current + 60_000 && expiresAt > createdAt && current <= expiresAt
     && current - createdAt <= APPROVAL_MAX_AGE_MS
   if (approval?.schemaVersion !== 2 || approval?.kind !== 'karaoke-release-approval'
-    || approval?.verdict !== 'APPROVE' || !versionMatches || !branch
+    || approval?.verdict !== 'APPROVE' || !['exe', 'full', undefined].includes(approval.target)
+    || !versionMatches || !branch
     || approval.branch !== branch || !fresh) {
     throw new ReleaseVersionError('Committed approval is stale or mismatched.', 3)
   }
@@ -670,14 +700,18 @@ async function runPackage(root, options, dependencies) {
       3,
     )
   }
-  const validate = dependencies.validateApproval ?? (async (approvalPath) => {
-    const imported = await import('./release-artifact-verification.mjs')
-    return imported.validateApproval(root, approvalPath, { expectedTarget: options.target })
-  })
   let approvalPath = options.approval
   if (!approvalPath) {
     approvalPath = await discoverCanonicalApproval(root, { git, now: dependencies.now })
   }
+  if (!options.target) {
+    const committedApproval = JSON.parse(await git(root, ['show', `HEAD:${approvalPath}`]))
+    options.target = releaseTarget(committedApproval.target)
+  }
+  const validate = dependencies.validateApproval ?? (async (selectedPath) => {
+    const imported = await import('./release-artifact-verification.mjs')
+    return imported.validateApproval(root, selectedPath, { expectedTarget: options.target })
+  })
   let approvalResult
   try {
     approvalResult = await validate(approvalPath, root)
@@ -744,18 +778,20 @@ async function runPackage(root, options, dependencies) {
       text: `Canonical deploy failed with exit ${code}. No package was promoted by this entry.`,
     }
   }
-  return {
-    code: 0,
-    packaged: true,
-    version: packageVersion,
-    text: 'Canonical deploy exited 0. This entry did not change package manifests and did not submit to the Store.',
-  }
+  return (dependencies.completeWebsiteRelease ?? completeWebsiteRelease)(root, options)
 }
 
 export async function runRelease(argv = [], dependencies = {}) {
   const root = path.resolve(dependencies.root ?? moduleRoot)
   const options = parseReleaseArguments(argv)
   if (options.mode === 'bump') return runBump(root, options, dependencies)
+  if (options.mode === 'finalize' || (!options.dryRun
+    && await (dependencies.hasAcceptedRelease ?? hasAcceptedRelease)(root))) {
+    await (dependencies.assertWorktreeReady ?? assertWorktreeReady)(root, dependencies, {
+      allowGeneratedDownloads: options.mode !== 'finalize',
+    })
+    return (dependencies.completeWebsiteRelease ?? completeWebsiteRelease)(root, options)
+  }
   return runPackage(root, options, dependencies)
 }
 
