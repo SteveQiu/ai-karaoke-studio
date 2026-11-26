@@ -1,23 +1,16 @@
 import { spawn, spawnSync } from 'node:child_process'
 import {
-  copyFile,
-  link,
-  mkdir,
-  open,
   readFile,
-  readdir,
-  rm,
-  stat,
   writeFile,
 } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { snapshotProtectedCommit } from './release-artifact-verification.mjs'
-import { verifyWindowsInstallerPolicy } from './windows-installer-policy.mjs'
+import { assertApprovalTarget, releaseTarget } from './release-target-policy.mjs'
 
 const moduleRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const BUMP_KINDS = new Set(['major', 'minor', 'patch'])
-export const RESTORED_LOCK_BLOB = 'd1be93dbae5d91a4be10d0323607bac44dfdcf9a'
+export const RESTORED_LOCK_BLOB = 'ca9928a3c93f452d4096aceda03488eff42aca8e'
 const CONFLICT_MARKER = /^[ \t]*(?:<{7}|={7}|>{7})(?:[ \t]|$)/m
 const REQUIRED_LOCK_EXPORTS = [
   'ReleaseLockError',
@@ -47,13 +40,11 @@ export class ReleaseVersionError extends Error {
 
 export function completionInstructions() {
   return [
-    'npm run release builds the Windows NSIS setup into release/<version>/ and links it at release/.',
-    '  npm run release',
-    'That rebuilds the app and packages the setup. It does not bump versions or require an approval file.',
-    'The approval-gated store workflow remains:',
+    'npm run release requires a fresh committed reviewer approval; default target is full (NSIS + APPX).',
     '  npm run release -- --approval=.squad/approvals/<approval>.json',
-    'That builds NSIS and APPX and does not change package versions.',
-    'Optional --zip or --install may be added only with that explicit approval.',
+    'EXE-only candidate: add --target=exe with an approval explicitly binding target exe.',
+    'Candidates remain under root qa; exit 9 means built, pending isolated installer acceptance, not publishable.',
+    '--install is refused: /D does not isolate the existing per-user registry.',
     'Update the version without packaging:',
     '  npm run version:major',
     '  npm run version:minor',
@@ -115,12 +106,18 @@ export function parseReleaseArguments(argv) {
   let zip = false
   let install = false
   let versionUpdate = false
+  let target
   const rejectDuplicate = (name) => {
     throw new ReleaseVersionError(`${name} may be supplied only once.`)
   }
   for (let index = 0; index < argv.length; index += 1) {
     const argument = argv[index]
     if (argument === '--') continue
+    if (argument.startsWith('--target=')) {
+      if (target) rejectDuplicate('--target')
+      target = releaseTarget(argument.slice('--target='.length))
+      continue
+    }
     if (argument === '--bump' || argument.startsWith('--bump=')) {
       if (bump) rejectDuplicate('--bump')
       const kind = argument === '--bump' ? argv[index + 1] : argument.slice('--bump='.length)
@@ -173,9 +170,9 @@ export function parseReleaseArguments(argv) {
   if (versionUpdate && !bump) {
     throw new ReleaseVersionError('--version-update requires --bump=major, --bump=minor, or --bump=patch.')
   }
-  if (bump && (approval || packaging)) {
+  if (bump && (approval || packaging || target)) {
     throw new ReleaseVersionError(
-      'Version preparation cannot be combined with --approval, --build, --zip, --install, or --dry-run.',
+      'Version preparation cannot be combined with --approval, --target, --build, --zip, --install, or --dry-run.',
     )
   }
   if (dryRun && (build || zip || install)) {
@@ -186,13 +183,17 @@ export function parseReleaseArguments(argv) {
       '--build, --zip, --install, and --dry-run require --approval=.squad/approvals/<approval>.json.',
     )
   }
+  if (target && !approval) throw new ReleaseVersionError('--target requires an explicit committed --approval.')
+  if (install) throw new ReleaseVersionError('Installer operations require a disposable Windows environment; live-account --install is disabled.')
+  if (zip && (approval || build)) throw new ReleaseVersionError('A packaging candidate cannot be distributed with --zip before independent installer acceptance.')
   if (bump) return { mode: 'bump', bump, versionUpdate }
   if (!approval) {
-    return { mode: 'package', approval: null, dryRun: false, zip: false, install: false, build: true }
+    return { mode: 'package', approval: null, target: 'full', dryRun: false, zip: false, install: false, build: true }
   }
   return {
     mode: 'package',
     approval,
+    target: target ?? 'full',
     dryRun,
     zip: dryRun ? false : zip,
     install: dryRun ? false : install,
@@ -201,8 +202,8 @@ export function parseReleaseArguments(argv) {
 }
 
 export function deployArguments(options) {
-  if (options.dryRun) return ['--dry-run', `--approval=${options.approval}`]
-  const args = ['--build', `--approval=${options.approval}`]
+  if (options.dryRun) return ['--dry-run', `--approval=${options.approval}`, `--target=${releaseTarget(options.target)}`]
+  const args = ['--build', `--approval=${options.approval}`, `--target=${releaseTarget(options.target)}`]
   if (options.zip) args.push('--zip')
   if (options.install) args.push('--install')
   return args
@@ -671,7 +672,7 @@ async function runPackage(root, options, dependencies) {
   }
   const validate = dependencies.validateApproval ?? (async (approvalPath) => {
     const imported = await import('./release-artifact-verification.mjs')
-    return imported.validateApproval(root, approvalPath)
+    return imported.validateApproval(root, approvalPath, { expectedTarget: options.target })
   })
   let approvalPath = options.approval
   if (!approvalPath) {
@@ -680,6 +681,7 @@ async function runPackage(root, options, dependencies) {
   let approvalResult
   try {
     approvalResult = await validate(approvalPath, root)
+    assertApprovalTarget(approvalResult.approval, options.target)
   } catch (error) {
     if (error instanceof ReleaseVersionError) throw error
     throw new ReleaseVersionError(error.message, error.exitCode ?? 5)
@@ -728,6 +730,13 @@ async function runPackage(root, options, dependencies) {
       text: `Dry-run failed with exit ${code}. No package was promoted.`,
     }
   }
+  if (code === 9) return {
+    code: 9,
+    packaged: true,
+    publishable: false,
+    version: packageVersion,
+    text: 'Candidate built under root qa. Installer/UI/ARP acceptance is unexecuted; no final promotion or publication.',
+  }
   if (code !== 0) {
     return {
       code,
@@ -743,160 +752,10 @@ async function runPackage(root, options, dependencies) {
   }
 }
 
-const MIN_SETUP_BYTES = 1024 * 1024
-
-function runInherited(command, args, cwd, env = process.env) {
-  return new Promise((resolve, reject) => {
-    const child = spawn(command, args, {
-      cwd,
-      env,
-      stdio: 'inherit',
-      windowsHide: true,
-    })
-    child.on('error', reject)
-    child.on('close', (code) => code === 0
-      ? resolve()
-      : reject(new Error(`${path.basename(command)} ${args.join(' ')} exited with code ${code}.`)))
-  })
-}
-
-export async function defaultRunSetupBuild(request) {
-  const { root, outputRelative, setupName } = request
-  await verifyWindowsInstallerPolicy(root, request.packageJson)
-  const node = process.execPath
-  const tsc = path.join(root, 'node_modules', 'typescript', 'bin', 'tsc')
-  const vite = path.join(root, 'node_modules', 'vite', 'bin', 'vite.js')
-  const builder = path.join(root, 'node_modules', 'electron-builder', 'cli.js')
-  console.log(`Building ${setupName} into ${outputRelative}`)
-  await runInherited(node, [path.join(root, 'scripts', 'clean.mjs')], root)
-  await runInherited(node, [tsc, '-b'], root)
-  await runInherited(node, [vite, 'build'], root)
-  await runInherited(node, [tsc, '-p', 'tsconfig.electron.json'], root)
-  await runInherited(node, [
-    builder,
-    '--win', 'nsis',
-    '--x64',
-    '--publish', 'never',
-    `--config.directories.output=${outputRelative}`,
-  ], root, {
-    ...process.env,
-    CSC_IDENTITY_AUTO_DISCOVERY: 'false',
-  })
-}
-
-async function readExecutableHeader(filePath) {
-  const handle = await open(filePath, 'r')
-  try {
-    const header = Buffer.alloc(2)
-    const result = await handle.read(header, 0, 2, 0)
-    if (result.bytesRead < 2) return ''
-    return header.toString('ascii')
-  } finally {
-    await handle.close()
-  }
-}
-
-async function locateSetup(outputDir, setupName) {
-  const expected = path.join(outputDir, setupName)
-  try {
-    const info = await stat(expected)
-    if (info.isFile()) return expected
-  } catch (error) {
-    if (error.code !== 'ENOENT') throw error
-  }
-  let entries = []
-  try {
-    entries = await readdir(outputDir)
-  } catch (error) {
-    if (error.code === 'ENOENT') return expected
-    throw error
-  }
-  const match = entries.find((name) => /setup/i.test(name) && name.toLowerCase().endsWith('.exe'))
-  return match ? path.join(outputDir, match) : expected
-}
-
-export async function buildLocalSetup(root, dependencies = {}) {
-  const read = dependencies.readFile ?? readFile
-  let packageJson
-  try {
-    packageJson = JSON.parse((await read(path.join(root, 'package.json'))).toString('utf8'))
-  } catch (error) {
-    throw new ReleaseVersionError(`Cannot read package.json for setup build: ${error.message}`, 3)
-  }
-  const version = packageJson.version
-  if (!/^\d+\.\d+\.\d+$/.test(version ?? '')) {
-    throw new ReleaseVersionError(`Cannot build a setup for version ${version}.`, 3)
-  }
-  const productName = packageJson.build?.productName || 'Karaoke Studio'
-  if (/[<>:"/\\|?*\u0000]/.test(productName)) {
-    throw new ReleaseVersionError('Product name cannot be used in a setup filename.', 3)
-  }
-  const setupName = `${productName}-Setup-${version}.exe`
-  const outputRelative = `release/${version}`
-  const outputDir = path.join(root, 'release', version)
-  const setupPath = path.join(outputDir, setupName)
-  const run = dependencies.runSetupBuild ?? defaultRunSetupBuild
-  try {
-    await run({
-      root,
-      version,
-      outputDir,
-      outputRelative,
-      setupName,
-      setupPath,
-      packageJson,
-    })
-  } catch (error) {
-    if (error instanceof ReleaseVersionError) throw error
-    throw new ReleaseVersionError(`Setup build failed: ${error.message}`, error.exitCode ?? 1)
-  }
-  const produced = await locateSetup(outputDir, setupName)
-  let info
-  try {
-    info = await stat(produced)
-  } catch (error) {
-    if (error.code !== 'ENOENT') throw error
-    throw new ReleaseVersionError(`Setup was not written to ${outputRelative}/${setupName}.`, 1)
-  }
-  const relativeSetup = `${outputRelative}/${path.basename(produced)}`
-  if (!info.isFile() || info.size < MIN_SETUP_BYTES) {
-    throw new ReleaseVersionError(`Setup at ${relativeSetup} is missing or too small.`, 1)
-  }
-  if (await readExecutableHeader(produced) !== 'MZ') {
-    throw new ReleaseVersionError(`Setup at ${relativeSetup} is not a Windows executable.`, 1)
-  }
-  const topLevel = path.join(root, 'release', setupName)
-  let linked = false
-  try {
-    await mkdir(path.dirname(topLevel), { recursive: true })
-    await rm(topLevel, { force: true })
-    await link(produced, topLevel)
-    linked = true
-  } catch {
-    try {
-      await copyFile(produced, topLevel)
-      linked = true
-    } catch {
-      linked = false
-    }
-  }
-  const lines = [`Built ${relativeSetup}.`]
-  if (linked) lines.push(`Setup is also available at release/${setupName}.`)
-  else lines.push(`Could not link release/${setupName}; use ${relativeSetup}.`)
-  return {
-    code: 0,
-    packaged: true,
-    version,
-    setupPath: relativeSetup,
-    text: lines.join('\n'),
-  }
-}
-
 export async function runRelease(argv = [], dependencies = {}) {
   const root = path.resolve(dependencies.root ?? moduleRoot)
   const options = parseReleaseArguments(argv)
   if (options.mode === 'bump') return runBump(root, options, dependencies)
-  if (!options.approval) return buildLocalSetup(root, dependencies)
   return runPackage(root, options, dependencies)
 }
 

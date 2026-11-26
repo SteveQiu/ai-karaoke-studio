@@ -15,8 +15,9 @@ default_for:
 
 Run from `C:\git\karaoke-player`. This is mandatory whenever a user-facing change is
 intended for distribution or anyone asks to update, release, package, ship, publish, or
-prepare a Microsoft Store submission. Plain `npm run release` builds the local NSIS
-setup into `release/`. Store submission still requires the approval-gated workflow.
+prepare a Microsoft Store submission. Every package uses the approval-gated workflow;
+plain `npm run release` discovers fresh committed full-target approval or fails.
+Explicit `--target=exe` produces an EXE-only candidate, not a publishable release.
 `npm run build` or an unpacked app is not a setup.
 
 For the command-level immutable source/dependency staging procedure, also read and apply
@@ -59,25 +60,29 @@ Before changing anything:
    approval. Record SHA-256 for the approval report and screenshots.
 4. Never use live `%APPDATA%\karaoke-studio`, mutate imported media, delete retained QA
    evidence, expose signing credentials, or publish during local packaging.
-5. Stop on missing Partner Center identity values, missing approval, failed checks,
+5. Stop on missing approval, failed checks,
    conflict markers in `scripts\release.mjs`, `README.md`, or this skill, or source
-   mutation. Do not weaken a gate.
+   mutation. Full/APPX submission requires Partner Center identity; explicitly approved
+   EXE-only packaging does not. Neither candidate is submission approval.
+   Do not weaken a gate.
 
 ## 2. Versioning
 
 Use semantic `MAJOR.MINOR.PATCH`. Completion does not select or write a version.
 `approval.packageVersion` must already equal the committed `package.json` version and
 both root `package-lock.json` version fields. APPX must emit that version as
-`MAJOR.MINOR.PATCH.0`. The approved version must be greater than every previously
+`MAJOR.MINOR.PATCH.0` for the full target; EXE-only approval has `appxVersion: null`.
+The optional approval `target` defaults to `full`; EXE-only requires explicit `exe`.
+The approved version must be greater than every previously
 approved Store package. Never overwrite an approved same-version artifact with different
 bytes.
 
 Version updates that should succeed are:
 
 ```powershell
-npm run release:major
-npm run release:minor
-npm run release:patch
+npm run version:major
+npm run version:minor
+npm run version:patch
 ```
 
 Those commands update `package.json` and both root `package-lock.json` version fields, refuse a dirty tree, do not package, do not commit, and exit 0. Version selection through `--bump` without `--version-update`, if retained on the same public entry, is a separate explicit prepare
@@ -98,24 +103,30 @@ and then deploy in one process.
 
 ## 3. Canonical Command
 
-Plain `npm run release` builds the local Windows NSIS setup. It rebuilds the app, writes
-`release/<version>/Karaoke Studio-Setup-<version>.exe`, and links that setup at
-`release/Karaoke Studio-Setup-<version>.exe`. It does not bump versions or submit to the
-Store. `npm run dist` and `npm run dist:store` use that same entry. Do not invoke
-`scripts\release.mjs` or `scripts\deploy-release.mjs` directly for this local setup.
-
-The approval-gated store workflow is separate:
+The only package entry is approval-gated, including plain `npm run release`.
+`npm run dist` and `npm run dist:store` use that same entry. Do not invoke low-level
+packaging directly. Default full candidate (NSIS then APPX):
 
 ```powershell
 Set-Location C:\git\karaoke-player
 npm run release -- --approval=.squad\approvals\<fresh-approval>.json
 ```
 
-That store path is sufficient only with a fresh schema-2
+EXE-only candidate:
+
+```powershell
+npm run release -- --approval=.squad\approvals\<fresh-exe-approval>.json --target=exe
+```
+
+Both commands require fresh schema-2
 approval of an already versioned source commit. Unknown flags, and any
-mix of version mutation with `--approval`, `--build`, `--zip`, `--install`, or
-`--dry-run` fail before any write. Optional friend ZIP and per-user install remain
-explicit flags on this same entry, still require the same approval, and are not implied.
+mix of version mutation with `--approval`, `--target`, `--build`, `--zip`, `--install`, or
+`--dry-run` fail before any write. Target accepts only `full` or `exe`, once, with
+explicit approval. EXE-only envelope binds `target: "exe"` and `appxVersion: null`;
+legacy envelopes without `target` remain full-only. Packaging with `--zip` rejects.
+`--install` always fails closed: no directory switch isolates the per-user registry.
+Candidates stay at `qa\.release-staging-<token>\`; exit 9 is candidate completion,
+not release APPROVE, final promotion, or publication.
 Store submission stays blocked until Partner Center identity replaces `KaraokeStudio` /
 `CN=ms` and a fresh signed package exists.
 
@@ -128,12 +139,13 @@ the current OS process image, immutable command line, script realpath, and creat
 identity; importing the module or mutating JavaScript argv/environment cannot mint.
 The capability is bound to the active release lock and matching random one-use token,
 deploy/child PID start identities, canonical command lines/images, actual OS parent
-relation, approval HEAD, target source, version, operation, and a short expiry. The
+relation, approval HEAD, target source, version, selected target, `package-candidate` operation,
+and a short expiry. The
 consumer revalidates all bindings, atomically consumes the capability, and clears its
 handoff environment. Missing, wrong, stale, replayed, or concurrently reused tokens fail.
-The workflow exclusively locks release production, removes stale `release`, and
+The workflow exclusively locks release production, preserves existing `release`, and
 materializes the exact approved target commit from Git object bytes into an owned
-`.release-source-*` directory without checkout filters. All committed inputs are made
+`qa\.release-source-*` directory without checkout filters. All committed inputs are made
 read-only. Run a fresh lockfile-exact `npm ci` inside that directory with an empty staged
 home, explicit empty npm config files, a staged npm/Electron/electron-builder cache, a
 single validated HTTPS lockfile registry origin, and a minimal environment that does not
@@ -156,10 +168,11 @@ staging root as their working directory. The live worktree is never a compiler,
 packager, module-resolution, package-binary, or cache input.
 Canonical files, paths, types, hashes, and aggregate are verified before and after build
 and packaging; any staging mutation rejects before promotion, and the owned source stage
-is specifically cleaned in `finally`. The workflow then verifies default-disabled
-automation, builds NSIS then APPX
-sequentially from the same build with `--publish never`, installs the NSIS silently in an
-isolated location, checks packaged Demucs, and regenerates provenance and hashes.
+is specifically cleaned in `finally`. The workflow verifies default-disabled
+automation, builds NSIS (then APPX for full) from the same final build with
+`--publish never`, checks staging Demucs, and writes candidate provenance and hashes.
+All fresh builds, priming, extraction, fixtures, and evidence remain under root `qa`
+with ignore/untracked preflight. It never runs an installer/uninstaller.
 
 At every phase boundary—source materialization, dependency installation, cache priming,
 compile, NSIS package, APPX package, verification, and promotion—verify the bytes
@@ -176,11 +189,15 @@ the reviewed commit when that attacker model matters.
 
 ## 4. Required Package Checks
 
-Require `release\provenance.json` to say:
+Candidate provenance is at `qa\.release-staging-<token>\provenance.json`.
+Require `verdict: CANDIDATE`, `publishable: false`, selected `target`, and
+`installerAcceptance` recording `status: unexecuted` with false silentInstall,
+renderedUi, arp, and uninstall checks. Static/staging runtime checks are not installed
+acceptance. The following structural gates apply to the selected targets:
 
-- `verdict: APPROVE` and the expected package version.
+- The expected package version and source approval.
 - The approval path/hash and all approval gates passed.
-- One build for both targets; order `nsis`, then `appx`.
+- One final build; full order `nsis`, then `appx`; EXE-only order `nsis`.
 - Zero canonical-stage and live-source `missing`, `extra`, and `mismatched` entries.
 - Canonical staging commit/hash/file count match the approved target source; the full
   staged Git-tree aggregate is recorded and cleanup is asserted.
@@ -190,24 +207,38 @@ Require `release\provenance.json` to say:
   successful post-package inventory check.
 - Main `dist-electron/main.js`, preload `dist-electron/preload.cjs`, automation
   `dist-electron/automation.js`, and every renderer output match in NSIS staging, APPX
-  staging, and APPX payload ASARs.
+  staging, and APPX payload ASARs when full; NSIS staging only when EXE-only.
 - Automation is disabled by default and enabled only by
   `--enable-private-automation`.
-- APPX ZIP and ASARs are readable; installed/staged/extracted Demucs checks pass.
+- NSIS ASAR is readable and staged Demucs passes; full additionally requires APPX ZIP,
+  ASAR and extracted/staged Demucs checks. Installed acceptance is independent.
 - The fail-closed package secret scan reports `verdict: APPROVE`, zero findings, and
   covers the complete NSIS staging tree, APPX staging tree, extracted APPX payload,
   each packed ASAR listing/content, and every `app.asar.unpacked` directory.
-- APPX identity name, application ID, executable, x64 architecture, and
+- For full, APPX identity name, application ID, executable, x64 architecture, and
   `MAJOR.MINOR.PATCH.0` version match package metadata.
-- StoreLogo, Square150x150Logo, Square44x44Logo, and Wide310x150Logo exist.
+- For full, StoreLogo, Square150x150Logo, Square44x44Logo, and Wide310x150Logo exist.
 
-Then independently recompute:
+Final verification/promotion requires `APPROVE`, `publishable: true`, and
+`installerAcceptance: { status: "passed", path, sha256 }`. The referenced new
+canonical committed Tank report must be in a dedicated evidence-only child commit of
+the source-approval commit, with independent Tank author, allowed committer and unique
+exact reviewer trailers. Kind `karaoke-installer-acceptance` binds reviewer/role,
+APPROVE/passed, packageVersion, target, sourceCommit, sourceApprovalSha256, exact
+installerSha256/installerBytes, createdAt after packaging (fresh within seven days),
+environment `{ kind: "disposable-windows", isolatedFromLiveAccount: true }`, and
+passed checks `silentInstall`, `renderedUi`, `arp`, `uninstall`. Approval validation,
+exact artifact hashes, stage ASAR, and target checks are still required.
+Packaging does not synthesize this report, finalize candidates, or provide an installer
+runner. Without disposable Windows, stop at candidate; publication stays blocked.
+
+Then independently recompute candidate hashes (APPX only for full):
 
 ```powershell
-Get-FileHash "release\Karaoke Studio-Setup-<version>.exe" -Algorithm SHA256
-Get-FileHash "release\Karaoke Studio-Setup-<version>.appx" -Algorithm SHA256
-Get-AuthenticodeSignature "release\Karaoke Studio-Setup-<version>.exe"
-Get-AuthenticodeSignature "release\Karaoke Studio-Setup-<version>.appx"
+Get-FileHash "qa\.release-staging-<token>\Karaoke Studio-Setup-<version>.exe" -Algorithm SHA256
+Get-FileHash "qa\.release-staging-<token>\Karaoke Studio-Setup-<version>.appx" -Algorithm SHA256
+Get-AuthenticodeSignature "qa\.release-staging-<token>\Karaoke Studio-Setup-<version>.exe"
+Get-AuthenticodeSignature "qa\.release-staging-<token>\Karaoke Studio-Setup-<version>.appx"
 ```
 
 Both hashes must exactly match `release\SHA256SUMS.txt` and provenance. Unsigned local
@@ -240,7 +271,7 @@ inventory still have their pre-release hashes, sizes, and timestamps. Release ou
 
 ## 6. Packaged QA Handoff
 
-The official workflow proves package structure and packaged Demucs, not every rendered
+The official candidate workflow proves package structure and staged Demucs, not installed
 feature. Hand the exact new EXE/APPX hashes to QA for any required installed/package
 feature suite. QA must use an isolated install/profile, confirm zero renderer errors and
 default-off automation, and bind its report to these hashes. Do not substitute
@@ -275,7 +306,7 @@ launch the packaged app with automation alone and require `qa-configure` to reje
 | Build fails | Fix source/build error, rerun approval if behavior changed |
 | Source comparison differs | Inspect listed missing/extra/mismatched files; reject artifacts |
 | Main/preload/renderer stale | Confirm clean build outputs and ASAR paths |
-| NSIS install/Demucs fails | Inspect unpack rules and `release\runtime-evidence` |
+| Staged Demucs fails | Inspect unpack rules and the candidate's root-qa runtime-evidence |
 | APPX unreadable/missing assets | Repair electron-builder APPX configuration |
 | Manifest version differs | Synchronize package versions and bump monotonically |
 | Publisher is `CN=ms` | Obtain Partner Center reserved identity; configure and rebuild |
@@ -310,11 +341,12 @@ microphone-to-output round-trip claim.
 
 ## 9. Cleanup and Completion
 
-The workflow removes its lock in `finally`, uninstalls its isolated NSIS verification
-install, and removes temporary APPX extraction. If interrupted, remove only verified
+The workflow removes its lock and owned source stage in `finally`, and removes owned
+APPX extraction. It never installs or uninstalls. If interrupted, remove only verified
 stale release scratch after confirming no release PID is active. Never remove QA evidence.
 
-Completion requires both versioned artifacts, matching independent SHA-256 values,
+Final completion requires the selected versioned artifacts, independent exact-hash
+installed acceptance in disposable Windows, matching independent SHA-256 values,
 fresh `SHA256SUMS.txt`, provenance with zero tracked differences, package/manifest/assets
 checks, zero package-secret findings across every recorded scan scope, imported-source
 and QA-evidence immutability, signing status recorded, Switch history updated, and a

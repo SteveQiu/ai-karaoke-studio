@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { releaseTarget } from './release-target-policy.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 // Bind the small reviewed scope-selection hook; edits require independent review.
@@ -13,7 +14,8 @@ const NSIS_KEYS = new Set([
   'useZip', 'differentialPackage',
 ])
 
-export async function verifyWindowsInstallerPolicy(sourceRoot, metadata) {
+export async function verifyWindowsInstallerPolicy(sourceRoot, metadata, { target = 'full' } = {}) {
+  releaseTarget(target)
   const pkg = metadata ?? JSON.parse(await readFile(path.join(sourceRoot, 'package.json'), 'utf8'))
   const lock = JSON.parse(await readFile(path.join(sourceRoot, 'package-lock.json'), 'utf8'))
   const build = pkg.build ?? {}
@@ -27,7 +29,7 @@ export async function verifyWindowsInstallerPolicy(sourceRoot, metadata) {
   requirePolicy(pkg.author?.name === 'Karaoke Studio'
     && build.productName === 'Karaoke Studio'
     && nsis.uninstallDisplayName === build.productName
-    && build.appx?.publisherDisplayName === pkg.author.name,
+    && (target === 'exe' || build.appx?.publisherDisplayName === pkg.author.name),
   'explicit Publisher and DisplayName must consistently identify Karaoke Studio.')
   requirePolicy(build.appId === 'com.karaokestudio.desktop',
     'the existing appId must be preserved for upgrades and uninstall registration.')

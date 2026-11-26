@@ -1,0 +1,82 @@
+import { spawn } from 'node:child_process'
+import { lstat, realpath } from 'node:fs/promises'
+import path from 'node:path'
+
+export function releaseTarget(value = 'full') {
+  if (!['full', 'exe'].includes(value)) throw new Error('--target requires full or exe.')
+  return value
+}
+
+export function releaseTargets(target) {
+  return releaseTarget(target) === 'exe' ? ['nsis'] : ['nsis', 'appx']
+}
+
+export function assertApprovalTarget(approval, target = 'full') {
+  if (releaseTarget(approval.target) !== releaseTarget(target)) {
+    throw new Error('Release target differs from the committed reviewer approval.')
+  }
+
+}
+
+export function assertApprovalVersions(approval, version, target = 'full') {
+  assertApprovalTarget(approval, target)
+  if (approval.packageVersion !== version
+    || (target === 'full' ? approval.appxVersion !== `${version}.0` : approval.appxVersion !== null)) {
+    throw new Error('Approval version does not match package metadata and selected target.')
+  }
+}
+
+export const PENDING_INSTALLER_ACCEPTANCE = Object.freeze({
+  status: 'unexecuted',
+  environment: 'disposable-windows-required',
+  silentInstall: false,
+  renderedUi: false,
+  arp: false,
+  uninstall: false,
+})
+
+function git(root, args) {
+  return new Promise((resolve, reject) => {
+    const child = spawn('git', args, {
+      cwd: root, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
+    })
+    let stdout = ''
+    child.stdout.on('data', (chunk) => { stdout += chunk })
+    child.on('error', reject)
+    child.on('close', (code) => resolve({ code, stdout }))
+  })
+}
+
+export async function assertQaPath(root, target) {
+  const resolvedRoot = path.resolve(root)
+  const absolute = path.resolve(target)
+  const relative = path.relative(resolvedRoot, absolute)
+  const components = relative.split(path.sep)
+  if (components[0] !== 'qa' || components.length < 2 || relative.startsWith('..')
+    || path.isAbsolute(relative) || components.some((item) =>
+      !item || item.includes(':') || /[. ]$/.test(item))) {
+    throw new Error('Fresh release candidate builds and evidence must be contained under root qa.')
+  }
+  let current = resolvedRoot
+  for (const component of components) {
+    current = path.join(current, component)
+    try {
+      const info = await lstat(current)
+      if (info.isSymbolicLink() || (!info.isDirectory() && !info.isFile())
+        || (info.isFile() && info.nlink > 1)
+        || path.resolve(await realpath(current)).toLowerCase() !== current.toLowerCase()) {
+        throw new Error('QA path contains a link, reparse point, or unsafe file.')
+      }
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error
+    }
+  }
+  const ignored = await git(resolvedRoot, ['check-ignore', '-v', '--', relative])
+  const tracked = await git(resolvedRoot, ['ls-files', '--', relative])
+  if (ignored.code !== 0 || !ignored.stdout.trim()
+    || ignored.stdout.split('\t')[0].split(':').at(-1).startsWith('!')
+    || tracked.code !== 0 || tracked.stdout.trim()) {
+    throw new Error(`QA path must be ignored and untracked: ${relative}.`)
+  }
+  return absolute
+}

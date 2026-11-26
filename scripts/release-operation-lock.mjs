@@ -177,6 +177,7 @@ export async function assertActiveReleaseLock({
 
 export async function consumeReleaseCapability({
   capabilityPath, nonce, operation, expectedHead, expectedSourceSha256, expectedVersion,
+  expectedTarget = 'full',
   pid = process.pid, parentPid = process.ppid, now = () => new Date(),
   processIdentity = currentProcessIdentity, lockPath, lockToken, root,
   canonicalDeployPath, canonicalReleasePath,
@@ -207,7 +208,8 @@ export async function consumeReleaseCapability({
     const nonceMatches = equalSecret(record.nonce, nonce)
     if (record.schema !== 2 || !nonceMatches || record.operation !== operation
       || record.head !== expectedHead || record.sourceSha256 !== expectedSourceSha256
-      || record.version !== expectedVersion || record.child?.pid !== pid
+      || record.version !== expectedVersion || record.target !== expectedTarget
+      || !['full', 'exe'].includes(record.target) || record.child?.pid !== pid
       || record.parent?.pid !== parentPid || !actualChild || !actualParent
       || actualChild.parentPid !== parentPid
       || actualChild.startTime !== record.child.startTime

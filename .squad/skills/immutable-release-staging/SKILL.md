@@ -40,7 +40,8 @@ approval, packaging, QA, artifact promotion, ZIP, installation, and Store blocke
    target implementation commit.
 2. Enumerate the target with sorted `git ls-tree` output. Read blobs by object ID; do
    not use checkout filters to materialize canonical source.
-3. Create one token-owned `.release-source-*` immediate child. Materialize exact
+3. Create one token-owned `qa\.release-source-*` immediate child of root `qa`.
+   Preflight ignored/untracked candidate/source/evidence paths per root policy. Materialize exact
    canonical paths and modes, reject unsupported Git modes, verify exact physical case
    and containment, then make committed inputs read-only.
 4. Copy only the committed package manifests into that stage and validate package
@@ -59,7 +60,13 @@ approval, packaging, QA, artifact promotion, ZIP, installation, and Store blocke
    Vite's runner config loader so it does not write into the locked dependency tree.
 10. Reverify source, dependency, cache, config, tool, and package-input inventories
     immediately before and after each compile/package boundary and before promotion.
-11. Write provenance containing target commit/tree aggregate; package/lock hashes; npm,
+11. Bind `--target=full|exe` through committed source approval, one-use
+    `package-candidate` capability, and provenance. Full remains NSIS then APPX;
+    EXE-only is NSIS without APPX identity prerequisites. Write candidate provenance
+    with `CANDIDATE`, `publishable: false`, and unexecuted installer/UI/ARP/uninstall
+    acceptance; do not install into the current account. Final verification requires
+    fresh independent committed exact-hash acceptance in disposable Windows.
+    Provenance includes target commit/tree aggregate; package/lock hashes; npm,
     Node, registry, and tool identities; dependency/cache counts and aggregates;
     mutation protection; phase checks; package hashes; and stage cleanup result.
 12. Remove only the verified token-owned stage in `finally`.

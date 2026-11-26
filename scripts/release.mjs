@@ -13,6 +13,9 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { verifyWindowsInstallerPolicy } from './windows-installer-policy.mjs'
 import {
+  assertQaPath, PENDING_INSTALLER_ACCEPTANCE, releaseTarget, releaseTargets,
+} from './release-target-policy.mjs'
+import {
   assertSecretScansClean,
   scanAsar,
   scanDirectory,
@@ -42,15 +45,25 @@ const releaseDir = configuredReleaseDir
   ? path.resolve(configuredReleaseDir)
   : path.join(root, 'release')
 if (configuredReleaseDir
-  && (path.dirname(releaseDir) !== root
+  && (path.dirname(releaseDir) !== path.join(root, 'qa')
     || !path.basename(releaseDir).startsWith('.release-staging-'))) {
-  throw new Error('KARAOKE_RELEASE_DIR must be an owned staging directory directly under the repository root.')
+  throw new Error('KARAOKE_RELEASE_DIR must be an owned staging directory directly under root qa.')
 }
 const packageJson = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'))
 const approvalArgument = process.argv.find((value) => value.startsWith('--approval='))
 const approvalPath = approvalArgument
   ? path.resolve(root, approvalArgument.slice('--approval='.length))
   : undefined
+const relativeApprovalPath = approvalPath
+  ? path.relative(root, approvalPath).replaceAll('\\', '/')
+  : undefined
+const targetArguments = process.argv.slice(2).filter((value) => value.startsWith('--target='))
+if (targetArguments.length !== 1
+  || process.argv.slice(2).length !== 2 || !approvalArgument) {
+  throw new Error('Low-level packaging is internal; expected approval and one capability-bound target.')
+}
+const target = releaseTarget(targetArguments[0].slice('--target='.length))
+const targets = releaseTargets(target)
 const ALLOWED_STAGE_OUTPUTS = [
   'dist',
   'dist-electron',
@@ -68,7 +81,7 @@ function promotedReleasePath(absolutePath) {
   if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) {
     throw new Error('Release evidence escaped the owned staging directory.')
   }
-  return `release/${packageJson.version}/${relative}`
+  return `qa/${path.basename(releaseDir)}/${relative}`
 }
 
 function run(command, args, cwd = root, env = process.env) {
@@ -81,10 +94,11 @@ function run(command, args, cwd = root, env = process.env) {
   })
 }
 
-function runCaptured(command, args, cwd = root) {
+function runCaptured(command, args, cwd = root, env = process.env) {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, {
       cwd,
+      env,
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'pipe'],
     })
@@ -245,10 +259,14 @@ async function scanStagingTree(appDir, label) {
   return scans
 }
 
-async function verifyPackagedDemucs(appDir, label) {
+async function verifyPackagedDemucs(appDir, label, env) {
   const evidenceDir = path.join(releaseDir, 'runtime-evidence', label)
   const verificationScript = path.join(sourceDir, 'scripts', 'verify-packaged-demucs.mjs')
-  const { stdout } = await runCaptured(process.execPath, [verificationScript, appDir, evidenceDir])
+  for (const relative of [
+    '', 'report.json', 'short-fixture.wav', 'output', 'output/short-fixture',
+    ...['drums', 'bass', 'other', 'vocals'].map((stem) => `output/short-fixture/${stem}.wav`),
+  ]) await assertQaPath(root, path.join(evidenceDir, ...relative.split('/')))
+  const { stdout } = await runCaptured(process.execPath, [verificationScript, appDir, evidenceDir], sourceDir, env)
   const result = JSON.parse(stdout.trim().split(/\r?\n/).at(-1))
   return {
     ...result,
@@ -262,28 +280,9 @@ async function verifyPackagedDemucs(appDir, label) {
   }
 }
 
-async function verifyNsisInstaller(installerPath) {
-  const installDir = path.join(
-    process.env.LOCALAPPDATA ?? path.dirname(root),
-    'KaraokeStudioReleaseVerification',
-    `${packageJson.version}-${process.pid}`,
-  )
-  await rm(installDir, { recursive: true, force: true })
-  await runCaptured(installerPath, ['/S', `/D=${installDir}`])
-  try {
-    return await verifyPackagedDemucs(installDir, 'nsis-installed')
-  } finally {
-    const uninstaller = path.join(installDir, 'Uninstall Karaoke Studio.exe')
-    try {
-      await runCaptured(uninstaller, ['/S'])
-    } finally {
-      await rm(installDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 250 })
-    }
-  }
-}
-
-async function extractAppx(appxPath) {
+async function extractAppx(appxPath, env) {
   const extractionDir = path.join(releaseDir, '.appx-runtime-verification')
+  await assertQaPath(root, extractionDir)
   await rm(extractionDir, { recursive: true, force: true })
   const escapePowerShell = (value) => value.replaceAll("'", "''")
   await runCaptured('powershell.exe', [
@@ -293,7 +292,7 @@ async function extractAppx(appxPath) {
     `Add-Type -AssemblyName System.IO.Compression.FileSystem; `
       + `[IO.Compression.ZipFile]::ExtractToDirectory('${escapePowerShell(appxPath)}',`
       + `'${escapePowerShell(extractionDir)}')`,
-  ])
+  ], sourceDir, env)
   async function decodeEntryNames(directory) {
     const entries = await readdir(directory, { withFileTypes: true })
     for (const entry of entries) {
@@ -338,7 +337,8 @@ async function main() {
       capability = await consumeReleaseCapability({
         capabilityPath,
         nonce: capabilityNonce,
-        operation: 'package-release',
+        operation: 'package-candidate',
+        expectedTarget: target,
         expectedHead: head,
         expectedSourceSha256: before.sha256,
         expectedVersion: packageJson.version,
@@ -358,28 +358,32 @@ async function main() {
   delete process.env.KARAOKE_RELEASE_CAPABILITY_PATH
   delete process.env.KARAOKE_RELEASE_CAPABILITY_NONCE
   delete process.env.KARAOKE_RELEASE_LOCK_TOKEN
-  if (!configuredReleaseDir || path.dirname(releaseDir) !== root
+  if (!configuredReleaseDir || path.dirname(releaseDir) !== path.join(root, 'qa')
     || !path.basename(releaseDir).startsWith('.release-staging-')) {
     throw new Error(
-      'KARAOKE_RELEASE_DIR must be an owned staging directory directly under the repository root.',
+      'KARAOKE_RELEASE_DIR must be an owned staging directory directly under root qa.',
     )
   }
-  if (!sourceDir || path.dirname(sourceDir) !== root
+  if (!sourceDir || path.dirname(sourceDir) !== path.join(root, 'qa')
     || !path.basename(sourceDir).startsWith('.release-source-')) {
     throw new Error(
-      'KARAOKE_RELEASE_SOURCE_DIR must be an owned staging directory directly under the repository root.',
+      'KARAOKE_RELEASE_SOURCE_DIR must be an owned staging directory directly under root qa.',
     )
   }
-  const approvalResult = await validateApproval(root, approvalPath, {
+  const approvalResult = await validateApproval(root, relativeApprovalPath, {
     expectedSource: before,
     expectedBranch: branch,
     expectedHead: head,
+    expectedTarget: target,
   })
   const approval = approvalResult.approval
   let canonicalStage
   let isolatedDependencies
   let asar
   try {
+    await assertQaPath(root, releaseDir)
+    await assertQaPath(root, sourceDir)
+    await assertQaPath(root, `${sourceDir}.creating`)
     canonicalStage = await materializeCanonicalSource({
       repositoryRoot: root,
       commit: approvalResult.targetCommit,
@@ -400,7 +404,7 @@ async function main() {
     if (JSON.stringify(stagedPackageJson) !== JSON.stringify(packageJson)) {
       throw new Error('Staged package metadata differs from the approval checkout.')
     }
-    await verifyWindowsInstallerPolicy(sourceDir, stagedPackageJson)
+    await verifyWindowsInstallerPolicy(sourceDir, stagedPackageJson, { target })
     await rm(releaseDir, { recursive: true, force: true })
     await mkdir(releaseDir, { recursive: true })
 
@@ -425,7 +429,7 @@ async function main() {
     await buildFromIsolatedDependencies()
 
     const cachePrimeDir = path.join(sourceDir, '.release-cache-prime')
-    for (const target of ['nsis', 'appx']) {
+    for (const target of targets) {
       await run(process.execPath, [
         builder,
         '--win',
@@ -484,22 +488,25 @@ async function main() {
   const unpackedAsar = path.join(releaseDir, 'win-unpacked', 'resources', 'app.asar')
   const nsisVerification = await verifyAsar(unpackedAsar, expected, 'NSIS staging app.asar')
   const nsisSecretScans = await scanStagingTree(unpackedApp, 'NSIS staging')
-  const nsisStagingDemucsRuntime = await verifyPackagedDemucs(unpackedApp, 'nsis-staging')
+  const nsisStagingDemucsRuntime = await verifyPackagedDemucs(unpackedApp, 'nsis-staging', isolatedDependencies.env)
   const exePath = path.join(releaseDir, `Karaoke Studio-Setup-${packageJson.version}.exe`)
-  const nsisInstalledDemucsRuntime = await verifyNsisInstaller(exePath)
+  let appxStagingDemucsRuntime
+  let appxStagingSecretScans = []
 
-  await run(process.execPath, [
-    builder,
-    '--win',
-    'appx',
-    '--x64',
-    '--publish',
-    'never',
-    '--config.directories.output',
-    releaseDir,
+  if (target === 'full') {
+    await run(process.execPath, [
+      builder,
+      '--win',
+      'appx',
+      '--x64',
+      '--publish',
+      'never',
+      '--config.directories.output',
+      releaseDir,
     ], sourceDir, isolatedDependencies.env)
-  const appxStagingDemucsRuntime = await verifyPackagedDemucs(unpackedApp, 'appx-staging')
-  const appxStagingSecretScans = await scanStagingTree(unpackedApp, 'APPX staging')
+    appxStagingDemucsRuntime = await verifyPackagedDemucs(unpackedApp, 'appx-staging', isolatedDependencies.env)
+    appxStagingSecretScans = await scanStagingTree(unpackedApp, 'APPX staging')
+  }
 
     const stagedAfterPackaging = await snapshotCanonicalStage(
       sourceDir,
@@ -525,31 +532,38 @@ async function main() {
       throw new Error('Live protected source changed while packaging; artifacts were rejected.')
     }
 
-  const appxStagingVerification = await verifyAsar(unpackedAsar, expected, 'APPX staging app.asar')
+  let appxStagingVerification
   const appxPath = path.join(releaseDir, `Karaoke Studio-Setup-${packageJson.version}.appx`)
-  const { extractionDir, entries: appxEntries } = await extractAppx(appxPath)
+  let appxEntries
   let appxManifest
   let appxVerification
   let appxExtractedDemucsRuntime
-  let appxPayloadSecretScans
-  try {
-    appxManifest = await verifyAppxManifest(extractionDir)
-    const appxAsarPath = path.join(extractionDir, 'app', 'resources', 'app.asar')
-    appxVerification = await verifyAsar(appxAsarPath, expected, 'APPX app.asar')
-    appxPayloadSecretScans = await scanStagingTree(
-      path.join(extractionDir, 'app'),
-      'APPX payload',
-    )
-    appxExtractedDemucsRuntime = await verifyPackagedDemucs(
-      path.join(extractionDir, 'app'),
-      'appx-extracted',
-    )
-  } finally {
-    await rm(extractionDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 250 })
+  let appxPayloadSecretScans = []
+  if (target === 'full') {
+    appxStagingVerification = await verifyAsar(unpackedAsar, expected, 'APPX staging app.asar')
+    const extracted = await extractAppx(appxPath, isolatedDependencies.env)
+    const extractionDir = extracted.extractionDir
+    appxEntries = extracted.entries
+    try {
+      appxManifest = await verifyAppxManifest(extractionDir)
+      const appxAsarPath = path.join(extractionDir, 'app', 'resources', 'app.asar')
+      appxVerification = await verifyAsar(appxAsarPath, expected, 'APPX app.asar')
+      appxPayloadSecretScans = await scanStagingTree(
+        path.join(extractionDir, 'app'),
+        'APPX payload',
+      )
+      appxExtractedDemucsRuntime = await verifyPackagedDemucs(
+        path.join(extractionDir, 'app'),
+        'appx-extracted',
+        isolatedDependencies.env,
+      )
+    } finally {
+      await rm(extractionDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 250 })
+    }
   }
 
   const artifacts = []
-  for (const artifactPath of [exePath, appxPath]) {
+  for (const artifactPath of target === 'exe' ? [exePath] : [exePath, appxPath]) {
     const info = await stat(artifactPath)
     artifacts.push({
       path: promotedReleasePath(artifactPath),
@@ -557,10 +571,11 @@ async function main() {
       sha256: await hashFile(artifactPath),
     })
   }
-  const finalApprovalResult = await validateApproval(root, approvalPath, {
+  const finalApprovalResult = await validateApproval(root, relativeApprovalPath, {
     expectedSource: before,
     expectedBranch: branch,
     expectedHead: head,
+    expectedTarget: target,
   })
   if (finalApprovalResult.sha256 !== approvalResult.sha256) {
     throw new Error('Reviewer approval evidence changed during release.')
@@ -569,13 +584,13 @@ async function main() {
   await writeFile(hashPath, `${artifacts.map((item) => `${item.sha256}  ${path.basename(item.path)}`).join('\n')}\n`)
 
   const report = {
-    verdict: 'APPROVE',
+    verdict: 'CANDIDATE',
+    target,
+    publishable: false,
+    installerAcceptance: { ...PENDING_INSTALLER_ACCEPTANCE },
     startedAt,
     completedAt: new Date().toISOString(),
-    commands: [
-      'electron-builder --win nsis --x64 --publish never',
-      'electron-builder --win appx --x64 --publish never',
-    ],
+    commands: targets.map((value) => `electron-builder --win ${value} --x64 --publish never`),
     packageVersion: packageJson.version,
     runtime: { node: process.version, platform: process.platform, arch: process.arch },
     approval: approvalPath ? {
@@ -594,8 +609,8 @@ async function main() {
     },
     buildOutputs: expected,
     verification: {
-      oneBuildForBothTargets: true,
-      targetsBuiltSequentially: ['nsis', 'appx'],
+      oneBuildForBothTargets: target === 'full',
+      targetsBuiltSequentially: targets,
       sourceUnchangedDuringRelease: true,
       sourceComparison: packageSourceComparison,
       liveSourceComparison,
@@ -628,14 +643,13 @@ async function main() {
       packagedAutomationOptInFlag: '--enable-private-automation',
       appxManifest,
       archiveReadability: {
-        appxZip: true,
+        appxZip: target === 'full',
         appxEntries,
         nsisAsar: true,
-        appxAsar: true,
+        appxAsar: target === 'full',
       },
       nsisVerification,
       nsisStagingDemucsRuntime,
-      nsisInstalledDemucsRuntime,
       appxStagingVerification,
       appxStagingDemucsRuntime,
       appxExtractedDemucsRuntime,
@@ -655,7 +669,7 @@ async function main() {
   }
   const reportPath = path.join(releaseDir, 'provenance.json')
   await writeFile(reportPath, `${JSON.stringify(report, null, 2)}\n`)
-    console.log(`APPROVE: isolated release completed.\nProvenance: ${reportPath}\nHashes: ${hashPath}`)
+    console.log(`CANDIDATE: packaging verified; installer/UI/ARP acceptance unexecuted, not publishable.\nProvenance: ${reportPath}\nHashes: ${hashPath}`)
   } finally {
     await removeCanonicalStage(sourceDir)
   }

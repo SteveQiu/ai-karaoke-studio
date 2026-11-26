@@ -4,6 +4,9 @@ import { spawn } from 'node:child_process'
 import { lstat, readFile, realpath, readdir, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { createRequire } from 'node:module'
+import {
+  assertApprovalTarget, assertApprovalVersions, assertQaPath, PENDING_INSTALLER_ACCEPTANCE, releaseTarget, releaseTargets,
+} from './release-target-policy.mjs'
 
 const require = createRequire(import.meta.url)
 const asar = require('@electron/asar')
@@ -634,6 +637,7 @@ export async function validateApproval(root, approvalPath, {
   expectedSource,
   expectedBranch,
   expectedHead,
+  expectedTarget = 'full',
   maxAgeMs = 7 * 24 * 60 * 60 * 1000,
 } = {}) {
   if (!approvalPath) throw new ArtifactVerificationError('Reviewer approval evidence is required.')
@@ -660,7 +664,8 @@ export async function validateApproval(root, approvalPath, {
   } catch {
     throw new ArtifactVerificationError('Reviewer approval evidence is missing or invalid.')
   }
-  exactKeys(approval, APPROVAL_KEYS, 'Approval')
+  exactKeys(approval, Object.hasOwn(approval, 'target') ? [...APPROVAL_KEYS, 'target'] : APPROVAL_KEYS, 'Approval')
+  assertApprovalTarget(approval, expectedTarget)
   exactKeys(approval.reviewer, ['identity', 'role'], 'Approval reviewer')
   exactKeys(approval.source, ['sha256', 'fileCount'], 'Approval source')
   if (approval.schemaVersion !== 2 || approval.kind !== 'karaoke-release-approval'
@@ -707,9 +712,7 @@ export async function validateApproval(root, approvalPath, {
     throw new ArtifactVerificationError('Approval commit changes product or release implementation files.')
   }
   const { version } = await readPackageMetadata(root)
-  if (approval.packageVersion !== version || approval.appxVersion !== `${version}.0`) {
-    throw new ArtifactVerificationError('Approval version does not match package metadata.')
-  }
+  assertApprovalVersions(approval, version, expectedTarget)
   const branch = expectedBranch ?? await captured('git', ['branch', '--show-current'], root)
   if (!branch || approval.branch !== branch || approval.targetCommit !== parent
     || !/^[0-9a-f]{40}$/i.test(approval.targetCommit)) {
@@ -947,9 +950,25 @@ function parseHashFile(contents) {
   return result
 }
 
-function verifyProvenanceShape(provenance, version) {
-  if (provenance.verdict !== 'APPROVE' || provenance.packageVersion !== version) {
-    throw new ArtifactVerificationError('Release provenance is not approved for the current version.')
+export function verifyProvenanceShape(provenance, version, { candidate = false } = {}) {
+  const target = releaseTarget(provenance.target)
+  if (provenance.verdict !== (candidate ? 'CANDIDATE' : 'APPROVE')
+    || provenance.publishable !== !candidate || provenance.packageVersion !== version) {
+    throw new ArtifactVerificationError('Release provenance is not approved for the current version; candidates are not publishable.')
+  }
+  if (candidate) {
+    const acceptance = provenance.installerAcceptance
+    if (!acceptance || Object.keys(acceptance).length !== Object.keys(PENDING_INSTALLER_ACCEPTANCE).length
+      || Object.entries(PENDING_INSTALLER_ACCEPTANCE).some(([key, value]) => acceptance[key] !== value)) {
+      throw new ArtifactVerificationError('Candidate provenance must record installer/UI/ARP acceptance as unexecuted.')
+    }
+  } else if (provenance.installerAcceptance?.status !== 'passed'
+    || !provenance.installerAcceptance.path || !/^[0-9a-f]{64}$/.test(provenance.installerAcceptance.sha256 ?? '')) {
+    throw new ArtifactVerificationError('Final release requires independent exact-hash installed acceptance from disposable Windows.')
+  }
+  if (JSON.stringify(provenance.verification?.targetsBuiltSequentially) !== JSON.stringify(releaseTargets(target))
+    || provenance.verification?.oneBuildForBothTargets !== (target === 'full')) {
+    throw new ArtifactVerificationError('Provenance packaging targets differ from the selected target.')
   }
   if (!Array.isArray(provenance.source?.files)
     || provenance.source.fileCount !== provenance.source.files.length
@@ -1000,11 +1019,28 @@ function verifyProvenanceShape(provenance, version) {
       || scan.prohibitedPathFindings !== 0 || scan.credentialContentFindings !== 0)) {
     throw new ArtifactVerificationError('Release provenance does not prove clean secret scans.')
   }
+  const requiredScopes = [
+    'NSIS staging tree', 'NSIS staging packed ASAR', 'NSIS staging ASAR unpacked',
+    ...(target === 'full' ? [
+      'APPX staging tree', 'APPX staging packed ASAR', 'APPX staging ASAR unpacked',
+      'APPX payload tree', 'APPX payload packed ASAR', 'APPX payload ASAR unpacked',
+    ] : []),
+  ]
+  if (requiredScopes.some((label) => !scans.scans.some((scan) => scan.label === label))
+    || provenance.verification?.archiveReadability?.nsisAsar !== true
+    || provenance.verification?.nsisStagingDemucsRuntime?.verdict !== 'PASS'
+    || (target === 'full' && (
+      provenance.verification?.archiveReadability?.appxZip !== true
+      || provenance.verification?.archiveReadability?.appxAsar !== true
+      || provenance.verification?.appxStagingDemucsRuntime?.verdict !== 'PASS'
+      || provenance.verification?.appxExtractedDemucsRuntime?.verdict !== 'PASS'))) {
+    throw new ArtifactVerificationError('Target-specific archive, runtime, or secret-scan verification is incomplete.')
+  }
   const manifest = provenance.verification?.appxManifest
-  if (manifest?.identity?.version !== `${version}.0`
+  if (target === 'full' && (manifest?.identity?.version !== `${version}.0`
     || manifest.identity.name !== 'KaraokeStudio'
     || manifest.identity.processorArchitecture !== 'x64'
-    || !manifest.microphoneCapability) {
+    || !manifest.microphoneCapability)) {
     throw new ArtifactVerificationError('Release provenance has an unexpected APPX identity.')
   }
 }
@@ -1070,31 +1106,33 @@ async function verifyAsarOutputs(releaseDir, provenance) {
   return { asarPath, sha256: await hashFile(asarPath) }
 }
 
-export async function verifyApprovedRelease({
+async function verifyRelease({
   root,
   releaseDir,
   requireCurrentSource = true,
-}) {
+}, candidate) {
   const { packageJson, version } = await readPackageMetadata(root)
   const versionDir = releaseVersionDirectory(root, version)
   const resolvedReleaseDir = releaseDir ? path.resolve(releaseDir) : versionDir
-  const ownedStage = path.dirname(resolvedReleaseDir) === path.resolve(root)
+  const ownedStage = path.dirname(resolvedReleaseDir) === path.join(path.resolve(root), 'qa')
     && path.basename(resolvedReleaseDir).startsWith('.release-staging-')
-  if (resolvedReleaseDir !== versionDir && !ownedStage) {
+  if ((candidate || resolvedReleaseDir !== versionDir) && !ownedStage) {
     throw new ArtifactVerificationError(
       'Release verification must use the version folder or an owned staging directory.',
     )
   }
+  if (ownedStage) await assertQaPath(root, resolvedReleaseDir)
   let provenance
   try {
     provenance = JSON.parse(await readFile(path.join(resolvedReleaseDir, 'provenance.json'), 'utf8'))
   } catch {
     throw new ArtifactVerificationError('Release provenance is missing or invalid.')
   }
-  if (provenance.hashesPath !== `release/${version}/SHA256SUMS.txt`) {
+  const recordedRoot = candidate ? `qa/${path.basename(resolvedReleaseDir)}` : `release/${version}`
+  if (provenance.hashesPath !== `${recordedRoot}/SHA256SUMS.txt`) {
     throw new ArtifactVerificationError('Release hash file is not recorded in the version folder.')
   }
-  verifyProvenanceShape(provenance, version)
+  verifyProvenanceShape(provenance, version, { candidate })
   if (provenance.approval?.verdict !== 'APPROVE' || !provenance.approval.path
     || !/^[0-9a-f]{64}$/.test(provenance.approval.sha256 ?? '')) {
     throw new ArtifactVerificationError('Release provenance lacks reviewer approval evidence.')
@@ -1102,6 +1140,8 @@ export async function verifyApprovedRelease({
   const currentSource = await snapshotProtectedSources(root)
   const approval = await validateApproval(root, provenance.approval.path, {
     expectedSource: currentSource,
+    expectedHead: provenance.source.approvalCommit,
+    expectedTarget: provenance.target,
   })
   if (approval.sha256 !== provenance.approval.sha256
     || approval.approval.branch !== provenance.source.branch
@@ -1118,13 +1158,17 @@ export async function verifyApprovedRelease({
   if (requireCurrentSource) compareProtectedSources(provenance, currentSource)
   const expectedNames = [
     `Karaoke Studio-Setup-${version}.exe`,
-    `Karaoke Studio-Setup-${version}.appx`,
+    ...(releaseTarget(provenance.target) === 'full' ? [`Karaoke Studio-Setup-${version}.appx`] : []),
   ]
   const artifacts = new Map((provenance.artifacts ?? []).map((item) => [
     path.basename(item.path).toLowerCase(),
     item,
   ]))
   const sums = parseHashFile(await readFile(path.join(resolvedReleaseDir, 'SHA256SUMS.txt'), 'utf8'))
+  if (artifacts.size !== expectedNames.length || provenance.artifacts.length !== expectedNames.length
+    || sums.size !== expectedNames.length) {
+    throw new ArtifactVerificationError('Artifact inventory differs from the approval-bound target.')
+  }
   const verifiedArtifacts = {}
   for (const name of expectedNames) {
     const recorded = artifacts.get(name.toLowerCase())
@@ -1132,8 +1176,8 @@ export async function verifyApprovedRelease({
     if (!recorded || recorded.sha256 !== sum) {
       throw new ArtifactVerificationError(`Provenance/hash identity is missing for ${name}.`)
     }
-    if (String(recorded.path).replaceAll('\\', '/') !== `release/${version}/${name}`) {
-      throw new ArtifactVerificationError(`${name} is not recorded under release/${version}.`)
+    if (String(recorded.path).replaceAll('\\', '/') !== `${recordedRoot}/${name}`) {
+      throw new ArtifactVerificationError(`${name} is not recorded under ${recordedRoot}.`)
     }
     const artifactPath = path.join(resolvedReleaseDir, name)
     const info = await stat(artifactPath)
@@ -1148,9 +1192,74 @@ export async function verifyApprovedRelease({
       bytes: info.size,
     }
   }
-  await verifyActualAppx(verifiedArtifacts.appx.path, packageJson, version)
+  if (verifiedArtifacts.appx) await verifyActualAppx(verifiedArtifacts.appx.path, packageJson, version)
   const staging = await verifyAsarOutputs(resolvedReleaseDir, provenance)
+  if (!candidate) await verifyInstallerAcceptance(root, provenance, verifiedArtifacts.exe, approval)
   return { packageJson, version, provenance, approval, artifacts: verifiedArtifacts, staging }
+}
+
+export async function verifyCandidateRelease(options) {
+  return verifyRelease(options, true)
+}
+
+export async function verifyApprovedRelease(options) {
+  return verifyRelease(options, false)
+}
+
+async function verifyInstallerAcceptance(root, provenance, exe, approval) {
+  const head = await captured('git', ['rev-parse', 'HEAD'], root)
+  const parents = (await captured('git', ['rev-list', '--parents', '-n', '1', head], root)).split(/\s+/).slice(1)
+  const changed = (await captured('git', ['diff-tree', '--no-commit-id', '--name-only', '-r', approval.approvalCommit, head], root))
+    .split(/\r?\n/).filter(Boolean)
+  if (parents.length !== 1 || parents[0] !== approval.approvalCommit || !changed.length
+    || changed.some((entry) => !TANK_EVIDENCE_PREFIXES.some((prefix) => entry.startsWith(prefix)))) {
+    throw new ArtifactVerificationError('Installed acceptance must be a dedicated Tank evidence commit immediately after source approval.')
+  }
+  const { reviewer, registry } = await readReviewerPolicy(root, head)
+  const identity = (await captured('git', ['show', '-s', '--format=%an%x00%ae%x00%cn%x00%ce%x00%B', head], root)).split('\0')
+  const [authorName, authorEmail, committerName, committerEmail, message] = identity
+  const trailers = parseCommitTrailers(message)
+  const required = registry.approvalPolicy.requiredTrailers
+  if (authorName !== reviewer.name || authorEmail !== reviewer.email
+    || !registry.approvalPolicy.allowedCommitters.some((item) => item.name === committerName && item.email === committerEmail)
+    || Object.entries(required).some(([key, value]) => {
+      const found = trailers.filter((item) => item.key === key)
+      return found.length !== 1 || found[0].value !== value
+    })
+    || trailers.some(({ key }) => !Object.hasOwn(required, key)
+      && (!/^[\x21-\x7e]+$/.test(key) || Object.keys(required).some((item) => key.toLowerCase().includes(item.toLowerCase()))))) {
+    throw new ArtifactVerificationError('Installed acceptance lacks independent reviewer commit provenance.')
+  }
+  const acceptance = provenance.installerAcceptance
+  if (!TANK_EVIDENCE_PREFIXES.some((prefix) => acceptance.path.startsWith(prefix))
+    || !changed.includes(acceptance.path)) {
+    throw new ArtifactVerificationError('Installed acceptance must reference newly committed Tank evidence.')
+  }
+  const evidence = await assertCanonicalCommittedFile(root, acceptance.path, head, 'Installed acceptance')
+  if (evidence.sha256 !== acceptance.sha256) throw new ArtifactVerificationError('Installed acceptance report hash differs.')
+  let report
+  try { report = JSON.parse(evidence.content.toString('utf8')) } catch {
+    throw new ArtifactVerificationError('Installed acceptance report is invalid.')
+  }
+  assertInstalledAcceptanceReport(report, { provenance, exe, reviewer })
+}
+
+export function assertInstalledAcceptanceReport(report, { provenance, exe, reviewer, now = new Date() }) {
+  const timestamp = Date.parse(report.createdAt)
+  const packagedAt = Date.parse(provenance.completedAt)
+  if (report.kind !== 'karaoke-installer-acceptance' || report.verdict !== 'APPROVE'
+    || report.status !== 'passed' || report.reviewer?.identity !== reviewer.identity
+    || report.reviewer?.role !== reviewer.role || report.packageVersion !== provenance.packageVersion
+    || report.target !== provenance.target || report.sourceCommit !== provenance.source.head
+    || report.sourceApprovalSha256 !== provenance.approval.sha256
+    || report.installerSha256 !== exe.sha256 || report.installerBytes !== exe.bytes
+    || report.environment?.kind !== 'disposable-windows'
+    || report.environment?.isolatedFromLiveAccount !== true
+    || !Number.isFinite(timestamp) || !Number.isFinite(packagedAt) || timestamp < packagedAt
+    || timestamp > now.getTime() + 60_000 || now.getTime() - timestamp > 7 * 24 * 60 * 60 * 1000
+    || ['silentInstall', 'renderedUi', 'arp', 'uninstall'].some((check) => report.checks?.[check] !== 'passed')) {
+    throw new ArtifactVerificationError('Final release requires fresh independent exact-hash installer/UI/ARP/uninstall acceptance in disposable Windows.')
+  }
 }
 
 export function compareSnapshots(before, after) {

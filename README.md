@@ -123,6 +123,53 @@ not Windows release/signing approval. The local docs preview remains docs-only.
 
 ## Windows installer
 
+### Microsoft Store EXE submission parameters
+
+For an **MSI/EXE submission** of this standalone NSIS setup, supply
+**`/S /currentuser`** as the installer arguments in Partner Center, separately
+from the immutable HTTPS installer URL. `/S` is case-sensitive; `/s`, `/qn`
+(an MSI option), or no arguments are not substitutes. Do not include the EXE
+filename, a local `/D` path, or `--force-run` in that argument value.
+The equivalent command in Command Prompt, using the exact downloaded candidate, is:
+
+```text
+"Karaoke Studio-Setup-<submitted-version>.exe" /S /currentuser
+```
+
+Current source supports plain `/S` too, defaulting to current-user installation.
+The assisted installer remains interactive without `/S`. Silent setup does not
+automatically launch the app unless `--force-run` is explicitly supplied.
+The standard electron-builder registry writer uses these nonblank values:
+
+| Programs and Features field | Current source value |
+| --- | --- |
+| Name (`DisplayName`) | `Karaoke Studio` |
+| Publisher | `Karaoke Studio` |
+| Version (`DisplayVersion`) | `0.4.1` (the source package version) |
+
+Name comes from `build.nsis.uninstallDisplayName`; Publisher comes from the
+existing `author.name` via `COMPANY_NAME`. This branding is not a certificate
+subject or a verified legal publisher identity. A submitted older EXE must be
+checked separately; these source values do **not** establish its installed metadata.
+
+Microsoft's [manual MSI/EXE validation](https://go.microsoft.com/fwlink/?linkid=2234847)
+first installs silently, then checks Name, Publisher, version, and a single
+Programs and Features entry. An installer waiting for wizard interaction can
+therefore prevent all three checks from identifying the app. The reported
+“could not identify” messages alone do not prove blank metadata or bundleware,
+nor prove that Partner Center omitted `/S`.
+
+Before resubmitting, confirm the actual Partner Center arguments and downloaded
+EXE version/hash, then validate that exact EXE in a disposable Windows account/VM:
+no required interaction (UAC is allowed), successful complete installation, and
+exactly one related entry with nonblank Name/Publisher/version. Follow the
+manual verification and root QA-artifact policy below; `/D` alone does not
+isolate the shared registry GUID. Do not replace an existing immutable download.
+Current source policy and historical local evidence cannot establish acceptance
+of the separately hosted 0.4.0 EXE. No installer change is warranted solely by
+these messages. APPX identity/signing is a separate submission path and does not
+configure EXE silent-install arguments.
+
 ### Rebased source and historical artifacts
 
 The current source and lockfile are **0.4.1**, with the local installer fixes
@@ -418,15 +465,21 @@ profile or stop their app.
 
 ### Build entry
 
-Build the NSIS setup with:
+All installer packaging now requires fresh committed source approval. The default
+target remains full (NSIS + APPX); EXE-only is an explicit approval-bound candidate:
 
 ```powershell
-npm run release
+npm run release -- --approval=.squad\approvals\<fresh-approval>.json --target=exe
 ```
 
-That rebuilds the app and writes `release/<version>/Karaoke Studio-Setup-<version>.exe`,
-then links the same setup at `release/Karaoke Studio-Setup-<version>.exe`. It does not
-bump the version and does not submit to the Store.
+That uses the existing immutable staging/capability/secret-scan workflow, without
+APPX identity requirements. It writes a candidate to an owned
+`qa\.release-staging-<token>\` directory, not `release\`. **Exit 9** means the
+candidate was built and verified but is **not publishable**. No installation,
+uninstallation, final promotion, signing, or submission occurs. Plain `npm run release`
+discovers a fresh canonical committed full-target approval or fails; it no longer
+packages live source/dependencies without approval. `npm run dist` and
+`npm run dist:store` use this same entry.
 
 Update only the version number with:
 
@@ -438,10 +491,10 @@ npm run version:patch
 
 Each command updates `package.json` and both root `package-lock.json` version fields, then exits 0. It does not build a setup and does not commit. The worktree must be clean.
 
-The approval-gated store workflow is separate. It requires a fresh Tank schema-2 approval
+The default full-target workflow requires a fresh Tank schema-2 approval
 of an already versioned source commit, then delegates packaging to the canonical deploy
 workflow with the same approval. It does not bump during that packaging. Unknown flags,
-and any mix of `--bump` with `--approval`, `--build`, `--zip`, `--install`, or
+and any mix of `--bump` with `--approval`, `--target`, `--build`, `--zip`, `--install`, or
 `--dry-run`, fail before any write. Direct `node scripts\deploy-release.mjs` is not a
 second public completion path.
 
@@ -458,13 +511,10 @@ npm run release -- --bump=patch
 
 `--bump=minor` and `--bump=major` are the other kinds. That mode must not be combined
 with approval or packaging flags, must not auto-commit, must not spawn packaging, and
-must not exit 0. Optional friend ZIP and per-user install remain explicit flags on the
-completion entry, still require the same approval, and are not implied:
-
-```powershell
-npm run release -- --approval=.squad\approvals\<fresh-approval>.json --zip
-npm run release -- --approval=.squad\approvals\<fresh-approval>.json --install
-```
+must not exit 0. Packaging with `--zip` is rejected until independent installed
+acceptance; `--install` is disabled and fails before writes. `/D` only changes a
+directory, not the per-user registry GUID, and is not isolation. Actual installer
+acceptance must be performed independently in disposable Windows, never this account.
 
 Direct `node scripts\release.mjs` is internal. It rejects bypass before work unless it
 receives the deploy-owned release-lock token and consumes a matching one-use capability. Capability issuance is private to a
@@ -474,7 +524,7 @@ or running a wrapper/renamed copy cannot mint one. The consumer verifies both ca
 process images/entry scripts, PID creation identities, actual parentage, the active lock,
 and its random 256-bit token before packaging. It materializes every file in the
 approved target commit from Git object bytes into an owned, read-only canonical source
-staging directory. It performs a fresh `npm ci` there from the committed
+staging directory under root `qa`. It performs a fresh `npm ci` there from the committed
 `package-lock.json` under an empty staged home/config, staged npm/Electron/builder
 caches, a single lockfile registry origin, and a scrubbed environment with no inherited
 `NODE_PATH`, npm prefix/config, workspace, credential, or proxy variables. No live
@@ -490,11 +540,13 @@ hardlinks, reparse points, path swaps, and package-binary substitution either fa
 reject promotion. Live worktree changes therefore cannot enter build output. The staged
 source tree is independently hash/type/path checked before and after build and packaging,
 then specifically removed. The isolated workflow performs one final build
-followed by sequential NSIS and APPX
-packaging, verifies packaged preload and automation files, silently installs the NSIS
-artifact, extracts the APPX artifact, and launches Demucs with `ELECTRON_RUN_AS_NODE`
-from both payloads. Evidence, artifact hashes, and source provenance are written under
-`release`.
+followed by NSIS packaging (and sequential APPX packaging for `--target=full`).
+It verifies packaged preload and automation files, extracts APPX only for the full
+target, and launches staged Demucs with `ELECTRON_RUN_AS_NODE`. All fresh builds,
+cache priming, fixtures, extraction, and runtime evidence stay under root `qa`.
+Neither target runs the installer or uninstaller. Candidate provenance says
+`verdict: CANDIDATE`, `publishable: false`, and records silent install, rendered UI,
+ARP, and uninstall acceptance as `unexecuted`, separately from build/runtime checks.
 
 Release approval uses two commits. Commit the product/release implementation first
 (the **target commit**). Tank then reviews that exact commit and creates a second
@@ -511,7 +563,7 @@ Approval JSON is
 fail-closed and has exact fields: `schemaVersion: 2`,
 `kind: "karaoke-release-approval"`, reviewer `{ identity: "Tank", role:
 "independent-release-reviewer" }`, `verdict: "APPROVE"`, exact `packageVersion`,
-four-part `appxVersion`, current branch and full 40-character `targetCommit`, protected-source
+four-part `appxVersion` for full packaging, current branch and full 40-character `targetCommit`, protected-source
 `sha256` and `fileCount`, `createdAt`, `expiresAt`, and one or more evidence entries.
 Each evidence entry has exactly `name`, a Tank-owned repository-relative committed `path`,
 SHA-256, `status: "passed"`, equal positive `passed`/`total`, and `createdAt`. The
@@ -527,9 +579,16 @@ committed Git blob; Git's attribute-aware index/worktree comparison permits only
 explicitly declared legitimate checkout EOL representation differences. Protected packaged source at the
 approval commit must be content-identical to the target parent.
 
+The optional approval field `target` is exactly `"full"` or `"exe"`; omission
+retains legacy full behavior. EXE-only approval must explicitly say `target: "exe"`
+and `appxVersion: null`. A full approval cannot authorize an EXE-only candidate, or
+vice versa. Target binds the public/deploy/child arguments, one-use capability,
+approval, artifact inventory, and provenance. Empty, duplicate, unknown targets,
+target without explicit approval, or target combined with version mutation reject.
+
 The deploy-to-packager handoff is bound to the active deploy-owned release lock and its
 separate one-use random token as well as deploy/child process identities/start times,
-OS command lines/images and parent relation, approval HEAD, source, version, operation,
+OS command lines/images and parent relation, approval HEAD, source, version, target, operation,
 and expiry. The capability is atomically consumed before packaging; replay, missing or
 wrong tokens, stale PID identities, and forged parent command lines fail closed. Handoff
 environment values are deleted from the low-level process immediately after consumption.
@@ -544,23 +603,36 @@ not the source consumed by compilers or packagers. Provenance additionally binds
 the dependency/cache aggregates and counts, registry origin, resolved tool paths/hashes,
 mutation protection, and post-package verification.
 
-The internal deploy orchestrator is non-mutating unless ZIP or install was explicitly
-requested on the completion entry. Reusing an existing installer requires current
+The internal deploy orchestrator never installs and never promotes a packaging
+candidate as final. Reusing a final installer requires current
 version, source, approval, provenance, hashes, APPX identity, ASAR contents, and
-secret-scan results to match exactly. ZIP output is atomically replaced and contains
-only the installer, `README.txt`, and `SHA256SUMS.txt`. Installation is always opt-in,
-targets only the exact normal per-user executable, preserves user data, and relaunches
-only if that executable was running. On any failure, nothing is promoted and existing
+secret-scan results and independent installed acceptance to match exactly. Internal
+friend archives, if a separately accepted final exists, remain under root `qa`.
+On any failure, nothing is promoted and existing
 `release`, ZIP, installation, and user data stay untouched. The workflow never publishes,
 signs, changes the version during completion, enables private automation, or submits to
 the Microsoft Store.
 
-The isolated verification installs the NSIS artifact outside normal user data, extracts
-the APPX artifact, and launches Demucs with `ELECTRON_RUN_AS_NODE` from both payloads
-against a generated short WAV. This runtime gate verifies that Demucs, Mediabunny, its
+Staging verification extracts APPX only for the full target and launches Demucs
+with `ELECTRON_RUN_AS_NODE` against a generated short WAV. This does not prove
+installed behavior. This runtime gate verifies that Demucs, Mediabunny, its
 MP3 encoder, ONNX Runtime, and generated stems work from the ASAR-unpacked layout. The
 first transcription downloads the selected Whisper model into the app's private data
 directory; future processing works offline.
+
+Final verification/promotion requires `verdict: APPROVE`, `publishable: true`, and
+`installerAcceptance: { status: "passed", path, sha256 }` referencing a new,
+clean, canonical committed Tank report. Its dedicated commit must be the sole child
+of the candidate's source-approval commit, change only Tank evidence paths, and
+carry the same independent reviewer identity/trailers. Report kind is
+`karaoke-installer-acceptance`; it binds reviewer/role, APPROVE/passed, package
+version, target, `sourceCommit`, `sourceApprovalSha256`, exact `installerSha256` and
+`installerBytes`, fresh `createdAt` after packaging, disposable-Windows environment
+(`kind: "disposable-windows"`, `isolatedFromLiveAccount: true`), and passed
+`checks.silentInstall`, `checks.renderedUi`, `checks.arp`, `checks.uninstall`.
+The packaging commands do not create this evidence or finalize candidates.
+No disposable environment is currently available; installer acceptance and
+publication remain blocked. Signing/Store acceptance remain separate external gates.
 
 ## Microsoft Store package
 

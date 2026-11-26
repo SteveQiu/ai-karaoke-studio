@@ -504,10 +504,10 @@ export async function materializeCanonicalSource({
   stageRoot,
 }) {
   const parent = path.dirname(stageRoot)
-  if (parent !== path.resolve(repositoryRoot)
+  if (parent !== path.join(path.resolve(repositoryRoot), 'qa')
     || !path.basename(stageRoot).startsWith('.release-source-')) {
     throw new ReleaseSourceStagingError(
-      'Release source staging must be an owned directory directly under the repository root.',
+      'Release source staging must be an owned directory directly under repository-root qa.',
     )
   }
   const creating = `${stageRoot}.creating`

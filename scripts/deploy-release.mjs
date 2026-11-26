@@ -27,7 +27,9 @@ import {
   snapshotTree,
   validateApproval,
   verifyApprovedRelease,
+  verifyCandidateRelease,
 } from './release-artifact-verification.mjs'
+import { assertQaPath, releaseTarget } from './release-target-policy.mjs'
 import {
   acquireOperationLock,
   assertActiveReleaseLock,
@@ -52,6 +54,7 @@ export const EXIT = Object.freeze({
   ZIP: 6,
   INSTALL: 7,
   PROMOTION: 8,
+  CANDIDATE: 9,
 })
 
 export class DeployError extends Error {
@@ -67,12 +70,17 @@ function fail(message, exitCode) {
 }
 
 export function parseArguments(argv) {
-  const options = { dryRun: false, build: false, zip: false, install: false }
+  const options = { dryRun: false, build: false, zip: false, install: false, target: 'full' }
+  const seen = new Set()
   for (const argument of argv) {
+    const key = argument.split('=')[0]
+    if (seen.has(key)) fail(`${key} may be supplied only once.`, EXIT.USAGE)
+    seen.add(key)
     if (argument === '--dry-run') options.dryRun = true
     else if (argument === '--build') options.build = true
     else if (argument === '--zip') options.zip = true
     else if (argument === '--install') options.install = true
+    else if (argument.startsWith('--target=')) options.target = releaseTarget(argument.slice(9))
     else if (argument.startsWith('--approval=')) {
       if (!argument.slice(11)) fail('--approval requires a path.', EXIT.USAGE)
       if (options.approval) fail('--approval may be supplied only once.', EXIT.USAGE)
@@ -89,6 +97,9 @@ export function parseArguments(argv) {
     fail('--approval is accepted only with --build or --dry-run.', EXIT.USAGE)
   }
   if (options.build && !options.approval) fail('--build requires --approval=<path>.', EXIT.USAGE)
+  if (seen.has('--target') && !options.approval) fail('--target requires --approval.', EXIT.USAGE)
+  if (options.install) fail('Installer operations require a disposable Windows environment; live-account --install is disabled.', EXIT.INSTALL)
+  if (options.build && options.zip) fail('Candidates cannot be distributed before independent installer acceptance.', EXIT.USAGE)
   if (!options.dryRun && !options.build && !options.zip && !options.install) options.dryRun = true
   return options
 }
@@ -509,11 +520,13 @@ export async function promoteOwnedRelease(staging, root, version, token, deps = 
   const live = releaseVersionDirectory(root, version)
   const resolvedRoot = path.resolve(root)
   const resolvedStaging = path.resolve(staging)
-  if (path.dirname(resolvedStaging) !== resolvedRoot
+  if (path.dirname(resolvedStaging) !== path.join(resolvedRoot, 'qa')
     || !path.basename(resolvedStaging).startsWith('.release-staging-')
     || !path.basename(resolvedStaging).includes(token)) {
     fail('Refusing to promote a path that is not an owned release stage.', EXIT.PROMOTION)
   }
+  await assertQaPath(root, resolvedStaging)
+  await verifyApprovedRelease({ root, releaseDir: resolvedStaging })
   await mkdir(path.dirname(live), { recursive: true })
   await assertReplaceableVersionFolder(live, version)
   await atomicPromote(resolvedStaging, live, token, deps)
@@ -536,11 +549,14 @@ function friendReadme(version, installerName, sha256) {
 }
 
 export async function createFriendZip({ root, approved, token, now = new Date() }) {
-  const zipDir = path.join(root, 'zip')
-  await mkdir(zipDir, { recursive: true })
+  approved = await verifyApprovedRelease({ root })
+  const zipDir = path.join(root, 'qa', 'friend-archives')
   const name = `Karaoke-Studio-${approved.version}-Friend-Test.zip`
   const live = path.join(zipDir, name)
   const staged = path.join(zipDir, `.${name}.tmp-${token}`)
+  await assertQaPath(root, live)
+  await assertQaPath(root, staged)
+  await mkdir(zipDir, { recursive: true })
   const readme = Buffer.from(friendReadme(
     approved.version,
     approved.artifacts.exe.name,
@@ -748,52 +764,21 @@ async function snapshotUserData(userDataDir) {
   return { local, external }
 }
 
-export async function installApprovedRelease({
-  approved,
-  installExe,
-  userDataDir,
-  adapter = defaultInstallAdapter(),
-  timeoutMs = 120_000,
-}) {
-  const running = await adapter.listExactProcesses(installExe)
-  const exact = running.filter((entry) =>
-    path.resolve(entry.executablePath).toLowerCase() === path.resolve(installExe).toLowerCase())
-  const wasRunning = exact.length > 0
-  if (wasRunning) await adapter.gracefulStopExact(exact.map((entry) => entry.pid), 15_000)
-  const before = await snapshotUserData(userDataDir)
-  let installed = false
-  try {
-    await adapter.runInstaller(approved.artifacts.exe.path, timeoutMs)
-    installed = true
-    await verifyInstalled(installExe, approved)
-    const after = await snapshotUserData(userDataDir)
-    if (JSON.stringify(before) !== JSON.stringify(after)) {
-      fail('User data changed during installation.', EXIT.INSTALL)
-    }
-    const relaunchedPid = wasRunning ? await adapter.relaunch(installExe) : undefined
-    return {
-      wasRunning,
-      relaunchedPid,
-      userDataFiles: before.local.length,
-      referencedPaths: before.external.length,
-    }
-  } catch (error) {
-    if (wasRunning && !installed) {
-      try { await adapter.relaunch(installExe) } catch {}
-    }
-    if (error instanceof DeployError) throw error
-    throw new DeployError(`Installation failed: ${error.message}.`, EXIT.INSTALL)
-  }
+export async function installApprovedRelease() {
+  fail('Installer operations require a disposable Windows environment; live-account installation is disabled.', EXIT.INSTALL)
 }
 
 async function buildRelease(context, approvalPath) {
-  const staging = path.join(context.root, `.release-staging-${context.token}`)
-  const sourceStaging = path.join(context.root, `.release-source-${context.token}`)
+  const qaRoot = path.join(context.root, 'qa')
+  const staging = path.join(qaRoot, `.release-staging-${context.token}`)
+  const sourceStaging = path.join(qaRoot, `.release-source-${context.token}`)
   const capabilityPath = path.join(context.root, '.release-capability')
   const capabilityNonce = randomBytes(32).toString('hex')
   const relativeApproval = path.relative(context.root, approvalPath)
   const deployPath = path.join(context.root, 'scripts', 'deploy-release.mjs')
   const releasePath = path.join(context.root, 'scripts', 'release.mjs')
+  let ownsStages = false
+  let ownsCapability = false
 
   async function issueCapability(childPid) {
     const processIdentity = currentProcessIdentity
@@ -823,7 +808,8 @@ async function buildRelease(context, approvalPath) {
     const record = {
       schema: 2,
       nonce: capabilityNonce,
-      operation: 'package-release',
+      operation: 'package-candidate',
+      target: context.target,
       parent,
       child,
       lock: {
@@ -839,6 +825,7 @@ async function buildRelease(context, approvalPath) {
       expiresAt: new Date(createdAt.getTime() + 30_000).toISOString(),
     }
     const handle = await open(capabilityPath, 'wx', 0o600)
+    ownsCapability = true
     try { await handle.writeFile(`${JSON.stringify(record)}\n`) } finally { await handle.close() }
     await chmod(capabilityPath, 0o600)
     if (process.platform === 'win32') {
@@ -851,13 +838,24 @@ async function buildRelease(context, approvalPath) {
   }
 
   try {
-    await safeRemoveOwned(staging, context.root, context.token)
-    await rm(capabilityPath, { force: true })
-    await rm(`${capabilityPath}.claim`, { force: true })
+    await assertQaPath(context.root, staging)
+    await assertQaPath(context.root, sourceStaging)
+    await assertQaPath(context.root, `${sourceStaging}.creating`)
+    for (const existing of [staging, sourceStaging, `${sourceStaging}.creating`, capabilityPath, `${capabilityPath}.claim`]) {
+      try {
+        await lstat(existing)
+        fail('Refusing to reuse an existing candidate/source stage.', EXIT.LOCK)
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error
+      }
+    }
+    await mkdir(qaRoot, { recursive: true })
+    ownsStages = true
     let capabilityPromise
     const result = await context.run(process.execPath, [
       path.join(context.root, 'scripts', 'release.mjs'),
       `--approval=${relativeApproval}`,
+      `--target=${context.target}`,
     ], {
       cwd: context.root,
       env: {
@@ -882,21 +880,22 @@ async function buildRelease(context, approvalPath) {
       if (error.code !== 'ENOENT') throw error
     }
     if (result.code !== 0) fail('Canonical release workflow rejected the build.', EXIT.ARTIFACT)
-    const approved = await verifyApprovedRelease({
+    const candidate = await verifyCandidateRelease({
       root: context.root,
       releaseDir: staging,
       requireCurrentSource: true,
     })
     compareSnapshots(context.sourceSnapshot, await snapshotProtectedSources(context.root))
-    await promoteOwnedRelease(staging, context.root, context.version, context.token)
-    return verifyApprovedRelease({ root: context.root })
+    return candidate
   } catch (error) {
-    await rm(capabilityPath, { force: true })
-    await rm(`${capabilityPath}.claim`, { force: true })
-    await safeRemoveOwned(staging, context.root, context.token)
+    if (ownsCapability) {
+      await rm(capabilityPath, { force: true })
+      await rm(`${capabilityPath}.claim`, { force: true })
+    }
+    if (ownsStages) await safeRemoveOwned(staging, qaRoot, context.token)
     throw error
   } finally {
-    await removeCanonicalStage(sourceStaging)
+    if (ownsStages) await removeCanonicalStage(sourceStaging)
   }
 }
 
@@ -918,6 +917,14 @@ async function inspectPrerequisites(root) {
 }
 
 export async function runDeploy(options, dependencies = {}) {
+  options = parseArguments([
+    ...(options.dryRun ? ['--dry-run'] : []),
+    ...(options.build ? ['--build'] : []),
+    ...(options.zip ? ['--zip'] : []),
+    ...(options.install ? ['--install'] : []),
+    ...(options.approval ? [`--approval=${options.approval}`] : []),
+    ...(options.target && (options.approval || options.target !== 'full') ? [`--target=${options.target}`] : []),
+  ])
   const root = path.resolve(dependencies.root ?? moduleRoot)
   const context = {
     root,
@@ -925,6 +932,7 @@ export async function runDeploy(options, dependencies = {}) {
     logs: [],
     writeLog: dependencies.writeLog ?? console.log,
     run: dependencies.run ?? runProcess,
+    target: options.target,
   }
   let version
   try {
@@ -989,6 +997,7 @@ export async function runDeploy(options, dependencies = {}) {
         expectedBranch: source.branch,
         expectedHead: source.head,
         now: dependencies.now?.() ?? new Date(),
+        expectedTarget: options.target,
       })
     }
     let installed = false
@@ -1023,9 +1032,12 @@ export async function runDeploy(options, dependencies = {}) {
         expectedBranch: source.branch,
         expectedHead: source.head,
         now: dependencies.now?.() ?? new Date(),
+        expectedTarget: options.target,
       })
       logLine(context, 'build', `approval=${path.relative(root, approval.absolute)}`)
       approved = await buildRelease(context, approval.absolute)
+      logLine(context, 'verdict', 'CANDIDATE built under root qa; installer/UI/ARP acceptance unexecuted, publication blocked.')
+      return { exitCode: EXIT.CANDIDATE, mode: 'candidate', publishable: false, version, candidate: approved, logs: context.logs }
     } else {
       approved = await verifyApprovedRelease({ root })
     }
@@ -1074,8 +1086,8 @@ export function normalizeError(error) {
 export async function main(argv = process.argv.slice(2)) {
   try {
     const options = parseArguments(argv)
-    await runDeploy(options)
-    return EXIT.OK
+    const result = await runDeploy(options)
+    return result.exitCode
   } catch (error) {
     const normalized = normalizeError(error)
     console.error(`REJECT: ${redact(moduleRoot, normalized.message)}`)
