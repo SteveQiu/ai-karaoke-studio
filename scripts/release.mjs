@@ -227,7 +227,7 @@ async function verifyAppxManifest(appxRoot) {
   }
 }
 
-async function verifyAsar(asarPath, expected, label) {
+async function verifyAsar(asar, asarPath, expected, label) {
   const listed = new Set(asar.listPackage(asarPath).map((value) => value.replaceAll('\\', '/')))
   for (const relative of Object.keys(expected)) {
     if (!listed.has(`/${relative}`)) throw new Error(`${label} is missing ${relative}.`)
@@ -240,7 +240,7 @@ async function verifyAsar(asarPath, expected, label) {
   return { label, verifiedFiles: expected }
 }
 
-async function scanStagingTree(appDir, label) {
+async function scanStagingTree(asar, appDir, label) {
   const asarPath = path.join(appDir, 'resources', 'app.asar')
   const scans = [
     await scanDirectory(appDir, `${label} tree`, {
@@ -486,8 +486,8 @@ async function main() {
     ], sourceDir, isolatedDependencies.env)
   const unpackedApp = path.join(releaseDir, 'win-unpacked')
   const unpackedAsar = path.join(releaseDir, 'win-unpacked', 'resources', 'app.asar')
-  const nsisVerification = await verifyAsar(unpackedAsar, expected, 'NSIS staging app.asar')
-  const nsisSecretScans = await scanStagingTree(unpackedApp, 'NSIS staging')
+  const nsisVerification = await verifyAsar(asar, unpackedAsar, expected, 'NSIS staging app.asar')
+  const nsisSecretScans = await scanStagingTree(asar, unpackedApp, 'NSIS staging')
   const nsisStagingDemucsRuntime = await verifyPackagedDemucs(unpackedApp, 'nsis-staging', isolatedDependencies.env)
   const exePath = path.join(releaseDir, `Karaoke Studio-Setup-${packageJson.version}.exe`)
   let appxStagingDemucsRuntime
@@ -505,7 +505,7 @@ async function main() {
       releaseDir,
     ], sourceDir, isolatedDependencies.env)
     appxStagingDemucsRuntime = await verifyPackagedDemucs(unpackedApp, 'appx-staging', isolatedDependencies.env)
-    appxStagingSecretScans = await scanStagingTree(unpackedApp, 'APPX staging')
+    appxStagingSecretScans = await scanStagingTree(asar, unpackedApp, 'APPX staging')
   }
 
     const stagedAfterPackaging = await snapshotCanonicalStage(
@@ -540,15 +540,16 @@ async function main() {
   let appxExtractedDemucsRuntime
   let appxPayloadSecretScans = []
   if (target === 'full') {
-    appxStagingVerification = await verifyAsar(unpackedAsar, expected, 'APPX staging app.asar')
+    appxStagingVerification = await verifyAsar(asar, unpackedAsar, expected, 'APPX staging app.asar')
     const extracted = await extractAppx(appxPath, isolatedDependencies.env)
     const extractionDir = extracted.extractionDir
     appxEntries = extracted.entries
     try {
       appxManifest = await verifyAppxManifest(extractionDir)
       const appxAsarPath = path.join(extractionDir, 'app', 'resources', 'app.asar')
-      appxVerification = await verifyAsar(appxAsarPath, expected, 'APPX app.asar')
+      appxVerification = await verifyAsar(asar, appxAsarPath, expected, 'APPX app.asar')
       appxPayloadSecretScans = await scanStagingTree(
+        asar,
         path.join(extractionDir, 'app'),
         'APPX payload',
       )
