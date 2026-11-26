@@ -309,12 +309,17 @@ function isolatedEnvironment(stageRoot, cacheRoot, registryOrigin) {
   const localAppData = path.join(home, 'AppData', 'Local')
   const systemRoot = process.env.SystemRoot ?? process.env.WINDIR
   if (!systemRoot) throw new ReleaseSourceStagingError('SystemRoot is unavailable.')
+  const system32 = path.join(systemRoot, 'System32')
   return {
     SystemRoot: systemRoot,
     WINDIR: systemRoot,
     ComSpec: process.env.ComSpec ?? path.join(systemRoot, 'System32', 'cmd.exe'),
     PATHEXT: '.COM;.EXE;.BAT;.CMD',
-    PATH: [path.dirname(process.execPath), path.join(systemRoot, 'System32')].join(path.delimiter),
+    PATH: [
+      path.dirname(process.execPath),
+      system32,
+      ...(process.platform === 'win32' ? [path.join(system32, 'WindowsPowerShell', 'v1.0')] : []),
+    ].join(path.delimiter),
     HOME: home,
     USERPROFILE: home,
     APPDATA: appData,
