@@ -65,7 +65,8 @@ approval, packaging, QA, artifact promotion, ZIP, installation, and Store blocke
     EXE-only is NSIS without APPX identity prerequisites. Write candidate provenance
     with `CANDIDATE`, `publishable: false`, and unexecuted installer/UI/ARP/uninstall
     acceptance; do not install into the current account. Final verification requires
-    fresh independent committed exact-hash acceptance in disposable Windows.
+    fresh independent committed exact-hash process attestation of ignored/untracked
+    root-qa runtime acceptance in disposable Windows (full release skill, section 4).
     Provenance includes target commit/tree aggregate; package/lock hashes; npm,
     Node, registry, and tool identities; dependency/cache counts and aggregates;
     mutation protection; phase checks; package hashes; and stage cleanup result.

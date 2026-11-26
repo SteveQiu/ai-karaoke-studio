@@ -1194,7 +1194,7 @@ async function verifyRelease({
   }
   if (verifiedArtifacts.appx) await verifyActualAppx(verifiedArtifacts.appx.path, packageJson, version)
   const staging = await verifyAsarOutputs(resolvedReleaseDir, provenance)
-  if (!candidate) await verifyInstallerAcceptance(root, provenance, verifiedArtifacts.exe, approval)
+  if (!candidate) await verifyInstallerAcceptance(root, provenance, verifiedArtifacts, approval)
   return { packageJson, version, provenance, approval, artifacts: verifiedArtifacts, staging }
 }
 
@@ -1206,14 +1206,39 @@ export async function verifyApprovedRelease(options) {
   return verifyRelease(options, false)
 }
 
-async function verifyInstallerAcceptance(root, provenance, exe, approval) {
+async function readLocalInstallerEvidence(root, relative, commit) {
+  const label = 'Installed runtime evidence'
+  const absolute = safeRepositoryPath(root, relative, label)
+  await assertQaPath(root, absolute)
+  await assertSafeCommittedFileAttributes(root, relative, commit, label)
+  const before = await exactPhysicalFile(root, relative, label)
+  if (process.platform === 'win32') {
+    const components = [path.resolve(root)]
+    for (const component of relative.split('/')) components.push(path.join(components.at(-1), component))
+    const literals = components.map((item) => `'${item.replaceAll("'", "''")}'`).join(',')
+    await captured('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+      `$ErrorActionPreference='Stop';foreach($p in @(${literals})){`
+      + `if(([IO.File]::GetAttributes($p) -band [IO.FileAttributes]::ReparsePoint) -ne 0){throw 'Runtime evidence contains a reparse point.'}}`,
+    ], root)
+  }
+  const content = await readFile(absolute)
+  const after = await exactPhysicalFile(root, relative, label)
+  if (before.info.dev !== after.info.dev || before.info.ino !== after.info.ino
+    || before.info.size !== after.info.size || content.length !== after.info.size
+    || before.info.mtimeMs !== after.info.mtimeMs) {
+    throw new ArtifactVerificationError('Installed runtime evidence changed while being read.')
+  }
+  return { content, bytes: content.length, sha256: createHash('sha256').update(content).digest('hex') }
+}
+
+export async function verifyInstallerAcceptance(root, provenance, artifacts, approval) {
   const head = await captured('git', ['rev-parse', 'HEAD'], root)
   const parents = (await captured('git', ['rev-list', '--parents', '-n', '1', head], root)).split(/\s+/).slice(1)
   const changed = (await captured('git', ['diff-tree', '--no-commit-id', '--name-only', '-r', approval.approvalCommit, head], root))
     .split(/\r?\n/).filter(Boolean)
   if (parents.length !== 1 || parents[0] !== approval.approvalCommit || !changed.length
     || changed.some((entry) => !TANK_EVIDENCE_PREFIXES.some((prefix) => entry.startsWith(prefix)))) {
-    throw new ArtifactVerificationError('Installed acceptance must be a dedicated Tank evidence commit immediately after source approval.')
+    throw new ArtifactVerificationError('Installed acceptance must be a dedicated Tank attestation commit immediately after source approval.')
   }
   const { reviewer, registry } = await readReviewerPolicy(root, head)
   const identity = (await captured('git', ['show', '-s', '--format=%an%x00%ae%x00%cn%x00%ce%x00%B', head], root)).split('\0')
@@ -1231,17 +1256,60 @@ async function verifyInstallerAcceptance(root, provenance, exe, approval) {
     throw new ArtifactVerificationError('Installed acceptance lacks independent reviewer commit provenance.')
   }
   const acceptance = provenance.installerAcceptance
-  if (!TANK_EVIDENCE_PREFIXES.some((prefix) => acceptance.path.startsWith(prefix))
+  if (typeof acceptance?.path !== 'string'
+    || !TANK_EVIDENCE_PREFIXES.some((prefix) => acceptance.path.startsWith(prefix))
     || !changed.includes(acceptance.path)) {
-    throw new ArtifactVerificationError('Installed acceptance must reference newly committed Tank evidence.')
+    throw new ArtifactVerificationError('Installed acceptance must reference a newly committed Tank attestation.')
   }
-  const evidence = await assertCanonicalCommittedFile(root, acceptance.path, head, 'Installed acceptance')
-  if (evidence.sha256 !== acceptance.sha256) throw new ArtifactVerificationError('Installed acceptance report hash differs.')
+  const attestationFile = await assertCanonicalCommittedFile(root, acceptance.path, head, 'Installed acceptance attestation')
+  if (attestationFile.sha256 !== acceptance.sha256) throw new ArtifactVerificationError('Installed acceptance attestation hash differs.')
+  let attestation
+  try { attestation = JSON.parse(attestationFile.content.toString('utf8')) } catch {
+    throw new ArtifactVerificationError('Installed acceptance attestation is invalid.')
+  }
+  exactKeys(attestation, [
+    'schemaVersion', 'kind', 'verdict', 'status', 'reviewer', 'createdAt',
+    'packageVersion', 'target', 'sourceCommit', 'sourceApprovalCommit',
+    'sourceApprovalSha256', 'artifacts', 'evidence',
+  ], 'Installed acceptance attestation')
+  exactKeys(attestation.reviewer, ['identity', 'role'], 'Attestation reviewer')
+  exactKeys(attestation.evidence, ['path', 'sha256', 'bytes'], 'Attested runtime evidence')
+  const timestamp = Date.parse(attestation.createdAt)
+  if (attestation.schemaVersion !== 1 || attestation.kind !== 'karaoke-installer-acceptance-attestation'
+    || attestation.verdict !== 'APPROVE' || attestation.status !== 'passed'
+    || attestation.reviewer.identity !== reviewer.identity || attestation.reviewer.role !== reviewer.role
+    || attestation.packageVersion !== provenance.packageVersion || attestation.target !== provenance.target
+    || attestation.sourceCommit !== provenance.source.head
+    || attestation.sourceApprovalCommit !== approval.approvalCommit
+    || attestation.sourceApprovalSha256 !== provenance.approval.sha256
+    || !Number.isFinite(timestamp) || timestamp < Date.parse(provenance.completedAt)
+    || timestamp > Date.now() + 60_000 || Date.now() - timestamp > 7 * 24 * 60 * 60 * 1000
+    || !/^[0-9a-f]{64}$/.test(attestation.evidence.sha256 ?? '')
+    || !Number.isSafeInteger(attestation.evidence.bytes) || attestation.evidence.bytes <= 0) {
+    throw new ArtifactVerificationError('Installed acceptance attestation identity, source, or freshness differs.')
+  }
+  const expectedArtifacts = Object.values(artifacts).sort((a, b) => a.name.localeCompare(b.name))
+  if (!Array.isArray(attestation.artifacts) || attestation.artifacts.length !== expectedArtifacts.length) {
+    throw new ArtifactVerificationError('Attested candidate artifact inventory differs.')
+  }
+  for (const [index, artifact] of attestation.artifacts.entries()) {
+    exactKeys(artifact, ['name', 'sha256', 'bytes'], 'Attested candidate artifact')
+    if (['name', 'sha256', 'bytes'].some((key) => artifact[key] !== expectedArtifacts[index][key])) {
+      throw new ArtifactVerificationError('Attested candidate artifact inventory differs.')
+    }
+  }
+  const evidence = await readLocalInstallerEvidence(root, attestation.evidence.path, head)
+  if (evidence.sha256 !== attestation.evidence.sha256 || evidence.bytes !== attestation.evidence.bytes) {
+    throw new ArtifactVerificationError('Attested runtime evidence hash or byte length differs.')
+  }
   let report
   try { report = JSON.parse(evidence.content.toString('utf8')) } catch {
     throw new ArtifactVerificationError('Installed acceptance report is invalid.')
   }
-  assertInstalledAcceptanceReport(report, { provenance, exe, reviewer })
+  assertInstalledAcceptanceReport(report, { provenance, exe: artifacts.exe, reviewer })
+  if (Date.parse(report.createdAt) > timestamp) {
+    throw new ArtifactVerificationError('Runtime evidence postdates its reviewer attestation.')
+  }
 }
 
 export function assertInstalledAcceptanceReport(report, { provenance, exe, reviewer, now = new Date() }) {

@@ -622,17 +622,31 @@ directory; future processing works offline.
 
 Final verification/promotion requires `verdict: APPROVE`, `publishable: true`, and
 `installerAcceptance: { status: "passed", path, sha256 }` referencing a new,
-clean, canonical committed Tank report. Its dedicated commit must be the sole child
-of the candidate's source-approval commit, change only Tank evidence paths, and
-carry the same independent reviewer identity/trailers. Report kind is
+clean, canonical committed Tank process attestation (not runtime QA). Its dedicated
+commit must be the sole child of the candidate's source-approval commit, change
+only Tank evidence paths, and
+carry the same independent reviewer identity/trailers. Attestation schema version 1,
+kind `karaoke-installer-acceptance-attestation`, records `verdict: "APPROVE"`,
+`status: "passed"`, reviewer identity/role, packageVersion, target, sourceCommit,
+sourceApprovalCommit, sourceApprovalSha256, and fresh createdAt after packaging and
+not before the runtime report. Its `artifacts` array binds every verified candidate's
+exact `{ name, sha256, bytes }`, sorted by name (EXE, plus APPX for full).
+Its `evidence: { path, sha256, bytes }` binds the exact raw runtime report under
+ignored, untracked root `qa/`. Missing, changed, tracked, noncanonical, linked,
+reparse, escaped, or unsafe Git-attribute evidence fails closed; path alone is
+never acceptance. Keep runtime reports, screenshots, and other QA out of Git.
+Runtime report kind remains
 `karaoke-installer-acceptance`; it binds reviewer/role, APPROVE/passed, package
 version, target, `sourceCommit`, `sourceApprovalSha256`, exact `installerSha256` and
 `installerBytes`, fresh `createdAt` after packaging, disposable-Windows environment
 (`kind: "disposable-windows"`, `isolatedFromLiveAccount: true`), and passed
 `checks.silentInstall`, `checks.renderedUi`, `checks.arp`, `checks.uninstall`.
 The packaging commands do not create this evidence or finalize candidates.
-No disposable environment is currently available; installer acceptance and
-publication remain blocked. Signing/Store acceptance remain separate external gates.
+No disposable environment has been validated for this candidate; installer acceptance
+and publication remain blocked. A separately authorized GitHub-hosted Windows job
+could provide a disposable guest, but must first prove rendered guest UI as well as
+silent install, ARP, and uninstall against the exact candidate hashes. No current
+workflow performs that acceptance. Signing/Store acceptance remain separate external gates.
 
 ## Microsoft Store package
 

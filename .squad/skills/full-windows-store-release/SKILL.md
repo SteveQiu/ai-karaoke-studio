@@ -37,11 +37,14 @@ either Tank or the configured project maintainer. Require structurally parsed, u
 exact `Reviewed-by` and `Reviewer-Role` trailers and reject lookalike, prefixed,
 suffixed, case-varied, duplicate, or conflicting trailer keys/values.
 
-Approval and evidence must be exact regular-file blobs from the approval commit, clean,
-tracked, nonignored, canonically cased and contained in the repository. Reject ADS,
+Source approval and its process attestations must be exact regular-file blobs from
+the approval commit, clean, tracked, nonignored, canonically cased and contained in
+the repository. Reject ADS,
 path escapes, symlink/junction/reparse chains, and detectable hardlinks. Tank evidence
 reports must bind reviewer/role, APPROVE verdict, passed status, counts, timestamp, and
-hash exactly to the envelope. Never accept working-tree, ignored, or fabricated evidence.
+hash exactly to the envelope. Never accept working-tree, ignored, or fabricated source
+approval attestations. Runtime QA remains ignored/untracked under root `qa`; final
+installed acceptance uses the separate committed-attestation binding in section 4.
 Parse and hash approval/evidence from the canonical committed Git blobs. Validate the
 index and checkout separately with Git's attribute-aware comparison so legitimate LF
 blob/CRLF checkout representation is accepted, while real edits, staging, deletion,
@@ -221,16 +224,32 @@ acceptance. The following structural gates apply to the selected targets:
 
 Final verification/promotion requires `APPROVE`, `publishable: true`, and
 `installerAcceptance: { status: "passed", path, sha256 }`. The referenced new
-canonical committed Tank report must be in a dedicated evidence-only child commit of
-the source-approval commit, with independent Tank author, allowed committer and unique
-exact reviewer trailers. Kind `karaoke-installer-acceptance` binds reviewer/role,
+canonical committed Tank process attestation (never runtime QA) must be in a dedicated
+attestation-only child commit of the source-approval commit, with independent Tank
+author, allowed committer and unique
+exact reviewer trailers. Schema version 1, kind
+`karaoke-installer-acceptance-attestation`, binds reviewer/role, APPROVE/passed,
+packageVersion, target, sourceCommit, sourceApprovalCommit, sourceApprovalSha256,
+and fresh createdAt after packaging and not before the runtime report. Its `artifacts`
+array contains every verified candidate's exact `{ name, sha256, bytes }`, sorted
+by name (EXE plus APPX for full). Its `evidence: { path, sha256, bytes }` binds the
+exact raw runtime report in ignored/untracked root `qa/`. Check canonical physical
+case, regular file, containment, no reparse/symlink/hardlink, and committed safe
+Git attributes with no local override; hash raw bytes without normalization.
+Missing, mutated, stale, tracked, or unsafe runtime evidence rejects even with a
+valid committed attestation. Do not commit runtime reports/screenshots/fixtures.
+Runtime report kind `karaoke-installer-acceptance` still binds reviewer/role,
 APPROVE/passed, packageVersion, target, sourceCommit, sourceApprovalSha256, exact
 installerSha256/installerBytes, createdAt after packaging (fresh within seven days),
 environment `{ kind: "disposable-windows", isolatedFromLiveAccount: true }`, and
 passed checks `silentInstall`, `renderedUi`, `arp`, `uninstall`. Approval validation,
 exact artifact hashes, stage ASAR, and target checks are still required.
 Packaging does not synthesize this report, finalize candidates, or provide an installer
-runner. Without disposable Windows, stop at candidate; publication stays blocked.
+runner. Without validated disposable Windows, stop at candidate; publication stays
+blocked. A separately authorized GitHub-hosted Windows acceptance job is feasible
+in principle (fresh hosted VM), but no current workflow implements it. Require
+rendered guest UI proof, exact candidate hashes, all installed checks, and Tank's
+independent attestation; a headless launch or successful job alone is insufficient.
 
 Then independently recompute candidate hashes (APPX only for full):
 
