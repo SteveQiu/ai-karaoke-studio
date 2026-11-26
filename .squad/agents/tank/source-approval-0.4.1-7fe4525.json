@@ -1,0 +1,36 @@
+{
+  "kind": "karaoke-release-evidence",
+  "scope": "source-only-candidate-authorization",
+  "reviewer": {
+    "identity": "Tank",
+    "role": "independent-release-reviewer"
+  },
+  "verdict": "APPROVE",
+  "status": "passed",
+  "passed": 7,
+  "total": 7,
+  "createdAt": "2026-11-26T17:29:52.063Z",
+  "sourceCommit": "7fe45252a3a89c4118d771a55ba374492a305df2",
+  "branch": "main",
+  "packageVersion": "0.4.1",
+  "target": "exe",
+  "appxVersion": null,
+  "source": {
+    "sha256": "21405dcd1996225c6af03ec9a8c8bc29f5325cff03202dea42ae79687b221df3",
+    "fileCount": 83
+  },
+  "reviewBasis": [
+    "Independent review of the sole production change in 7fe4525 found no blocking issue: Windows-only PATH appends WindowsPowerShell v1.0 beneath the existing trusted OS root; inherited PATH and Node/npm/proxy/credential variables remain excluded.",
+    "Independently executed node qa\\tank-isolated-environment-20261126.mjs against the actual private production helper: six focused regressions passed, including a real powershell.exe child with isolated environment and canonical executable identity, WINDIR fallback, unchanged scrubbed defaults, missing-root rejection, and unchanged Linux/macOS behavior. Historical pre-fix evidence records the expected ENOENT failure.",
+    "The seventh check independently ran the real snapshotProtectedSources gate and compared its complete inventory and aggregate with snapshotProtectedCommit for the reviewed source: 83 protected files matched.",
+    "node --check scripts\\release-source-staging.mjs passed. Local regression scripts, results, logs and snapshot remain ignored and untracked under root qa; none is part of this committed process attestation.",
+    "The existing approval, target, immutable Git-object staging, dependency/cache isolation and nonpublishable candidate gates are unchanged. This narrowly approves the PATH repair, not downstream package success."
+  ],
+  "authorization": "Authorize only an EXE candidate build from this exact source through the canonical approval-gated release entry. This is a source review process attestation, not a binary release approval or runtime report.",
+  "installerAcceptance": "unexecuted",
+  "renderedUiAcceptance": "unexecuted",
+  "silentInstallArpUninstallAcceptance": "unexecuted",
+  "buildPackageInstallPublishDuringReview": "not performed",
+  "signingOrStoreAcceptance": "not established",
+  "legacyPlacement": "43 pre-existing ignored release-fixture directories remain present and preserved in the existing local inventory qa\\release-build-20261126-0925-legacy.json; they are neither fresh acceptance evidence nor compliant root QA placement."
+}
