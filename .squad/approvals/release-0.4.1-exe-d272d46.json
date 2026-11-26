@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 2,
+  "kind": "karaoke-release-approval",
+  "reviewer": {
+    "identity": "Tank",
+    "role": "independent-release-reviewer"
+  },
+  "verdict": "APPROVE",
+  "packageVersion": "0.4.1",
+  "appxVersion": null,
+  "target": "exe",
+  "branch": "main",
+  "targetCommit": "d272d46a7918b4dd30ada2d034c87fc40adfd70c",
+  "source": {
+    "sha256": "498eaa0d20ada7a4fe04d7b40c79d650bff86b99580ad4534a3c767e9d9646b8",
+    "fileCount": 83
+  },
+  "evidence": [
+    {
+      "name": "source-only-independent-review",
+      "path": ".squad/agents/tank/source-approval-0.4.1-d272d46.json",
+      "sha256": "98ce3d2d779dc58905cbe36a943fc0fb663783644785bd31fdf3645fecdaed1b",
+      "status": "passed",
+      "passed": 3,
+      "total": 3,
+      "createdAt": "2026-11-26T17:48:34.172Z"
+    }
+  ],
+  "createdAt": "2026-11-26T17:48:55.841Z",
+  "expiresAt": "2026-11-27T17:48:55.841Z"
+}

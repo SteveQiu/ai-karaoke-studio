@@ -1,0 +1,36 @@
+{
+  "kind": "karaoke-release-evidence",
+  "scope": "source-only-candidate-authorization",
+  "reviewer": {
+    "identity": "Tank",
+    "role": "independent-release-reviewer"
+  },
+  "verdict": "APPROVE",
+  "status": "passed",
+  "passed": 3,
+  "total": 3,
+  "createdAt": "2026-11-26T17:48:34.172Z",
+  "sourceCommit": "d272d46a7918b4dd30ada2d034c87fc40adfd70c",
+  "branch": "main",
+  "packageVersion": "0.4.1",
+  "target": "exe",
+  "appxVersion": null,
+  "source": {
+    "sha256": "498eaa0d20ada7a4fe04d7b40c79d650bff86b99580ad4534a3c767e9d9646b8",
+    "fileCount": 83
+  },
+  "reviewBasis": [
+    "Independent review of the sole production change in d272d46 found no blocking issue: verifyAsar and scanStagingTree receive the staged-resolved ASAR API explicitly at all six NSIS, APPX staging, and APPX payload call sites. Method receiver binding is preserved; no live dependency import or fallback is introduced.",
+    "Check 1: node --check scripts\\release.mjs passed.",
+    "Check 2: independently executed node qa\\qa-release-asar-injection-20261126.mjs. The actual production helper bodies passed supplied-API list/stat/extract checks, missing/stale/archive-read rejection, tree/packed/unpacked secret rejection, and all six production caller assertions. This is a local synthetic helper regression, not real-package or installed acceptance.",
+    "Check 3: independently executed snapshotProtectedSources and snapshotProtectedCommit for d272d46 and compared every protected path, byte length, hash, and aggregate. All 83 protected source files matched. The snapshot remains ignored and untracked at qa\\tank-source-d272d46-snapshot.json.",
+    "The earlier qa\\release-build-20261126-0935-result.json and log record the prior source's post-NSIS ReferenceError and safely removed candidate. Those historical failures are not passing evidence for this revision. Existing approval, immutable staging, dependency isolation, secret scanning, and candidate-only gates remain unchanged."
+  ],
+  "authorization": "Authorize only an EXE candidate build from this exact source through the canonical approval-gated release entry. This is a genuine independent source review process attestation, not a binary release approval or runtime report.",
+  "installerAcceptance": "unexecuted",
+  "renderedUiAcceptance": "unexecuted",
+  "silentInstallArpUninstallAcceptance": "unexecuted",
+  "buildPackageInstallPublishDuringReview": "not performed",
+  "signingOrStoreAcceptance": "not established",
+  "legacyPlacement": "43 pre-existing ignored release-fixture directories remain preserved and inventoried in qa\\release-build-20261126-0925-legacy.json; they are neither fresh acceptance evidence nor compliant root QA placement. No legacy tree or prior history was modified."
+}
