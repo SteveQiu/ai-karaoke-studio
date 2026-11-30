@@ -221,7 +221,23 @@ jobs:
           }
           $nativeTools = @{}
           foreach ($name in @('cl.exe', 'link.exe', 'nmake.exe', 'rc.exe')) {
-            $exe = (Get-Command $name -CommandType Application).Source
+            $resolved = @(Get-Command $name -CommandType Application -All)
+            if (!$resolved.Count) { throw "Native tool not found on PATH: $name" }
+            $exe = $resolved[0].Source
+            $expected = if ($name -eq 'rc.exe') {
+              Join-Path "${env:ProgramFiles(x86)}\Windows Kits\10" "bin\$($env:WindowsSDKVersion.TrimEnd('\'))\x86\$name"
+            } else {
+              Join-Path $vs "VC\Tools\MSVC\$($env:VCToolsVersion)\bin\HostX86\x86\$name"
+            }
+            if ($exe -isnot [string] -or [string]::IsNullOrWhiteSpace($exe) -or
+                ![IO.Path]::IsPathFullyQualified($exe) -or
+                ![string]::Equals([IO.Path]::GetFullPath($exe), [IO.Path]::GetFullPath($expected), [StringComparison]::OrdinalIgnoreCase)) {
+              throw "First PATH tool is not the selected x86 VS/SDK tool: $name"
+            }
+            $tool = Get-Item -LiteralPath $exe -Force
+            if ($tool -isnot [IO.FileInfo] -or ($tool.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+              throw "Native tool is not a regular file: $exe"
+            }
             $nativeTools[$name] = @{ path = $exe; sha256 = Hash $exe
               fileVersion = (Get-Item -LiteralPath $exe).VersionInfo.FileVersion }
           }
