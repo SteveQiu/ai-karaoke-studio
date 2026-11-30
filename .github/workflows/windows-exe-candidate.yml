@@ -1,0 +1,113 @@
+name: Windows EXE candidate (NOT publishable)
+
+on:
+  workflow_dispatch:
+    inputs:
+      approval_commit:
+        description: Full lowercase SHA of the committed source-approval-only child
+        required: true
+        type: string
+      approval_path:
+        description: 'Committed envelope path: .squad\approvals\<name>.json'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-exe-candidate
+  cancel-in-progress: false
+
+jobs:
+  candidate:
+    if: github.repository == 'SteveQiu/ai-karaoke-studio'
+    runs-on: windows-2022
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      APPROVAL_COMMIT: ${{ inputs.approval_commit }}
+      APPROVAL_PATH: ${{ inputs.approval_path }}
+    steps:
+      - name: Validate explicit inputs before checkout
+        run: |
+          if ($env:APPROVAL_COMMIT -cnotmatch '\A[0-9a-f]{40}\z') {
+            throw 'approval_commit must be a full lowercase commit SHA.'
+          }
+          if ($env:APPROVAL_PATH -cnotmatch '\A\.squad\\approvals\\[a-z0-9][a-z0-9._-]*\.json\z' -or
+              $env:APPROVAL_PATH.Contains('..')) {
+            throw 'approval_path must name one JSON envelope directly under .squad\approvals\.'
+          }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: SteveQiu/ai-karaoke-studio
+          ref: ${{ inputs.approval_commit }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '25.8.1'
+          architecture: x64
+          package-manager-cache: false
+      - name: Bind approval checkout and bootstrap orchestration dependencies
+        env:
+          npm_config_cache: ${{ github.workspace }}\qa\.bootstrap-npm-cache
+        run: |
+          # The workflow ref is not a build input. The canonical gate requires its approved branch name.
+          git checkout -B main $env:APPROVAL_COMMIT
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot bind the approval checkout to main.' }
+          $head = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $head -cne $env:APPROVAL_COMMIT) { throw 'Approval HEAD mismatch.' }
+          git check-ignore -v -- 'qa\.bootstrap-npm-cache'
+          if ($LASTEXITCODE -ne 0) { throw 'Bootstrap cache is not ignored.' }
+          $tracked = @(git ls-files -- 'qa\.bootstrap-npm-cache')
+          if ($LASTEXITCODE -ne 0 -or $tracked.Count) { throw 'Bootstrap cache is tracked.' }
+          # Only orchestration uses this tree; the canonical packager installs its own immutable tree.
+          npm ci --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { throw 'Orchestration dependency bootstrap failed.' }
+      - name: Build approval-gated EXE candidate without installation or publication
+        id: candidate
+        run: |
+          npm run release -- "--approval=$env:APPROVAL_PATH" --target=exe
+          $candidateExit = $LASTEXITCODE
+          if ($candidateExit -ne 9) {
+            throw "Expected CANDIDATE exit 9, received $candidateExit. No release is approved."
+          }
+          $stages = @(Get-ChildItem -LiteralPath 'qa' -Directory -Force -Filter '.release-staging-*')
+          if ($stages.Count -ne 1 -or $stages[0].Name -cnotmatch '^\.release-staging-[0-9a-f]{24}$') {
+            throw 'Expected exactly one canonical candidate directory.'
+          }
+          $stage = $stages[0]
+          $paths = @($stage) + @(Get-ChildItem -LiteralPath $stage.FullName -Recurse -Force)
+          $relativePaths = @($paths | ForEach-Object { [IO.Path]::GetRelativePath($pwd.Path, $_.FullName) })
+          $ignored = @($relativePaths | git -c core.quotePath=false check-ignore -v --stdin)
+          if ($LASTEXITCODE -ne 0 -or $ignored.Count -ne $relativePaths.Count -or
+              @($ignored | Where-Object { ($_ -split "`t", 2)[0] -match ':![^:]*$' }).Count) {
+            throw 'Every candidate output must be ignored without negating rules.'
+          }
+          $tracked = @(git ls-files -- 'qa')
+          if ($LASTEXITCODE -ne 0 -or $tracked.Count) { throw 'Candidate output is tracked.' }
+          $report = Get-Content -LiteralPath (Join-Path $stage.FullName 'provenance.json') -Raw | ConvertFrom-Json
+          $approval = Get-Content -LiteralPath $env:APPROVAL_PATH -Raw | ConvertFrom-Json
+          if ($report.verdict -cne 'CANDIDATE' -or $report.publishable -cne $false -or
+              $report.target -cne 'exe' -or $report.installerAcceptance.status -cne 'unexecuted' -or
+              $report.source.approvalCommit -cne $env:APPROVAL_COMMIT -or
+              $report.source.head -cne $approval.targetCommit -or @($report.artifacts).Count -ne 1) {
+            throw 'Candidate provenance does not match the explicitly approved EXE source.'
+          }
+          $changes = @(git status --porcelain=v1 --untracked-files=all)
+          if ($LASTEXITCODE -ne 0 -or $changes.Count) { throw 'Build changed the approval checkout.' }
+          $relativeStage = [IO.Path]::GetRelativePath($pwd.Path, $stage.FullName)
+          "path=$relativeStage" >> $env:GITHUB_OUTPUT
+          Write-Output "CANDIDATE ONLY: $relativeStage. Installer acceptance and publication remain blocked."
+      - name: Retain complete candidate, provenance, SHA256SUMS and payload inventory
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-exe-CANDIDATE-${{ inputs.approval_commit }}-${{ github.run_id }}
+          path: ${{ steps.candidate.outputs.path }}
+          include-hidden-files: true
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
