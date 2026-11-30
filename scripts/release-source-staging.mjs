@@ -354,6 +354,7 @@ function isolatedEnvironment(stageRoot, cacheRoot, registryOrigin) {
     npm_config_userconfig: path.join(cacheRoot, 'user.npmrc'),
     npm_config_globalconfig: path.join(cacheRoot, 'global.npmrc'),
     npm_config_cache: path.join(cacheRoot, 'npm'),
+    npm_config_logs_max: '0',
     npm_config_registry: registryOrigin,
     npm_config_prefix: path.join(cacheRoot, 'prefix'),
     npm_config_audit: 'false',
