@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "kind": "karaoke-nsis-toolchain",
+  "phase": "build-only",
+  "version": "3.11-karaoke-crc1",
+  "workflow": ".github/workflows/build-nsis-toolchain.yml",
+  "artifact": null,
+  "patch": {
+    "path": "build/nsis-silent.patch",
+    "sha256": "1ff0694ee4d1f8ba3be6ac73e271dfef054e05cabb1b6e7fa60aa411a86cff5f",
+    "originalMainSha256": "3e0720bf3a9efdd9a4358bf687f55815cfd61c047d820f3c3243653915ac4fe5"
+  },
+  "inputs": {
+    "nsis": {
+      "url": "https://codeload.github.com/NSIS-Dev/nsis/zip/7359413009afd4f0fff472d841fc2f2cc0e0a5f8",
+      "sha256": "e114ddaf187c12725938095e600d242041f978664c332e14740da7c359c167f3",
+      "sha512": "2d66ba0d68adb770b8d9357cad73337ae86503af1107b8a198d259fdcbdf3b563ced19ccdc7614e96f5969ab5cc92e30cab0dfd005636b0ea743a6b9021cebac",
+      "bytes": 4679758
+    },
+    "zlib": {
+      "url": "https://codeload.github.com/madler/zlib/zip/51b7f2abdade71cd9bb0e7a373ef2610ec6f9daf",
+      "sha256": "8be92f276c1280aa4f46a878008c7bf295b6ca8da0eb27b41e3666d894f0d32c",
+      "sha512": "16eaf1f3752489d12fd9ce30f7b5f7cbd5cb8ff53d617005a9847ae72d937f65e01e68be747f62d7ac19fd0c9aeba9956e60f16d6b465c5fdc2f3d08b4db2e6c",
+      "bytes": 1728531
+    },
+    "python": {
+      "url": "https://www.python.org/ftp/python/3.11.9/python-3.11.9-embed-amd64.zip",
+      "sha256": "009d6bf7e3b2ddca3d784fa09f90fe54336d5b60f0e0f305c37f400bf83cfd3b",
+      "sha512": "24106fc0e2a798c34840222083f2643c95a0e14c1eb8bb5489dfbcc3eb56d631cc0649c406d75eae173e2d03cd1cf88d246e5903abf62d414fab88e94afa176e",
+      "bytes": 11249023
+    },
+    "scons": {
+      "url": "https://files.pythonhosted.org/packages/b8/a7/823091100c88d7d992c8c608d82a88ed59e227d13f8ccb33ea7a96d43d51/SCons-4.8.1-py3-none-any.whl",
+      "sha256": "a4c3b434330e2d7d975002fd6783284ba348bf394db94c8f83fdc5bf69cdb8d7",
+      "sha512": "f3714afcbc3657ef326942c6f66e14efae7c1c663d884a2f20a07af67eea004871e13c4a7f7eed69e59361c4b89bfbd6c3d6198adac5673833a71ac63a22cdc2",
+      "bytes": 4123564
+    },
+    "legacy": {
+      "url": "https://github.com/electron-userland/electron-builder-binaries/releases/download/nsis-3.0.4.1/nsis-3.0.4.1.7z",
+      "sha256": "9877df902530f96357d13a7a31ae2b9df67f48b11ffc9a1700a7c961574ec5fa",
+      "sha512": "54a3228b361d98d749396a511b3e2dae5e250fef81bd83f68ab017a4c8a585e50fd2973dde22a5580a0ff38dd596b6a3f181b5f42567d23f9d0a8fe1511cfdf9",
+      "bytes": 1287512
+    }
+  },
+  "configuration": {
+    "targetArch": "x86",
+    "unicode": true,
+    "maxStringLength": 8192,
+    "logging": false,
+    "crc": true,
+    "silent": true
+  }
+}

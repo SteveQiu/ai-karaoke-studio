@@ -1,0 +1,680 @@
+name: Build pinned NSIS toolchain candidate (NOT published)
+
+on:
+  workflow_dispatch:
+    inputs:
+      reviewed_commit:
+        description: Full reviewed build-first source SHA; must equal this workflow's main SHA
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nsis-toolchain-candidate
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'SteveQiu/ai-karaoke-studio' && github.ref == 'refs/heads/main'
+    runs-on: windows-2022
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      REVIEWED_COMMIT: ${{ inputs.reviewed_commit }}
+    steps:
+      - name: Require the reviewed workflow revision
+        run: |
+          if ($env:REVIEWED_COMMIT -cnotmatch '\A[0-9a-f]{40}\z' -or
+              $env:REVIEWED_COMMIT -cne $env:GITHUB_SHA -or
+              $env:RUNNER_ENVIRONMENT -cne 'github-hosted') {
+            throw 'Only the exact reviewed main revision on a disposable hosted runner may build.'
+          }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.reviewed_commit }}
+          persist-credentials: false
+      - name: Verify, build and measure the unpublished candidate
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Set-StrictMode -Version Latest
+          if ((git rev-parse HEAD).Trim() -cne $env:REVIEWED_COMMIT -or (git status --porcelain)) {
+            throw 'Build checkout is not the exact clean reviewed revision.'
+          }
+          node scripts\windows-installer-policy.mjs --verify-toolchain-build-inputs
+          if ($LASTEXITCODE -ne 0) { throw 'Reviewed input policy failed.' }
+          $repo = (Get-Location).Path
+          $manifest = Get-Content build\nsis-toolchain.json -Raw | ConvertFrom-Json
+          $manifestHash = (Get-FileHash build\nsis-toolchain.json -Algorithm SHA256).Hash
+          $workflowHash = (Get-FileHash .github\workflows\build-nsis-toolchain.yml -Algorithm SHA256).Hash
+          $work = Join-Path $repo "qa\nsis-toolchain-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          function Assert-QaPaths([string[]] $Paths) {
+            $relative = @()
+            foreach ($p in $Paths) {
+              $full = [IO.Path]::GetFullPath($p)
+              if (!$full.StartsWith("$repo\qa\", [StringComparison]::Ordinal) -or $full.Substring(2).Contains(':')) {
+                throw "Output outside owned root qa: $p"
+              }
+              for ($parent = $full; $parent.StartsWith("$repo\qa", [StringComparison]::Ordinal); $parent = Split-Path $parent) {
+                if ((Test-Path -LiteralPath $parent) -and
+                    ((Get-Item -LiteralPath $parent -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                  throw "Reparse point: $parent"
+                }
+              }
+              $relative += [IO.Path]::GetRelativePath($repo, $full)
+            }
+            for ($i = 0; $i -lt $relative.Count; $i += 48) {
+              $batch = @($relative[$i..([Math]::Min($i + 47, $relative.Count - 1))])
+              $ignored = @(git check-ignore -v -- @batch)
+              if ($LASTEXITCODE -ne 0 -or $ignored.Count -ne $batch.Count -or
+                  @($ignored | Where-Object { $_ -notmatch '\*\[qQ\]\[aA\]\*' }).Count) {
+                throw 'Each generated path must match the root case-insensitive QA ignore rule.'
+              }
+              $tracked = @(git ls-files -- @batch)
+              if ($LASTEXITCODE -ne 0 -or $tracked.Count) { throw 'QA path already tracked.' }
+            }
+          }
+          function Make-Directory([string] $p) {
+            Assert-QaPaths @($p)
+            New-Item -ItemType Directory -Path $p -Force | Out-Null
+          }
+          function Check-Exit([string] $label) {
+            if ($LASTEXITCODE -ne 0) { throw "$label failed: $LASTEXITCODE" }
+          }
+          function Hash([string] $file, [string] $algorithm = 'SHA256') {
+            return (Get-FileHash -LiteralPath $file -Algorithm $algorithm).Hash.ToLowerInvariant()
+          }
+          function Check-Input([string] $file, $pin) {
+            if ((Get-Item -LiteralPath $file).Length -ne $pin.bytes -or
+                (Hash $file) -cne $pin.sha256 -or (Hash $file SHA512) -cne $pin.sha512) {
+              throw "Input integrity mismatch: $file"
+            }
+          }
+          function Snapshot([string] $directory) {
+            $files = @(Get-ChildItem -LiteralPath $directory -File -Recurse -Force | Sort-Object FullName)
+            Assert-QaPaths @($directory)
+            if ($files.Count) { Assert-QaPaths @($files.FullName) }
+            return @($files | ForEach-Object {
+              @{ path = [IO.Path]::GetRelativePath($directory, $_.FullName).Replace('\', '/')
+                 bytes = $_.Length; sha256 = Hash $_.FullName }
+            })
+          }
+          function Assert-OriginalFiles([string] $directory, $inventory) {
+            Assert-QaPaths @($inventory | ForEach-Object { Join-Path $directory $_.path.Replace('/', '\') })
+            foreach ($entry in $inventory) {
+              $file = Join-Path $directory $entry.path.Replace('/', '\')
+              if (!(Test-Path -LiteralPath $file -PathType Leaf) -or
+                  (Get-Item -LiteralPath $file).Length -ne $entry.bytes -or (Hash $file) -cne $entry.sha256) {
+                throw "Pinned extracted input changed: $file"
+              }
+            }
+          }
+          function Expand-VerifiedZip([string] $file, [string] $destination) {
+            Make-Directory $destination
+            $archive = [IO.Compression.ZipFile]::OpenRead($file)
+            try {
+              $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+              $outputs = @()
+              foreach ($entry in $archive.Entries) {
+                $name = $entry.FullName.TrimEnd('/')
+                if (!$name) { continue }
+                if ($name -match '(^/|\\|:|(^|/)\.\.?(/|$))' -or
+                    (($entry.ExternalAttributes -shr 16) -band 0xf000) -eq 0xa000 -or !$seen.Add($name)) {
+                  throw "Unsafe/duplicate source archive entry: $name"
+                }
+                $outputs += Join-Path $destination $name.Replace('/', '\')
+              }
+              $parents = @($outputs | ForEach-Object { Split-Path $_ } | Sort-Object -Unique)
+              Assert-QaPaths @($outputs + $parents)
+              foreach ($entry in $archive.Entries) {
+                if (!$entry.Name) { continue }
+                $target = Join-Path $destination $entry.FullName.Replace('/', '\')
+                [IO.Directory]::CreateDirectory((Split-Path $target)) | Out-Null
+                $input = $entry.Open()
+                $output = [IO.File]::Open($target, [IO.FileMode]::CreateNew)
+                try { $input.CopyTo($output) } finally { $output.Dispose(); $input.Dispose() }
+              }
+            } finally { $archive.Dispose() }
+          }
+          if (Test-Path -LiteralPath $work) { throw 'Never reuse a previous toolchain build tree.' }
+          Make-Directory $work
+          $downloads = Join-Path $work downloads
+          $candidate = Join-Path $work candidate
+          $temp = Join-Path $work temp
+          foreach ($dir in @($downloads, $candidate, $temp)) { Make-Directory $dir }
+          $env:TEMP = $temp; $env:TMP = $temp
+          $env:HOME = $work; $env:USERPROFILE = $work
+          $env:APPDATA = Join-Path $work 'home\AppData\Roaming'
+          $env:LOCALAPPDATA = Join-Path $work 'home\AppData\Local'
+          Make-Directory $env:APPDATA
+          Make-Directory $env:LOCALAPPDATA
+          $env:PYTHONNOUSERSITE = '1'; $env:PYTHONPATH = ''; $env:PYTHONHOME = ''
+          $log = Join-Path $candidate build.log
+          Assert-QaPaths @($log)
+          Start-Transcript -LiteralPath $log | Out-Null
+          $inputs = @{}
+          foreach ($property in $manifest.inputs.PSObject.Properties) {
+            $name = $property.Name; $pin = $property.Value
+            $file = Join-Path $downloads "$name.zip"
+            if ($name -eq 'legacy') { $file = Join-Path $downloads legacy.7z }
+            Assert-QaPaths @($file)
+            Invoke-WebRequest -Uri $pin.url -OutFile $file
+            Check-Input $file $pin
+            $inputs[$name] = $file
+          }
+          foreach ($name in @('nsis', 'zlib', 'python', 'scons')) {
+            Check-Input $inputs[$name] $manifest.inputs.$name
+            Expand-VerifiedZip $inputs[$name] (Join-Path $work $name)
+          }
+          $nsis = Join-Path $work 'nsis\nsis-7359413009afd4f0fff472d841fc2f2cc0e0a5f8'
+          $zlib = Join-Path $work 'zlib\zlib-51b7f2abdade71cd9bb0e7a373ef2610ec6f9daf'
+          $python = Join-Path $work 'python\python.exe'
+          $main = Join-Path $nsis 'Source\exehead\Main.c'
+          if ((Hash $main) -cne $manifest.patch.originalMainSha256) { throw 'Unexpected NSIS Main.c.' }
+          $patch = Join-Path $work nsis-silent.patch
+          Assert-QaPaths @($patch)
+          $patchText = [IO.File]::ReadAllText((Join-Path $repo 'build\nsis-silent.patch')).Replace("`r`n", "`n")
+          [IO.File]::WriteAllText($patch, $patchText, [Text.UTF8Encoding]::new($false))
+          if ((Hash $patch) -cne $manifest.patch.sha256) { throw 'Patch hash changed.' }
+          $ceiling = $env:GIT_CEILING_DIRECTORIES
+          $env:GIT_CEILING_DIRECTORIES = $work
+          try {
+            git -C $nsis apply --check --whitespace=error-all $patch
+            Check-Exit 'Source patch check'
+            git -C $nsis apply --whitespace=error-all $patch
+            Check-Exit 'Source patch application'
+          } finally { $env:GIT_CEILING_DIRECTORIES = $ceiling }
+          $mainText = Get-Content -LiteralPath $main -Raw
+          if ([regex]::Matches($mainText, 'cl_flags \|= FH_FLAGS_SILENT;').Count -ne 1 -or
+              $mainText -notmatch 'g_exec_flags\.silent = 1;') { throw 'Unexpected patched silent branch.' }
+          $sconsSite = Join-Path $work 'python\Lib\site-packages'
+          Make-Directory $sconsSite
+          Get-ChildItem (Join-Path $work scons) -Force | ForEach-Object {
+            $dest = Join-Path $sconsSite $_.Name
+            Assert-QaPaths @($dest)
+            Copy-Item -LiteralPath $_.FullName -Destination $dest -Recurse
+          }
+          $pth = Join-Path $work 'python\python311._pth'
+          Assert-QaPaths @($pth)
+          [IO.File]::WriteAllText($pth, "python311.zip`n.`nLib\site-packages`nimport site`n")
+          $pythonInventory = Snapshot (Join-Path $work python)
+          $sconsInventory = Snapshot (Join-Path $work scons)
+          $sourceInventory = Snapshot $nsis
+          $zlibInventory = Snapshot $zlib
+          & $python --version; Check-Exit 'Pinned Python'
+          & $python -m SCons --version; Check-Exit 'Pinned SCons'
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = (& $vswhere -latest -version '[17.0,18.0)' -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath)
+          Check-Exit 'Locate native VS2022'
+          if (@($vs).Count -ne 1 -or !$vs) { throw 'One native Visual Studio installation required.' }
+          $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars32.bat'
+          $nativeEnv = & $env:ComSpec /d /s /c "`"call `"$vcvars`" >nul && set`""
+          Check-Exit 'Initialize x86 Visual Studio environment'
+          foreach ($line in $nativeEnv) {
+            if ($line -match '^([^=]+)=(.*)$') { [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2], 'Process') }
+          }
+          if ($env:VSCMD_ARG_TGT_ARCH -cne 'x86' -or !$env:VCToolsVersion -or !$env:WindowsSDKVersion) {
+            throw 'Verified x86 MSVC and Windows SDK environment required.'
+          }
+          $nativeTools = @{}
+          foreach ($name in @('cl.exe', 'link.exe', 'nmake.exe', 'rc.exe')) {
+            $exe = (Get-Command $name -CommandType Application).Source
+            $nativeTools[$name] = @{ path = $exe; sha256 = Hash $exe
+              fileVersion = (Get-Item -LiteralPath $exe).VersionInfo.FileVersion }
+          }
+          Push-Location $zlib
+          try { nmake /f win32\Makefile.msc zdll.lib; Check-Exit 'Source-built zlib' }
+          finally { Pop-Location }
+          Assert-OriginalFiles $zlib $zlibInventory
+          Assert-OriginalFiles $nsis $sourceInventory
+          $built = Join-Path $work built
+          Make-Directory $built
+          Push-Location $nsis
+          try {
+            & $python -m SCons TARGET_ARCH=x86 UNICODE=yes NSIS_MAX_STRLEN=8192 NSIS_CONFIG_LOG=no `
+              NSIS_CONFIG_CONST_DATA_PATH=no "VERSION=$($manifest.version)" "ZLIB_W32=$zlib" "PREFIX=$built" `
+              SKIPPLUGINS=all SKIPUTILS=all SKIPMISC=all SKIPDOC=all install-compiler install-stubs
+            Check-Exit 'Paired source-built compiler and all stubs'
+          } finally { Pop-Location }
+          Assert-OriginalFiles $nsis $sourceInventory
+          Assert-OriginalFiles (Join-Path $work python) $pythonInventory
+          $builtInventory = Snapshot $built
+          $sevenZip = "${env:ProgramFiles}\7-Zip\7z.exe"
+          $nativeTools['7z.exe'] = @{ path = $sevenZip; sha256 = Hash $sevenZip
+            fileVersion = (Get-Item -LiteralPath $sevenZip).VersionInfo.FileVersion }
+          $bundle = Join-Path $work bundle
+          Make-Directory $bundle
+          Check-Input $inputs.legacy $manifest.inputs.legacy
+          $listing = @(& $sevenZip l -slt -ba $inputs.legacy)
+          Check-Exit 'Inspect pinned legacy archive paths'
+          $legacyPaths = @()
+          foreach ($line in $listing) {
+            if ($line.StartsWith('Path = ')) {
+              $name = $line.Substring(7)
+              if ($name -match '(^[/\\]|:|(^|[/\\])\.\.?([/\\]|$))') { throw 'Unsafe legacy archive path.' }
+              $legacyPaths += Join-Path $bundle $name
+            }
+          }
+          Assert-QaPaths $legacyPaths
+          & $sevenZip x $inputs.legacy "-o$bundle" -y
+          Check-Exit 'Extract pinned legacy support files'
+          Snapshot $bundle | Out-Null
+          foreach ($name in @('makensis.exe', 'NSIS.exe', 'mac', 'linux', 'Stubs')) {
+            $old = Join-Path $bundle $name
+            Assert-QaPaths @($old)
+            if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Recurse -Force }
+          }
+          foreach ($name in @('Bin\makensis.exe', 'Stubs')) {
+            $from = Join-Path $built $name; $to = Join-Path $bundle $name
+            if (!(Test-Path -LiteralPath $from)) { throw "Missing source-built output: $name" }
+            Assert-QaPaths @($to)
+            Copy-Item -LiteralPath $from -Destination $to -Recurse -Force
+          }
+          $zlibDll = Join-Path $bundle 'Bin\zlib1.dll'
+          Assert-QaPaths @($zlibDll)
+          Copy-Item -LiteralPath (Join-Path $zlib zlib1.dll) -Destination $zlibDll
+          $expectedStubs = @('uninst')
+          foreach ($compression in @('bzip2', 'bzip2_solid', 'lzma', 'lzma_solid', 'zlib', 'zlib_solid')) {
+            foreach ($encoding in @('ansi', 'unicode')) { $expectedStubs += "$compression-x86-$encoding" }
+          }
+          $actualStubs = @(Get-ChildItem (Join-Path $bundle Stubs) -File | ForEach-Object Name | Sort-Object)
+          if (($actualStubs -join ',') -cne (($expectedStubs | Sort-Object) -join ',')) { throw 'Incomplete or mixed stub set.' }
+          foreach ($name in $expectedStubs) {
+            if ((Hash (Join-Path $built "Stubs\$name")) -cne (Hash (Join-Path $bundle "Stubs\$name"))) {
+              throw "Stub replacement mismatch: $name"
+            }
+          }
+          $compiler = Join-Path $bundle 'Bin\makensis.exe'
+          $entrypoints = @(Get-ChildItem $bundle -File -Recurse -Force | Where-Object { $_.Name -match '^makensis.*(\.exe|\.cmd)?$' })
+          if ($entrypoints.Count -ne 1 -or $entrypoints[0].FullName -cne $compiler -or
+              (Hash $compiler) -cne (Hash (Join-Path $built 'Bin\makensis.exe'))) {
+            throw 'A stale or unbound compiler entrypoint survived.'
+          }
+          $sources = Join-Path $bundle Sources
+          Make-Directory $sources
+          foreach ($pair in @(@($inputs.nsis, 'nsis-original.zip'), @($inputs.zlib, 'zlib-original.zip'),
+              @($patch, 'nsis-silent.patch'), @((Join-Path $nsis COPYING), 'NSIS-COPYING.txt'))) {
+            $dest = Join-Path $sources $pair[1]; Assert-QaPaths @($dest)
+            Copy-Item -LiteralPath $pair[0] -Destination $dest
+          }
+          $modifications = Join-Path $sources MODIFICATIONS.txt
+          Assert-QaPaths @($modifications)
+          @"
+          Karaoke Studio $($manifest.version), built $([DateTime]::UtcNow.ToString('o')).
+          NSIS upstream: NSIS-Dev/nsis@7359413009afd4f0fff472d841fc2f2cc0e0a5f8.
+          Modification: Source/exehead/Main.c propagates the native exact /S switch to
+          FH_FLAGS_SILENT before CRC verification. CRC validation and normal page compilation remain enabled.
+          Corresponding source: nsis-original.zip plus nsis-silent.patch.
+          zlib 1.3.1 corresponding source: zlib-original.zip.
+          Unchanged support files/plugins/localizations and COPYING retain their original licenses
+          from electron-userland/electron-builder-binaries nsis-3.0.4.1.
+          "@ | Set-Content -LiteralPath $modifications -Encoding utf8NoBOM
+          $env:NSISDIR = $bundle
+          Assert-OriginalFiles $nsis $sourceInventory
+          Assert-OriginalFiles $zlib $zlibInventory
+          $bundleBeforeExecution = Snapshot $bundle
+          $headerInfo = & $compiler /HDRINFO | Out-String
+          Check-Exit 'Source-built compiler header configuration'
+          if ($headerInfo -notmatch 'NSIS_MAX_STRLEN=8192' -or $headerInfo -notmatch 'NSIS_CONFIG_CRC_SUPPORT' -or
+              $headerInfo -notmatch 'NSIS_CONFIG_SILENT_SUPPORT' -or $headerInfo -match 'NSIS_CONFIG_LOG[,=]') {
+            throw 'Compiler configuration changed required integrity/string/logging defaults.'
+          }
+          $proof = Join-Path $work proof
+          Make-Directory $proof
+          $payload = Join-Path $proof payload.bin
+          Assert-QaPaths @($payload)
+          $stream = [IO.File]::Create($payload)
+          try { $stream.SetLength(512MB) } finally { $stream.Dispose() }
+          $probe = Join-Path $proof wizard.nsi
+          $probeExe = Join-Path $proof wizard.exe
+          $installDir = Join-Path $proof installed
+          $marker = Join-Path $installDir installed.txt
+          Assert-QaPaths @($probe, $probeExe, $installDir, $marker, (Join-Path $installDir payload.bin))
+          @"
+          Unicode true
+          !include "MUI2.nsh"
+          Name "NSIS source-built CRC proof"
+          OutFile "$probeExe"
+          InstallDir "$installDir"
+          RequestExecutionLevel user
+          SetCompress off
+          !insertmacro MUI_PAGE_DIRECTORY
+          !insertmacro MUI_PAGE_INSTFILES
+          !insertmacro MUI_PAGE_FINISH
+          !insertmacro MUI_LANGUAGE "English"
+          Section
+            SetOutPath `$INSTDIR
+            File "$payload"
+            FileOpen `$0 "`$INSTDIR\installed.txt" w
+            FileWrite `$0 "source-built"
+            FileClose `$0
+          SectionEnd
+          "@ | Set-Content -LiteralPath $probe -Encoding utf8NoBOM
+          Assert-OriginalFiles $bundle $bundleBeforeExecution
+          & $compiler /NOCD /V2 $probe
+          Check-Exit 'Normal-page runtime proof compilation'
+          Add-Type -AssemblyName System.Windows.Forms
+          Add-Type -AssemblyName System.Drawing
+          Add-Type -TypeDefinition @'
+          using System;
+          using System.Collections.Generic;
+          using System.Runtime.InteropServices;
+          using System.Text;
+          public static class NsisWindows {
+            public delegate bool Callback(IntPtr h, IntPtr x);
+            [DllImport("user32.dll")] static extern bool EnumWindows(Callback f, IntPtr x);
+            [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr p, Callback f, IntPtr x);
+            [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
+            [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+            [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr h);
+            [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+            [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr h, int id);
+            [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, int m, IntPtr w, IntPtr l);
+            public static string Text(IntPtr h) { var s=new StringBuilder(2048); GetWindowText(h,s,s.Capacity); return s.ToString(); }
+            public static IntPtr[] Visible(int pid) {
+              var a=new List<IntPtr>(); EnumWindows((h,x)=>{uint p; GetWindowThreadProcessId(h,out p);
+                if(p==(uint)pid && IsWindowVisible(h)) a.Add(h); return true;},IntPtr.Zero); return a.ToArray();
+            }
+            public static string[] Children(IntPtr parent) {
+              var a=new List<string>(); EnumChildWindows(parent,(h,x)=>{a.Add(Text(h));return true;},IntPtr.Zero);return a.ToArray();
+            }
+            [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+            [DllImport("user32.dll")] static extern IntPtr GetParent(IntPtr h);
+            [DllImport("user32.dll", SetLastError=true)] static extern IntPtr SendMessageTimeout(
+              IntPtr h, uint m, IntPtr w, IntPtr l, uint flags, uint timeout, out UIntPtr result);
+            public static IntPtr[] CrcVisible(int pid) {
+              var a=new List<IntPtr>();
+              if(!EnumWindows((h,x)=>{uint p; GetWindowThreadProcessId(h,out p);
+                if(p==(uint)pid && IsWindowVisible(h)) a.Add(h); return true;},IntPtr.Zero))
+                throw new InvalidOperationException("CRC window enumeration failed");
+              return a.ToArray();
+            }
+            public static bool IsCrcDialog(int pid, IntPtr h) {
+              uint p; GetWindowThreadProcessId(h,out p);
+              var c=new StringBuilder(256); GetClassName(h,c,c.Capacity);
+              return p==(uint)pid && IsWindowVisible(h) && c.ToString()=="#32770" &&
+                Text(h)=="NSIS Error" && Array.Exists(Children(h),
+                  s=>s.StartsWith("Installer integrity check has failed.",StringComparison.Ordinal));
+            }
+            public static bool AcknowledgeCrc(int pid, IntPtr h, IntPtr button) {
+              uint p; GetWindowThreadProcessId(button,out p);
+              if(!IsCrcDialog(pid,h) || button==IntPtr.Zero || p!=(uint)pid ||
+                 GetParent(button)!=h || GetDlgItem(h,1)!=button || !IsWindowEnabled(button))
+                throw new InvalidOperationException("CRC dialog/button ownership changed");
+              UIntPtr result;
+              return SendMessageTimeout(button,0x00f5,IntPtr.Zero,IntPtr.Zero,0x0003,2000,out result)!=IntPtr.Zero;
+            }
+            public static int VerifyImage(string file) {
+              byte[] b=System.IO.File.ReadAllBytes(file);
+              int first=-1;
+              for(int i=512;i<Math.Min(b.Length-28,1048576);i++)
+                if(BitConverter.ToUInt32(b,i+4)==0xdeadbeef &&
+                   Encoding.ASCII.GetString(b,i+8,12)=="NullsoftInst" &&
+                   (long)i+BitConverter.ToUInt32(b,i+24)==b.Length) { first=i;break; }
+              if(first<0 || (BitConverter.ToUInt32(b,first)&6)!=0)
+                throw new InvalidOperationException("Normal header/CRC flag missing");
+              uint[] table=new uint[256];
+              for(uint i=0;i<256;i++) {uint v=i;for(int k=0;k<8;k++)v=(v>>1)^((v&1)!=0?0xedb88320u:0u);table[i]=v;}
+              uint crc=0xffffffff;
+              for(int i=512;i<b.Length-4;i++)crc=table[(crc^b[i])&255]^(crc>>8);
+              if((crc^0xffffffff)!=BitConverter.ToUInt32(b,b.Length-4))
+                throw new InvalidOperationException("Complete NSIS CRC mismatch");
+              return (int)BitConverter.ToUInt32(b,first);
+            }
+          }
+          '@
+          $modeProofs = @()
+          $modes = Join-Path $proof modes
+          Make-Directory $modes
+          foreach ($compression in @('zlib', 'bzip2', 'lzma')) {
+            foreach ($solid in @($false, $true)) {
+              foreach ($unicode in @($false, $true)) {
+                $name = "$compression-$solid-$unicode"
+                $modeScript = Join-Path $modes "$name.nsi"
+                $modeExe = Join-Path $modes "$name.exe"
+                Assert-QaPaths @($modeScript, $modeExe)
+                $solidOption = if ($solid) { '/SOLID ' } else { '' }
+                @"
+          Unicode $($unicode.ToString().ToLowerInvariant())
+          Name "Paired stub proof"
+          OutFile "$modeExe"
+          RequestExecutionLevel user
+          SetCompressor /FINAL $solidOption$compression
+          Page instfiles
+          Section
+          SectionEnd
+          "@ | Set-Content -LiteralPath $modeScript -Encoding utf8NoBOM
+                & $compiler /NOCD /V2 $modeScript
+                Check-Exit "Paired stub compile $name"
+                $modeProofs += @{ mode = $name; sha256 = Hash $modeExe
+                  flags = [NsisWindows]::VerifyImage($modeExe); completeCrc = 'matched' }
+              }
+            }
+          }
+          $probeFlags = [NsisWindows]::VerifyImage($probeExe)
+          function Capture([string] $name) {
+            $file = Join-Path $candidate $name
+            Assert-QaPaths @($file)
+            $screen = [Windows.Forms.SystemInformation]::VirtualScreen
+            if ($screen.Width -lt 100 -or $screen.Height -lt 100) { throw 'No measurable desktop.' }
+            $image = [Drawing.Bitmap]::new($screen.Width, $screen.Height)
+            $graphics = [Drawing.Graphics]::FromImage($image)
+            try {
+              $graphics.CopyFromScreen($screen.Left, $screen.Top, 0, 0, $image.Size)
+              $image.Save($file, [Drawing.Imaging.ImageFormat]::Png)
+            } finally { $graphics.Dispose(); $image.Dispose() }
+            return @{ path = $name; sha256 = Hash $file }
+          }
+          $owned = @()
+          $runtime = @{ kind = 'disposable-windows'; installerScope = 'toolchain probe only, not app acceptance'
+            probeSha256 = Hash $probeExe; probeBytes = (Get-Item $probeExe).Length
+            probeFlags = $probeFlags; modeProofs = $modeProofs }
+          try {
+            $normal = Start-Process -FilePath $probeExe -PassThru
+            $owned += $normal
+            $deadline = [DateTime]::UtcNow.AddSeconds(40); $window = [IntPtr]::Zero
+            do {
+              foreach ($handle in [NsisWindows]::Visible($normal.Id)) {
+                $next = [NsisWindows]::GetDlgItem($handle, 1)
+                $cancel = [NsisWindows]::GetDlgItem($handle, 2)
+                if ([NsisWindows]::IsWindowEnabled($next) -and [NsisWindows]::IsWindowEnabled($cancel) -and
+                    [NsisWindows]::Text($next) -match 'Install|Next' -and [NsisWindows]::Text($cancel) -match 'Cancel') {
+                  $window = $handle; break
+                }
+              }
+              if ($window -ne [IntPtr]::Zero) { break }
+              if ($normal.HasExited -or [DateTime]::UtcNow -gt $deadline) { throw 'Normal Next/Cancel wizard missing.' }
+              Start-Sleep -Milliseconds 20
+            } while ($true)
+            $runtime.normalWizard = @{ next = [NsisWindows]::Text($next); cancel = [NsisWindows]::Text($cancel)
+              screenshot = Capture normal-wizard.png }
+            [NsisWindows]::SendMessage($cancel, 0x00f5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+            if (!$normal.WaitForExit(20000) -or $normal.ExitCode -ne 1 -or (Test-Path $marker)) {
+              throw 'Normal cancellation failed or installed files.'
+            }
+            $runtime.normalWizard.cancelExitCode = $normal.ExitCode
+            $navigation = Start-Process -FilePath $probeExe -PassThru
+            $owned += $navigation
+            $deadline = [DateTime]::UtcNow.AddSeconds(40); $clickedNext = $false
+            $finished = $false
+            do {
+              foreach ($handle in [NsisWindows]::Visible($navigation.Id)) {
+                $button = [NsisWindows]::GetDlgItem($handle, 1)
+                $text = [NsisWindows]::Text($button)
+                if (![NsisWindows]::IsWindowEnabled($button)) { continue }
+                if (!$clickedNext -and $text -match 'Install|Next') {
+                  [NsisWindows]::SendMessage($button, 0x00f5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+                  $clickedNext = $true
+                  $deadline = [DateTime]::UtcNow.AddSeconds(60)
+                } elseif ($clickedNext -and $text -match 'Finish') {
+                  $runtime.normalNavigation = @{ nextClicked = $true; finishText = $text
+                    screenshot = Capture normal-finish.png }
+                  [NsisWindows]::SendMessage($button, 0x00f5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+                  $finished = $true
+                }
+              }
+              if ($finished) { break }
+              if ($navigation.HasExited -or [DateTime]::UtcNow -gt $deadline) {
+                throw 'Normal Next -> install -> Finish navigation failed.'
+              }
+              Start-Sleep -Milliseconds 20
+            } while ($true)
+            if (!$navigation.WaitForExit(20000) -or $navigation.ExitCode -ne 0 -or
+                !(Test-Path $marker) -or (Get-Content $marker -Raw) -cne 'source-built') {
+              throw 'Normal navigation did not complete its owned installation.'
+            }
+            $runtime.normalNavigation.exitCode = $navigation.ExitCode
+            Remove-Item -LiteralPath $installDir -Recurse -Force
+            $runtime.silentRuns = @()
+            for ($run = 0; $run -lt 5; $run++) {
+              $silent = Start-Process -FilePath $probeExe -ArgumentList '/S' -PassThru
+              $owned += $silent
+              $samples = 0; $deadline = [DateTime]::UtcNow.AddSeconds(60)
+              do {
+                $samples++
+                if ([NsisWindows]::Visible($silent.Id).Count) { throw 'Visible UI during exact /S proof.' }
+                if ($silent.HasExited) { break }
+                if ([DateTime]::UtcNow -gt $deadline) { throw 'Silent proof timed out.' }
+                Start-Sleep -Milliseconds 10
+              } while ($true)
+              $silent.WaitForExit()
+              if ($silent.ExitCode -ne 0 -or !(Test-Path $marker) -or (Get-Content $marker -Raw) -cne 'source-built') {
+                throw 'Silent execution did not install its owned marker successfully.'
+              }
+              $runtime.silentRuns += @{ exitCode = $silent.ExitCode; visibleWindows = 0; samples = $samples }
+              Remove-Item -LiteralPath $installDir -Recurse -Force
+            }
+            $corrupt = Join-Path $proof corrupt.exe
+            Assert-QaPaths @($corrupt)
+            Copy-Item -LiteralPath $probeExe -Destination $corrupt
+            $stream = [IO.File]::Open($corrupt, [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite)
+            try {
+              $stream.Position = $stream.Length - 32
+              $value = $stream.ReadByte(); $stream.Position--
+              $stream.WriteByte($value -bxor 1)
+            } finally { $stream.Dispose() }
+            $runtime.corruptProbeSha256 = Hash $corrupt
+            if ($runtime.corruptProbeSha256 -ceq $runtime.probeSha256) { throw 'Negative control was not corrupted.' }
+            if ((Test-Path -LiteralPath $installDir) -or (Test-Path -LiteralPath $marker)) {
+              throw 'Corrupt-CRC controls require an absent installation directory and marker.'
+            }
+            $negative = Start-Process -FilePath $corrupt -ArgumentList '/S' -PassThru
+            $owned += $negative
+            $samples = 0; $visibleWindows = 0
+            $deadline = [DateTime]::UtcNow.AddSeconds(40)
+            do {
+              $windows = @([NsisWindows]::CrcVisible($negative.Id))
+              $samples++; $visibleWindows += $windows.Count
+              if ($windows.Count) { throw 'Visible UI during corrupt exact /S control.' }
+              if ((Test-Path -LiteralPath $installDir) -or (Test-Path -LiteralPath $marker)) {
+                throw 'Corrupt exact /S control created installation side effects.'
+              }
+              if ($negative.HasExited) { break }
+              if ([DateTime]::UtcNow -gt $deadline) { throw 'Corrupt exact /S control timed out.' }
+              Start-Sleep -Milliseconds 10
+            } while ($true)
+            if (!$negative.WaitForExit(2000)) { throw 'Corrupt exact /S control did not terminate.' }
+            $installDirectoryExists = Test-Path -LiteralPath $installDir
+            $markerExists = Test-Path -LiteralPath $marker
+            if ($samples -lt 1 -or $visibleWindows -ne 0 -or $negative.ExitCode -ne 2 -or
+                $installDirectoryExists -or $markerExists) {
+              throw 'Corrupt exact /S control did not silently reject CRC with exit 2 before extraction.'
+            }
+            $runtime.corruptSilentCrc = @{ arguments = '/S'; exitCode = $negative.ExitCode
+              visibleWindows = $visibleWindows; samples = $samples
+              installDirectoryExists = $installDirectoryExists; markerExists = $markerExists }
+            $negative = Start-Process -FilePath $corrupt -PassThru
+            $owned += $negative
+            $deadline = [DateTime]::UtcNow.AddSeconds(40); $crcError = $false
+            $samples = 0; $dialog = [IntPtr]::Zero
+            do {
+              $windows = @([NsisWindows]::CrcVisible($negative.Id))
+              $samples++
+              foreach ($handle in $windows) {
+                if (!$crcError -and [NsisWindows]::IsCrcDialog($negative.Id, $handle)) {
+                  $dialog = $handle
+                  $runtime.corruptInteractiveCrc = @{ arguments = ''; title = [NsisWindows]::Text($handle)
+                    childText = @([NsisWindows]::Children($handle)); screenshot = Capture corrupt-crc.png }
+                  $ok = [NsisWindows]::GetDlgItem($handle, 1)
+                  if (![NsisWindows]::AcknowledgeCrc($negative.Id, $handle, $ok)) {
+                    throw 'Owned CRC integrity dialog acknowledgement timed out or failed.'
+                  }
+                  $crcError = $true
+                  $deadline = [DateTime]::UtcNow.AddSeconds(10)
+                } elseif ($crcError -and $handle -ne $dialog) {
+                  throw 'Unexpected UI after CRC integrity dialog acknowledgement.'
+                }
+              }
+              if ((Test-Path -LiteralPath $installDir) -or (Test-Path -LiteralPath $marker)) {
+                throw 'Corrupt interactive control created installation side effects.'
+              }
+              if ($negative.HasExited) { break }
+              if ([DateTime]::UtcNow -gt $deadline) { throw 'Corrupt interactive CRC control timed out.' }
+              Start-Sleep -Milliseconds 20
+            } while ($true)
+            if (!$negative.WaitForExit(2000)) { throw 'Corrupt interactive CRC control did not terminate.' }
+            $installDirectoryExists = Test-Path -LiteralPath $installDir
+            $markerExists = Test-Path -LiteralPath $marker
+            if (!$crcError -or $samples -lt 1 -or $negative.ExitCode -ne 2 -or
+                $installDirectoryExists -or $markerExists) {
+              throw 'Corrupt interactive control did not show the integrity dialog and exit 2 before extraction.'
+            }
+            $runtime.corruptInteractiveCrc.exitCode = $negative.ExitCode
+            $runtime.corruptInteractiveCrc.samples = $samples
+            $runtime.corruptInteractiveCrc.acknowledged = $crcError
+            $runtime.corruptInteractiveCrc.installDirectoryExists = $installDirectoryExists
+            $runtime.corruptInteractiveCrc.markerExists = $markerExists
+          } finally {
+            foreach ($process in $owned) {
+              $process.Refresh()
+              if (!$process.HasExited) { Stop-Process -Id $process.Id -Force }
+            }
+          }
+          if ((Hash $probeExe) -cne $runtime.probeSha256) { throw 'Runtime proof binary changed.' }
+          Assert-OriginalFiles $bundle $bundleBeforeExecution
+          $inventory = Snapshot $bundle
+          if ($inventory.Count -ne $bundleBeforeExecution.Count) { throw 'Executed toolchain inventory changed.' }
+          foreach ($property in $manifest.inputs.PSObject.Properties) {
+            Check-Input $inputs[$property.Name] $property.Value
+          }
+          $archive = Join-Path $candidate "nsis-$($manifest.version).7z"
+          Assert-QaPaths @($archive)
+          Push-Location $bundle
+          try { & $sevenZip a -t7z -mx=9 $archive '.\*'; Check-Exit 'Unpublished toolchain archive' }
+          finally { Pop-Location }
+          $report = Join-Path $candidate provenance.json
+          Assert-QaPaths @($report)
+          @{
+            schemaVersion = 1; kind = 'karaoke-nsis-toolchain-candidate'; publishable = $false
+            createdAt = [DateTime]::UtcNow.ToString('o'); sourceCommit = $env:REVIEWED_COMMIT
+            runId = $env:GITHUB_RUN_ID; runAttempt = $env:GITHUB_RUN_ATTEMPT
+            runnerImage = $env:ImageVersion; msvcVersion = $env:VCToolsVersion; sdkVersion = $env:WindowsSDKVersion
+            manifestSha256 = $manifestHash.ToLowerInvariant(); workflowSha256 = $workflowHash.ToLowerInvariant()
+            patchSha256 = Hash $patch; patchedMainSha256 = Hash $main; inputs = $manifest.inputs
+            nativeTools = $nativeTools; compilerHeader = $headerInfo
+            pythonInventory = $pythonInventory; sconsInventory = $sconsInventory
+            originalSourceInventory = $sourceInventory; zlibSourceInventory = $zlibInventory
+            builtInventory = $builtInventory; inventory = $inventory
+            verifiedBeforeExecution = $true; verifiedAfterExecution = $true
+            archive = @{ name = (Split-Path $archive -Leaf); bytes = (Get-Item $archive).Length
+              sha256 = Hash $archive; sha512 = Hash $archive SHA512 }
+            runtime = $runtime
+            appAcceptance = 'not performed; canonical app build and independent installed acceptance remain required'
+          } | ConvertTo-Json -Depth 30 | Set-Content -LiteralPath $report -Encoding utf8NoBOM
+          if ((Hash (Join-Path $repo build\nsis-toolchain.json)) -cne $manifestHash.ToLowerInvariant() -or
+              (Hash (Join-Path $repo .github\workflows\build-nsis-toolchain.yml)) -cne $workflowHash.ToLowerInvariant() -or
+              (git status --porcelain)) { throw 'Reviewed build inputs changed.' }
+          Assert-QaPaths @((Get-ChildItem -LiteralPath $work -Recurse -Force).FullName)
+          if (git ls-files -- '*[qQ][aA]*' qa) { throw 'Tracked QA leakage.' }
+          Stop-Transcript | Out-Null
+      - name: Retain unpublished toolchain and measured evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: nsis-toolchain-${{ github.run_id }}-${{ github.run_attempt }}
+          path: qa\nsis-toolchain-${{ github.run_id }}-${{ github.run_attempt }}\candidate\
+          if-no-files-found: error
+          retention-days: 7

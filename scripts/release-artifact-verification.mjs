@@ -116,6 +116,7 @@ const APPROVAL_PATH_PREFIX = '.squad/approvals/'
 const TANK_EVIDENCE_PREFIXES = ['.squad/agents/tank/', '.squad/decisions/inbox/']
 const APPROVAL_COMMIT_PATHS = [APPROVAL_PATH_PREFIX, ...TANK_EVIDENCE_PREFIXES]
 const PROTECTED_SOURCE_PATHS = [
+  '.github/workflows/build-nsis-toolchain.yml',
   '.gitattributes',
   '.gitignore',
   '.squad/reviewers.json',

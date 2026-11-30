@@ -7,12 +7,55 @@ import { releaseTarget } from './release-target-policy.mjs'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 // Bind the small reviewed scope-selection hook; edits require independent review.
 const INSTALLER_INCLUDE_SHA256 = 'b08cbb364663dc75aacc64a4acd9de046a4034937cae013f037a1501f82f5def'
+const NSIS_BUILD_INPUTS_SHA256 = 'cd894a57a1e2b1c4c1dab1a19ece138801e36e418f3421809a08308444187e27'
 const NSIS_KEYS = new Set([
   'oneClick', 'perMachine', 'include', 'uninstallDisplayName',
   'deleteAppDataOnUninstall', 'allowToChangeInstallationDirectory',
   'createDesktopShortcut', 'createStartMenuShortcut',
   'useZip', 'differentialPackage',
 ])
+
+export async function verifyNsisToolchainBuildInputs(sourceRoot) {
+  const text = (await readFile(path.join(sourceRoot, 'build', 'nsis-toolchain.json'), 'utf8'))
+    .replaceAll('\r\n', '\n')
+  if (createHash('sha256').update(text).digest('hex') !== NSIS_BUILD_INPUTS_SHA256) {
+    throw new Error('NSIS toolchain build manifest changed; independent review is required.')
+  }
+  const manifest = JSON.parse(text)
+  const fail = (condition) => {
+    if (!condition) throw new Error('NSIS toolchain build inputs differ from the reviewed build-only policy.')
+  }
+  fail(manifest.schemaVersion === 1 && manifest.kind === 'karaoke-nsis-toolchain'
+    && manifest.phase === 'build-only' && manifest.artifact === null
+    && manifest.version === '3.11-karaoke-crc1'
+    && manifest.workflow === '.github/workflows/build-nsis-toolchain.yml')
+  const urls = {
+    nsis: 'https://codeload.github.com/NSIS-Dev/nsis/zip/7359413009afd4f0fff472d841fc2f2cc0e0a5f8',
+    zlib: 'https://codeload.github.com/madler/zlib/zip/51b7f2abdade71cd9bb0e7a373ef2610ec6f9daf',
+    python: 'https://www.python.org/ftp/python/3.11.9/python-3.11.9-embed-amd64.zip',
+    scons: 'https://files.pythonhosted.org/packages/b8/a7/823091100c88d7d992c8c608d82a88ed59e227d13f8ccb33ea7a96d43d51/SCons-4.8.1-py3-none-any.whl',
+    legacy: 'https://github.com/electron-userland/electron-builder-binaries/releases/download/nsis-3.0.4.1/nsis-3.0.4.1.7z',
+  }
+  fail(JSON.stringify(Object.keys(manifest.inputs ?? {}).sort()) === JSON.stringify(Object.keys(urls).sort()))
+  for (const [name, url] of Object.entries(urls)) {
+    const input = manifest.inputs[name]
+    fail(input.url === url && /^[0-9a-f]{64}$/.test(input.sha256)
+      && /^[0-9a-f]{128}$/.test(input.sha512)
+      && Number.isSafeInteger(input.bytes) && input.bytes > 0
+      && Object.keys(input).sort().join(',') === 'bytes,sha256,sha512,url')
+  }
+  fail(JSON.stringify(manifest.configuration) === JSON.stringify({
+    targetArch: 'x86', unicode: true, maxStringLength: 8192,
+    logging: false, crc: true, silent: true,
+  }))
+  fail(manifest.patch?.path === 'build/nsis-silent.patch'
+    && manifest.patch.sha256 === '1ff0694ee4d1f8ba3be6ac73e271dfef054e05cabb1b6e7fa60aa411a86cff5f'
+    && manifest.patch.originalMainSha256 === '3e0720bf3a9efdd9a4358bf687f55815cfd61c047d820f3c3243653915ac4fe5')
+  const patch = (await readFile(path.join(sourceRoot, 'build', 'nsis-silent.patch'), 'utf8'))
+    .replaceAll('\r\n', '\n')
+  fail(createHash('sha256').update(patch).digest('hex') === manifest.patch.sha256)
+  return manifest
+}
 
 export async function verifyWindowsInstallerPolicy(sourceRoot, metadata, { target = 'full' } = {}) {
   releaseTarget(target)
@@ -79,7 +122,13 @@ export async function verifyWindowsInstallerPolicy(sourceRoot, metadata, { targe
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    console.log(JSON.stringify(await verifyWindowsInstallerPolicy(root), null, 2))
+    const args = process.argv.slice(2)
+    if (args.length && (args.length !== 1 || args[0] !== '--verify-toolchain-build-inputs')) {
+      throw new Error('Expected no arguments or --verify-toolchain-build-inputs.')
+    }
+    console.log(JSON.stringify(args.length
+      ? await verifyNsisToolchainBuildInputs(root)
+      : await verifyWindowsInstallerPolicy(root), null, 2))
   } catch (error) {
     console.error(error.message)
     process.exitCode = 1

@@ -1,0 +1,13 @@
+diff --git a/Source/exehead/Main.c b/Source/exehead/Main.c
+--- a/Source/exehead/Main.c
++++ b/Source/exehead/Main.c
+@@ -264,6 +264,9 @@
+ #if defined(NSIS_CONFIG_VISIBLE_SUPPORT) && defined(NSIS_CONFIG_SILENT_SUPPORT)
+       if (cmdline[0] == _T('S') && END_OF_ARG(cmdline[1]))
++      {
+         g_exec_flags.silent = 1; // bug #1076 - just set the silent flag. the user really wants it silent.
+                                  // loadHeaders() will not reset this as it uses |= to apply the script flags.
+                                  // there is also no option to force non-silent like `CRCCheck force`
++        cl_flags |= FH_FLAGS_SILENT;
++      }
+ #endif//NSIS_CONFIG_SILENT_SUPPORT && NSIS_CONFIG_VISIBLE_SUPPORT
