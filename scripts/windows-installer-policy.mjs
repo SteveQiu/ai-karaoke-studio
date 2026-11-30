@@ -5,8 +5,8 @@ import { fileURLToPath } from 'node:url'
 import { releaseTarget } from './release-target-policy.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-// Bind the small reviewed scope-selection hook; edits require independent review.
-const INSTALLER_INCLUDE_SHA256 = 'b08cbb364663dc75aacc64a4acd9de046a4034937cae013f037a1501f82f5def'
+// Bind the reviewed early-silence and scope-selection hooks; edits require independent review.
+const INSTALLER_INCLUDE_SHA256 = '9e77098dc513ca98bb2d5c99f32dd33a2cb2d91ad6ea55302762147641f1d409'
 const NSIS_KEYS = new Set([
   'oneClick', 'perMachine', 'include', 'uninstallDisplayName',
   'deleteAppDataOnUninstall', 'allowToChangeInstallationDirectory',
@@ -38,7 +38,7 @@ export async function verifyWindowsInstallerPolicy(sourceRoot, metadata, { targe
   requirePolicy(nsis.oneClick === false && nsis.perMachine === false
     && nsis.deleteAppDataOnUninstall === false
     && nsis.include === 'build/installer.nsh',
-  'retain the assisted installer, silent per-user hook, and default data preservation.')
+  'retain the assisted installer, early-silent and per-user hooks, and default data preservation.')
   requirePolicy(Object.keys(nsis).every((key) => NSIS_KEYS.has(key)),
     'unreviewed NSIS options or replacement scripts are not allowed.')
   // useZip alone still produces 7z when differential packaging is enabled.
@@ -64,7 +64,7 @@ export async function verifyWindowsInstallerPolicy(sourceRoot, metadata, { targe
   const include = (await readFile(path.join(sourceRoot, 'build', 'installer.nsh'), 'utf8'))
     .replaceAll('\r\n', '\n')
   requirePolicy(createHash('sha256').update(include).digest('hex') === INSTALLER_INCLUDE_SHA256,
-    'the reviewed scope-only NSIS include changed; review before packaging.')
+    'the reviewed early-silence and scope-selection NSIS include changed; review before packaging.')
   return {
     version: pkg.version,
     displayName: nsis.uninstallDisplayName,
