@@ -211,7 +211,7 @@ jobs:
           Check-Exit 'Locate native VS2022'
           if (@($vs).Count -ne 1 -or !$vs) { throw 'One native Visual Studio installation required.' }
           $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars32.bat'
-          $nativeEnv = & $env:ComSpec /d /s /c "`"call `"$vcvars`" >nul && set`""
+          $nativeEnv = & $env:ComSpec /d /s /c "call `"$vcvars`" >nul && set VSCMD_ARG_TGT_ARCH && set VCToolsVersion && set WindowsSDKVersion && set PATH"
           Check-Exit 'Initialize x86 Visual Studio environment'
           foreach ($line in $nativeEnv) {
             if ($line -match '^([^=]+)=(.*)$') { [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2], 'Process') }
@@ -226,7 +226,10 @@ jobs:
               fileVersion = (Get-Item -LiteralPath $exe).VersionInfo.FileVersion }
           }
           Push-Location $zlib
-          try { nmake /f win32\Makefile.msc zdll.lib; Check-Exit 'Source-built zlib' }
+          try {
+            & $env:ComSpec /d /s /c "call `"$vcvars`" >nul && nmake /f win32\Makefile.msc zdll.lib"
+            Check-Exit 'Source-built zlib'
+          }
           finally { Pop-Location }
           Assert-OriginalFiles $zlib $zlibInventory
           Assert-OriginalFiles $nsis $sourceInventory
@@ -234,9 +237,10 @@ jobs:
           Make-Directory $built
           Push-Location $nsis
           try {
-            & $python -m SCons TARGET_ARCH=x86 UNICODE=yes NSIS_MAX_STRLEN=8192 NSIS_CONFIG_LOG=no `
-              NSIS_CONFIG_CONST_DATA_PATH=no "VERSION=$($manifest.version)" "ZLIB_W32=$zlib" "PREFIX=$built" `
-              SKIPPLUGINS=all SKIPUTILS=all SKIPMISC=all SKIPDOC=all install-compiler install-stubs
+            $sconsCommand = "`"$python`" -m SCons TARGET_ARCH=x86 UNICODE=yes NSIS_MAX_STRLEN=8192 NSIS_CONFIG_LOG=no " +
+              "NSIS_CONFIG_CONST_DATA_PATH=no `"VERSION=$($manifest.version)`" `"ZLIB_W32=$zlib`" `"PREFIX=$built`" " +
+              'SKIPPLUGINS=all SKIPUTILS=all SKIPMISC=all SKIPDOC=all install-compiler install-stubs'
+            & $env:ComSpec /d /s /c "call `"$vcvars`" >nul && $sconsCommand"
             Check-Exit 'Paired source-built compiler and all stubs'
           } finally { Pop-Location }
           Assert-OriginalFiles $nsis $sourceInventory
