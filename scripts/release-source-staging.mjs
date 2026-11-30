@@ -227,6 +227,29 @@ function aggregateDependencies(entries) {
   return hash.digest('hex')
 }
 
+function dependencySnapshotDelta(dependencyRoot, expected, actual) {
+  const before = new Map(expected.files.map((entry) => [entry.path, entry]))
+  const after = new Map(actual.files.map((entry) => [entry.path, entry]))
+  const root = path.basename(dependencyRoot) === 'node_modules' ? 'node_modules' : 'dependency-cache'
+  const changes = []
+  let total = 0
+  for (const relative of new Set([...before.keys(), ...after.keys()])) {
+    const old = before.get(relative); const current = after.get(relative)
+    if (old && current && old.sha256 === current.sha256
+      && old.bytes === current.bytes && old.mode === current.mode) continue
+    total++
+    if (changes.length === 20) continue
+    const metadata = (entry) => entry
+      ? { sha256: entry.sha256, bytes: entry.bytes, mode: entry.mode } : null
+    changes.push({ path: relative.length > 300 ? `${relative.slice(0, 300)}…` : relative,
+      kind: !old ? 'added' : !current ? 'missing' : 'changed',
+      expected: metadata(old), actual: metadata(current) })
+  }
+  return [{ root, expectedFiles: expected.fileCount, actualFiles: actual.fileCount,
+    expectedSha256: expected.sha256, actualSha256: actual.sha256, total, reported: changes.length },
+  ...changes].map((entry) => `DEPENDENCY_SNAPSHOT_DELTA ${JSON.stringify(entry)}`).join('\n')
+}
+
 export async function snapshotIsolatedDependencies(dependencyRoot, expected) {
   const entries = await dependencyEntries(dependencyRoot)
   const snapshot = {
@@ -236,7 +259,9 @@ export async function snapshotIsolatedDependencies(dependencyRoot, expected) {
   }
   if (expected && (snapshot.fileCount !== expected.fileCount
     || snapshot.sha256 !== expected.sha256)) {
-    throw new ReleaseSourceStagingError('Isolated dependency snapshot changed during release.')
+    throw new ReleaseSourceStagingError(
+      `Isolated dependency snapshot changed during release.\n${dependencySnapshotDelta(dependencyRoot, expected, snapshot)}`,
+    )
   }
   return snapshot
 }
