@@ -1,0 +1,86 @@
+{
+  "kind": "karaoke-release-evidence",
+  "scope": "source-only-candidate-authorization",
+  "reviewer": {
+    "identity": "Tank",
+    "role": "independent-release-reviewer"
+  },
+  "verdict": "APPROVE",
+  "status": "passed",
+  "passed": 8,
+  "total": 8,
+  "createdAt": "2026-11-30T15:32:22.121Z",
+  "sourceCommit": "f3009fa0c9262a31b1e27d1225949eab9e57d8bb",
+  "branch": "main",
+  "packageVersion": "0.4.1",
+  "target": "exe",
+  "appxVersion": null,
+  "source": {
+    "sha256": "35505afd92d4b857e18ff837aea07fd262d693c848c21742e3ced709990e4f53",
+    "fileCount": 87
+  },
+  "reviewBasis": [
+    "Fresh independent Tank re-review of exactly the workflow and release-source-staging deltas from 8486fe3176d2e953314384d97946d238ade2d933 to f3009fa0c9262a31b1e27d1225949eab9e57d8bb. Revision was supplied as independently authored by Neo after Switch's lockout; no revision author was consulted during this review. Read root QA policy, reviewer protocol, canonical release and immutable-staging skills, registry, approval validator, both complete deltas and focused test inputs.",
+    "CIM creation identities are compared within their own microsecond representation; directly launched and discovered processes retain separate full-precision handle start identities. Registration validates the CIM/handle pair. Cleanup reacquires and validates both identities and terminates through the validated process handle, not a reused PID. Previously discovered descendants survive parent exit; enumeration or individual cleanup failure does not skip other registered identities.",
+    "The dependency rejection predicate, complete source/dependency/cache inventories, read-only protections and phase-boundary gates are unchanged. Rejection now reports only relative paths and expected/actual mode, byte length and SHA-256, with node_modules versus dependency-cache labels, at most 20 entries and bounded JSON-escaped path lengths. No file contents or absolute source roots enter these delta records.",
+    "The actual workflow pipeline captures only DEPENDENCY_SNAPSHOT_DELTA-prefixed lines, retains the native failure exit, and uploads only the preflighted root-qa diagnostic path on failure. Runtime remains guarded to disposable GitHub-hosted Windows, exact-candidate-bound, raw nonapproval evidence. ARP inventory, payload parity, silence, rendered-UI, retention and failure propagation gates are not weakened.",
+    "All eight check groups below completed successfully. The independent Tank regression reused the original four-tick precision fixture and verified installer/window/external-descendant attribution and cleanup, then full-precision and PID-reuse rejection. Its initial local assertion incorrectly compared integer ticks to DateTime; that QA-only assertion was corrected before the successful rerun. No production repair was made by the reviewer.",
+    "Canonical committed/index/physical comparison passed for all 87 protected files. The reviewed workflow SHA-256 is 7e8e07d3078e21f119fe8095c3db346ffc8af57bbfe8aa4373e7dc888cb9bd38; its exact blob is bound by the reviewed target commit even though workflows are outside the packaged-source inventory.",
+    "Remote run 46447608360 is supplied prior evidence of two NSIS compilations followed by the dependency-root snapshot rejection at release.mjs line 517, not a cache-root diagnosis. This change only improves observability and process identity. No remote differing entry has yet been obtained; dependency mutation is not claimed fixed. A fresh reviewed remote candidate run is still required."
+  ],
+  "checks": [
+    {
+      "name": "neo-live-and-mocked-owned-process-identities",
+      "command": "pwsh -NoLogo -NoProfile -File qa\\neo-runtime-identity.ps1",
+      "status": "passed"
+    },
+    {
+      "name": "dependency-delta-rejection-privacy-bounds-and-root-labels",
+      "command": "node qa\\neo-dependency-delta.mjs",
+      "status": "passed"
+    },
+    {
+      "name": "independent-original-tank-precision-and-reuse-regression",
+      "command": "pwsh -NoLogo -NoProfile -File qa\\tank-rereview-identity.ps1",
+      "status": "passed"
+    },
+    {
+      "name": "actual-workflow-native-stderr-capture-and-failed-exit",
+      "command": "pwsh -NoLogo -NoProfile -File qa\\tank-rereview-diagnostic.ps1",
+      "status": "passed"
+    },
+    {
+      "name": "workflow-yaml-powershell-cdp-syntax-arp-and-containment",
+      "command": "pwsh -NoLogo -NoProfile -File qa\\workflow-runtime-validation.ps1",
+      "status": "passed"
+    },
+    {
+      "name": "production-staging-module-syntax",
+      "command": "node --check scripts\\release-source-staging.mjs",
+      "status": "passed"
+    },
+    {
+      "name": "unchanged-exe-installer-source-policy",
+      "command": "node --input-type=module: import and call verifyWindowsInstallerPolicy(process.cwd(), undefined, {target:'exe'})",
+      "status": "passed"
+    },
+    {
+      "name": "canonical-protected-commit-index-and-physical-identity",
+      "command": "node --input-type=module: compare snapshotProtectedCommit(f3009fa0c9262a31b1e27d1225949eab9e57d8bb) with snapshotProtectedSources",
+      "status": "passed"
+    }
+  ],
+  "authorization": "Authorize only an NSIS EXE candidate of this exact source through the canonical approval-gated release entry, with raw runtime measurement only on disposable hosted Windows. This is a genuine independent source/process attestation, not tracked QA, installed acceptance, finalization or publication approval.",
+  "artifactHygiene": "All task QA inputs, scripts, fixture paths and the captured diagnostic log were individually preflighted as ignored and untracked under root qa. No QA is included in either commit. Existing unrelated local evidence was preserved.",
+  "clock": {
+    "requestedContext": "2026-11-30T07:04:44.835-08:00",
+    "observedMachine": "2026-11-30T07:32:22.1218930-08:00",
+    "policy": "Use the observed current clock after the implementation commit; no backdating."
+  },
+  "installerAcceptance": "unexecuted",
+  "renderedUiAcceptance": "unexecuted",
+  "silentInstallArpUninstallAcceptance": "unexecuted",
+  "buildPackageInstallPublishDuringReview": "not performed",
+  "signingOrStoreAcceptance": "not established",
+  "limitations": "No real local installer, uninstaller or packaged application was run, and no real process was terminated. No push, build, dispatch, publication, website/download replacement or signing occurred. Hosted runtime measurements and independent exact-artifact acceptance remain pending; old 0.4.0 distribution bytes are unchanged."
+}
