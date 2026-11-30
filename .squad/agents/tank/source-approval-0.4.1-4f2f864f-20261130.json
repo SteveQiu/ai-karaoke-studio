@@ -1,0 +1,59 @@
+{
+  "kind": "karaoke-release-evidence",
+  "scope": "source-only-candidate-authorization",
+  "reviewer": {
+    "identity": "Tank",
+    "role": "independent-release-reviewer"
+  },
+  "verdict": "APPROVE",
+  "status": "passed",
+  "passed": 3,
+  "total": 3,
+  "createdAt": "2026-11-30T15:49:17.347Z",
+  "sourceCommit": "4f2f864fbf3370f04447108a7f6eb6cd1921d747",
+  "branch": "main",
+  "packageVersion": "0.4.1",
+  "target": "exe",
+  "appxVersion": null,
+  "source": {
+    "sha256": "947a4216ebc24c436aef7175018e12bab069fb5dc55ad6d9c9da9d1b4a2cbf9b",
+    "fileCount": 87
+  },
+  "reviewBasis": [
+    "Fresh independent Tank review limited to Neo's single added npm_config_logs_max: '0' environment entry in scripts/release-source-staging.mjs and its focused real-npm test/helper. Exact implementation parent is f5c94a3a4307cc331d3a6c12f4df0a74cff1b808, the prior independently approved workflow/source state. No broad workflow reimplementation or repeated acceptance suite was requested or performed.",
+    "The isolated production npm environment now suppresses debug-file creation before immutable cache inventorying and subsequent npm invocations. Dependency/cache membership, modes, sizes, hashes, phase checks, read-only protections and diagnostic rejection remain unchanged. No inventory exclusion or mutation waiver was added.",
+    "Executed node qa\\neo-npm-logs.mjs with Node v25.8.1 and npm 11.11.0. All three behavioral controls below passed using the actual isolatedEnvironment function extracted from production source and a real harmless offline npm config get logs-max command. The only test-only environment addition locates git for per-write QA preflight; it does not change npm logging configuration.",
+    "Reviewed qa\\neo-npm-preflight.cjs before execution: npm write operations are preflighted for root-qa containment and effective ignore/untracked status, including dynamically named debug logs. The runner verified 111 exact paths and removed only its owned fixture after checking actual outputs. No QA script, raw result, fixture or log is committed.",
+    "node --check scripts\\release-source-staging.mjs passed. The canonical Git-object source snapshot for the new target contains 87 protected files with the aggregate bound here. The implementation commit contains exactly the reviewed single source-file insertion.",
+    "Supplied remote diagnosis for run 46451864716 identifies only two npm/_logs debug-log cache changes and no dependency changes. Local controls establish suppression of that write class and preservation of mutation rejection, not successful remote packaging. A new approved remote run must establish actual cache stability and candidate/runtime results."
+  ],
+  "checks": [
+    {
+      "name": "production-logging-disabled",
+      "status": "passed",
+      "observation": "Real npm reports logs-max=0, creates zero log files, and the complete cache snapshot remains unchanged."
+    },
+    {
+      "name": "default-logging-positive-control",
+      "status": "passed",
+      "observation": "Removing only the new environment entry makes real npm report logs-max=10 and create one debug log; the complete cache snapshot rejects the mutation."
+    },
+    {
+      "name": "unrelated-mutation-still-rejected",
+      "status": "passed",
+      "observation": "With logging disabled, deliberately adding npm/mutation.txt still fails the unchanged full cache inventory gate."
+    }
+  ],
+  "authorization": "Authorize only an NSIS EXE candidate of this exact source through the canonical approval-gated release entry, with real installer/runtime measurement restricted to disposable hosted Windows. This is a genuine independent source/process approval, not installed acceptance, finalization or publication approval.",
+  "clock": {
+    "requestedContext": "2026-11-30T07:48:13.011-08:00",
+    "observedMachine": "2026-11-30T07:49:17.3472085-08:00",
+    "policy": "Actual Get-Date observation after the implementation commit; no backdating."
+  },
+  "installerAcceptance": "unexecuted",
+  "renderedUiAcceptance": "unexecuted",
+  "silentInstallArpUninstallAcceptance": "unexecuted",
+  "buildPackageInstallPublishDuringReview": "not performed",
+  "signingOrStoreAcceptance": "not established",
+  "limitations": "No push, build, installer, uninstaller, signing, website edit or publication occurred. The prior workflow review remains historical review of its unchanged implementation, not fresh runtime acceptance. Remote candidate cache stability and independent exact-artifact acceptance remain pending."
+}
