@@ -11,9 +11,15 @@ on:
         description: 'Committed envelope path: .squad\approvals\<name>.json'
         required: true
         type: string
+      candidate_run_id:
+        description: Optional existing candidate run ID; reuse exact same-repository artifact without rebuilding
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: windows-exe-candidate
@@ -30,6 +36,7 @@ jobs:
     env:
       APPROVAL_COMMIT: ${{ inputs.approval_commit }}
       APPROVAL_PATH: ${{ inputs.approval_path }}
+      CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
     steps:
       - name: Validate explicit inputs before checkout
         run: |
@@ -39,6 +46,9 @@ jobs:
           if ($env:APPROVAL_PATH -cnotmatch '\A\.squad\\approvals\\[a-z0-9][a-z0-9._-]*\.json\z' -or
               $env:APPROVAL_PATH.Contains('..')) {
             throw 'approval_path must name one JSON envelope directly under .squad\approvals\.'
+          }
+          if ($env:CANDIDATE_RUN_ID -and $env:CANDIDATE_RUN_ID -cnotmatch '\A[1-9][0-9]*\z') {
+            throw 'candidate_run_id must contain only decimal digits and start with 1-9.'
           }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -52,6 +62,7 @@ jobs:
           architecture: x64
           package-manager-cache: false
       - name: Bind approval checkout and bootstrap orchestration dependencies
+        if: inputs.candidate_run_id == ''
         env:
           npm_config_cache: ${{ github.workspace }}\qa\.bootstrap-npm-cache
         run: |
@@ -68,6 +79,7 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund
           if ($LASTEXITCODE -ne 0) { throw 'Orchestration dependency bootstrap failed.' }
       - name: Build approval-gated EXE candidate without installation or publication
+        if: inputs.candidate_run_id == ''
         id: candidate
         run: |
           $diagnostic = 'qa\dependency-snapshot-delta.log'
@@ -118,11 +130,78 @@ jobs:
           $relativeStage = [IO.Path]::GetRelativePath($pwd.Path, $stage.FullName)
           "path=$relativeStage" >> $env:GITHUB_OUTPUT
           Write-Output "CANDIDATE ONLY: $relativeStage. Installer acceptance and publication remain blocked."
+      - name: Preflight isolated candidate restore path
+        if: inputs.candidate_run_id != ''
+        id: restore
+        run: |
+          $path = "qa\candidate-reuse-$env:CANDIDATE_RUN_ID"
+          $ignored = @(git check-ignore -v -- $path)
+          if ($LASTEXITCODE -ne 0 -or $ignored.Count -ne 1 -or ($ignored[0] -split "`t", 2)[0] -match ':!') {
+            throw 'Candidate restore path is not positively ignored.'
+          }
+          $tracked = @(git ls-files -- 'qa')
+          if ($LASTEXITCODE -ne 0 -or $tracked.Count -or (Test-Path -LiteralPath $path)) {
+            throw 'Candidate restore path already exists or QA paths are tracked.'
+          }
+          if (Test-Path -LiteralPath 'qa') {
+            $qa = Get-Item -LiteralPath 'qa' -Force
+            if (!$qa.PSIsContainer -or ($qa.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Unsafe root QA directory.' }
+          }
+          "path=$path" >> $env:GITHUB_OUTPUT
+      - name: Restore only the explicitly selected same-repository candidate
+        if: inputs.candidate_run_id != ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: windows-exe-CANDIDATE-${{ inputs.approval_commit }}-${{ inputs.candidate_run_id }}
+          path: ${{ steps.restore.outputs.path }}
+          repository: SteveQiu/ai-karaoke-studio
+          run-id: ${{ inputs.candidate_run_id }}
+          github-token: ${{ github.token }}
+      - name: Verify restored candidate before any runtime execution
+        if: inputs.candidate_run_id != ''
+        id: reused
+        env:
+          RESTORE_PATH: ${{ steps.restore.outputs.path }}
+        run: |
+          $head = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $head -cne $env:APPROVAL_COMMIT) { throw 'Approval checkout mismatch.' }
+          $paths = @((Get-Item -LiteralPath $env:RESTORE_PATH)) + @(Get-ChildItem -LiteralPath $env:RESTORE_PATH -Recurse -Force)
+          foreach ($item in $paths) {
+            if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Linked candidate restore path.' }
+            $relative = [IO.Path]::GetRelativePath($pwd.Path, $item.FullName)
+            if (!$relative.StartsWith('qa\', [StringComparison]::OrdinalIgnoreCase)) { throw 'Restored candidate escaped root qa.' }
+          }
+          $relativePaths = @($paths | ForEach-Object { [IO.Path]::GetRelativePath($pwd.Path, $_.FullName) })
+          $ignored = @($relativePaths | git -c core.quotePath=false check-ignore -v --stdin)
+          if ($LASTEXITCODE -ne 0 -or $ignored.Count -ne $relativePaths.Count -or
+              @($ignored | Where-Object { ($_ -split "`t", 2)[0] -match ':![^:]*$' }).Count) {
+            throw 'Every restored candidate path must be positively ignored.'
+          }
+          $tracked = @(git ls-files -- 'qa')
+          if ($LASTEXITCODE -ne 0 -or $tracked.Count) { throw 'Restored candidate is tracked.' }
+          $report = Get-Content -LiteralPath "$env:RESTORE_PATH\provenance.json" -Raw | ConvertFrom-Json
+          $approval = Get-Content -LiteralPath $env:APPROVAL_PATH -Raw | ConvertFrom-Json
+          $package = Get-Content -LiteralPath package.json -Raw | ConvertFrom-Json
+          $exe = Join-Path $env:RESTORE_PATH "Karaoke Studio-Setup-$($package.version).exe"
+          if ($report.verdict -cne 'CANDIDATE' -or $report.publishable -cne $false -or
+              $report.target -cne 'exe' -or $approval.target -cne 'exe' -or $approval.verdict -cne 'APPROVE' -or
+              $report.installerAcceptance.status -cne 'unexecuted' -or
+              $report.packageVersion -cne $package.version -or $approval.packageVersion -cne $package.version -or
+              $report.source.approvalCommit -cne $env:APPROVAL_COMMIT -or $report.source.head -cne $approval.targetCommit -or
+              $report.source.sha256 -cne $approval.source.sha256 -or $report.source.fileCount -ne $approval.source.fileCount -or
+              $report.approval.sha256 -cne (Get-FileHash $env:APPROVAL_PATH).Hash.ToLowerInvariant() -or
+              @($report.artifacts).Count -ne 1 -or
+              $report.artifacts[0].path -cnotmatch ("\Aqa/\.release-staging-[0-9a-f]{24}/" + [regex]::Escape("Karaoke Studio-Setup-$($package.version).exe") + "\z") -or
+              $report.artifacts[0].sha256 -cne (Get-FileHash $exe).Hash.ToLowerInvariant() -or
+              $report.artifacts[0].bytes -ne (Get-Item $exe).Length) {
+            throw 'Restored candidate/source/approval/target/hash binding failed.'
+          }
+          "path=$env:RESTORE_PATH" >> $env:GITHUB_OUTPUT
       - name: Measure exact candidate in disposable Windows (raw evidence, NOT approval)
         id: runtime
         timeout-minutes: 15
         env:
-          CANDIDATE_PATH: ${{ steps.candidate.outputs.path }}
+          CANDIDATE_PATH: ${{ steps.candidate.outputs.path || steps.reused.outputs.path }}
         run: |
           $ErrorActionPreference = 'Stop'
           if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or
@@ -142,8 +221,9 @@ jobs:
           $root = Join-Path $pwd "qa\runtime-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
           $install = Join-Path $root 'install'; $profile = Join-Path $root 'profile'
           $result = Join-Path $root 'observations.json'; $capture = Join-Path $root 'rendered.png'
+          $silentCapture = Join-Path $root 'silent-first-violation.png'
           $helper = Join-Path $root 'capture.cjs'; $sentinel = Join-Path $profile 'retention-sentinel.txt'
-          $paths = @($root, $install, $profile, $result, $capture, $helper, $sentinel,
+          $paths = @($root, $install, $profile, $result, $capture, $silentCapture, $helper, $sentinel,
             "$root\tmp", "$root\appdata", "$root\localappdata", "$root\stdout.log", "$root\stderr.log", "$root\capture-stderr.log",
             "$profile\DevToolsActivePort", "$profile\settings.json", "$profile\logs", "$profile\logs\karaoke-studio.log")
           foreach ($path in $paths) { Assert-QaPath $path }
@@ -159,17 +239,24 @@ jobs:
             createdAt = [DateTime]::UtcNow.ToString('o'); independentApproval = $false
             environment = @{ kind = 'disposable-windows'; runner = $env:RUNNER_ENVIRONMENT; image = $env:ImageVersion
               runId = $env:GITHUB_RUN_ID; runAttempt = $env:GITHUB_RUN_ATTEMPT; workflowSha = $env:GITHUB_WORKFLOW_SHA }
-            limitations = @('Process/visible-window polling is bounded (~500ms plus enumeration); transient activity can escape sampling.',
+            limitations = @('Process/visible-window polling is bounded (~500ms plus enumeration/capture); transient activity can escape sampling.',
               'Bundleware measurement covers HKCU/HKLM ARP changes in both physical registry views, not arbitrary filesystem/network activity.',
               'UI evidence uses opt-in private automation/CDP; screenshot pixels and DOM are measured, not independent human review.',
               'Retention covers the actual isolated Electron userData profile, not a live-account upgrade or default-profile migration.')
             checks = [ordered]@{}; observations = [ordered]@{}; events = @(); errors = @()
           }
-          function Measure-Case($Name, [scriptblock]$Body) {
+          $required = @('binding', 'silentInstall', 'arpAndBundleware', 'payloadParity', 'renderedUi', 'quietUninstall', 'uninstallArp', 'userDataRetention')
+          foreach ($name in $required) { $evidence.checks[$name] = 'skipped' }
+          function Measure-Case($Name, [scriptblock]$Body, [switch]$ContinueOnFailure) {
             $evidence.checks[$Name] = 'failed'
-            & $Body
-            $evidence.checks[$Name] = 'measured'
-            $evidence.events += @{ case = $Name; time = [DateTime]::UtcNow.ToString('o'); outcome = 'measured' }
+            try {
+              & $Body
+              $evidence.checks[$Name] = 'measured'
+            } catch {
+              if (!$ContinueOnFailure) { throw }
+              $evidence.errors += "${Name}: $_"
+            }
+            $evidence.events += @{ case = $Name; time = [DateTime]::UtcNow.ToString('o'); outcome = $evidence.checks[$Name] }
           }
           function Read-Arp {
             $rows = [ordered]@{}
@@ -241,8 +328,9 @@ jobs:
               $owned.ContainsKey([int]$_.ProcessId) -and
                 (Cim-Ticks $_.CreationDate) -eq $owned[[int]$_.ProcessId].creation
             })
-            $visible = @([RuntimeWindows]::Visible() | Where-Object { $_ -in $ours.ProcessId })
-            $sample = @{ time = [DateTime]::UtcNow.ToString('o'); visiblePids = $visible
+            $windows = @([RuntimeWindows]::Visible([int[]]@($ours.ProcessId)))
+            $visible = @($windows | ForEach-Object ProcessId | Sort-Object -Unique)
+            $sample = @{ time = [DateTime]::UtcNow.ToString('o'); visiblePids = $visible; visibleWindows = $windows
               processes = @($ours | Select-Object ProcessId, ParentProcessId, CreationDate, ExecutablePath, Name) }
             $samples.Add($sample)
             return $sample
@@ -255,7 +343,26 @@ jobs:
               $sample = Snapshot-Owned
               if ($Silent -and ($sample.visiblePids.Count -or @($sample.processes | Where-Object {
                 $_.ExecutablePath -ieq "$install\Karaoke Studio.exe"
-              }).Count)) { $violation = $true }
+              }).Count)) {
+                $violation = $true
+                if (!$evidence.observations.Contains('silentViolationCapture')) {
+                  $shot = @{ path = $silentCapture; sampleTime = $sample.time; file = $File
+                    capturedAt = [DateTime]::UtcNow.ToString('o'); status = 'failed'; windows = $sample.visibleWindows }
+                  $evidence.observations.silentViolationCapture = $shot
+                  try {
+                    $screen = [Windows.Forms.SystemInformation]::VirtualScreen
+                    $bitmap = [Drawing.Bitmap]::new($screen.Width, $screen.Height)
+                    try {
+                      $graphics = [Drawing.Graphics]::FromImage($bitmap)
+                      try { $graphics.CopyFromScreen($screen.Left, $screen.Top, 0, 0, $screen.Size) }
+                      finally { $graphics.Dispose() }
+                      $bitmap.Save($silentCapture, [Drawing.Imaging.ImageFormat]::Png)
+                    } finally { $bitmap.Dispose() }
+                    $shot.status = 'captured'; $shot.bounds = @{ left = $screen.Left; top = $screen.Top; width = $screen.Width; height = $screen.Height }
+                    $shot.sha256 = (Get-FileHash $silentCapture).Hash.ToLowerInvariant()
+                  } catch { $shot.error = $_.ToString(); $evidence.errors += "Silent violation screenshot: $_" }
+                }
+              }
               if ([DateTime]::UtcNow -gt $deadline) { throw "Timed out: $File" }
               Start-Sleep -Milliseconds 500; $process.Refresh()
               $active = @($sample.processes | Where-Object { $_.ProcessId -ne $process.Id })
@@ -281,16 +388,41 @@ jobs:
             } finally { $pipe.Dispose() }
           }
           try {
+            Add-Type -AssemblyName System.Drawing, System.Windows.Forms
             Add-Type @'
-          using System; using System.Collections.Generic; using System.Runtime.InteropServices;
+          using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Text;
+          public class RuntimeWindow {
+            public long Handle; public int ProcessId; public string Title; public string ClassName;
+            public RuntimeWindows.Rect Rect; public bool RectAvailable; public bool Minimized;
+            public string Style; public string ExtendedStyle;
+          }
           public static class RuntimeWindows {
+            [StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left, Top, Right, Bottom; }
             delegate bool Callback(IntPtr h, IntPtr x);
             [DllImport("user32.dll")] static extern bool EnumWindows(Callback f, IntPtr x);
             [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+            [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
             [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out int p);
-            public static int[] Visible() { var ids = new List<int>(); EnumWindows((h,x) => {
-              int p; GetWindowThreadProcessId(h,out p); if(IsWindowVisible(h)) ids.Add(p); return true;
-            },IntPtr.Zero); return ids.ToArray(); }
+            [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder text, int count);
+            [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder text, int count);
+            [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out Rect rect);
+            [DllImport("user32.dll", EntryPoint="GetWindowLongPtrW")] static extern IntPtr GetWindowLongPtr(IntPtr h, int index);
+            public static RuntimeWindow[] Visible(int[] processIds) {
+              var ours = new HashSet<int>(processIds); var windows = new List<RuntimeWindow>();
+              EnumWindows((h,x) => {
+                int p; GetWindowThreadProcessId(h,out p);
+                if(ours.Contains(p) && IsWindowVisible(h)) {
+                  var title = new StringBuilder(1024); var name = new StringBuilder(256); Rect rect;
+                  GetWindowText(h,title,title.Capacity); GetClassName(h,name,name.Capacity);
+                  bool available = GetWindowRect(h,out rect);
+                  windows.Add(new RuntimeWindow { Handle=h.ToInt64(), ProcessId=p, Title=title.ToString(),
+                    ClassName=name.ToString(), Rect=rect, RectAvailable=available, Minimized=IsIconic(h),
+                    Style=GetWindowLongPtr(h,-16).ToInt64().ToString("x16"),
+                    ExtendedStyle=GetWindowLongPtr(h,-20).ToInt64().ToString("x16") });
+                }
+                return true;
+              },IntPtr.Zero); return windows.ToArray();
+            }
           }
           '@
             $provenance = Get-Content "$env:CANDIDATE_PATH\provenance.json" -Raw | ConvertFrom-Json
@@ -301,8 +433,11 @@ jobs:
               $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant(); $bytes = (Get-Item $exe).Length
               $evidence.binding = @{ installerSha256 = $hash; installerBytes = $bytes; packageVersion = $package.version
                 sourceCommit = $provenance.source.head; sourceApprovalCommit = $env:APPROVAL_COMMIT
+                candidateRunId = $(if ($env:CANDIDATE_RUN_ID) { $env:CANDIDATE_RUN_ID } else { $env:GITHUB_RUN_ID })
                 sourceApprovalSha256 = $provenance.approval.sha256; provenanceSha256 = (Get-FileHash "$env:CANDIDATE_PATH\provenance.json").Hash.ToLowerInvariant() }
               if ($provenance.verdict -cne 'CANDIDATE' -or $provenance.publishable -cne $false -or
+                  $provenance.target -cne 'exe' -or $approval.target -cne 'exe' -or
+                  $provenance.installerAcceptance.status -cne 'unexecuted' -or
                   $provenance.packageVersion -cne $package.version -or $approval.packageVersion -cne $package.version -or
                   $provenance.source.approvalCommit -cne $env:APPROVAL_COMMIT -or
                   $provenance.source.head -cne $approval.targetCommit -or
@@ -312,7 +447,7 @@ jobs:
             }
             $before = Read-Arp; $evidence.observations.arpBefore = $before
             if (@($before.Values | Where-Object { $_.DisplayName -like '*Karaoke Studio*' }).Count) { throw 'Pre-existing application registration.' }
-            Measure-Case 'silentInstall' { Run-Observed $exe "/S /currentuser /D=$install" -Silent }
+            Measure-Case 'silentInstall' { Run-Observed $exe "/S /currentuser /D=$install" -Silent } -ContinueOnFailure
             Measure-Case 'arpAndBundleware' {
               $after = Read-Arp; $evidence.observations.arpAfterInstall = $after
               $delta = @(Arp-Delta $before $after); $evidence.observations.installArpDelta = $delta
@@ -323,7 +458,8 @@ jobs:
                   $entry.DisplayVersion -cne $package.version -or !(Test-Path -LiteralPath $uninstaller) -or
                   $entry.UninstallString -cne "`"$uninstaller`" /currentuser" -or
                   $entry.QuietUninstallString -cne "`"$uninstaller`" /currentuser /S") { throw 'ARP identity, scope or uninstall commands differ.' }
-            }
+            } -ContinueOnFailure
+            if (Test-Path -LiteralPath "$install\Karaoke Studio.exe") {
             Measure-Case 'payloadParity' {
               $staging = Join-Path $env:CANDIDATE_PATH 'win-unpacked'
               $files = @(Get-ChildItem $staging -File -Recurse)
@@ -334,9 +470,11 @@ jobs:
                 if ($actual -cne $expected) { throw "Installed payload differs: $relative" }
                 @{ path = $relative; bytes = $_.Length; sha256 = $actual.ToLowerInvariant() }
               })
-            }
+            } -ContinueOnFailure
+            if ($evidence.checks['payloadParity'] -ceq 'measured') {
             Measure-Case 'renderedUi' {
               Set-Content $sentinel $token -NoNewline
+              $evidence.observations.retentionSentinelCreated = $true
               $app = Start-Process "$install\Karaoke Studio.exe" -ArgumentList "--user-data-dir=`"$profile`" --enable-private-automation --remote-debugging-address=127.0.0.1 --remote-debugging-port=0" -PassThru -RedirectStandardOutput "$root\stdout.log" -RedirectStandardError "$root\stderr.log"
               Register-Owned $app
               $deadline = [DateTime]::UtcNow.AddSeconds(60)
@@ -381,6 +519,8 @@ jobs:
                   !(Test-Path "$profile\settings.json") -or
                   (Select-String "$profile\logs\karaoke-studio.log" -Pattern ' ERROR ' -Quiet)) { throw 'Startup error or userData isolation not proven.' }
               $evidence.observations.appStatus = $state
+            } -ContinueOnFailure
+            }
             }
           } catch { $evidence.errors += $_.ToString() }
           finally {
@@ -394,12 +534,16 @@ jobs:
                 try { Stop-Owned $id } catch { $evidence.errors += $_.ToString() }
               }
               if ($before -and (Test-Path "$install\Uninstall Karaoke Studio.exe")) {
-                Measure-Case 'quietUninstall' { Run-Observed "$install\Uninstall Karaoke Studio.exe" '/S /currentuser' -Silent }
-                Measure-Case 'uninstallArpAndRetention' {
+                Measure-Case 'quietUninstall' { Run-Observed "$install\Uninstall Karaoke Studio.exe" '/S /currentuser' -Silent } -ContinueOnFailure
+                Measure-Case 'uninstallArp' {
                   $final = Read-Arp; $evidence.observations.arpAfterUninstall = $final
                   $remaining = @(Arp-Delta $before $final)
                   if ($remaining.Count) { throw 'Uninstall did not restore original ARP inventory.' }
+                } -ContinueOnFailure
+                if ($evidence.observations.retentionSentinelCreated) {
+                Measure-Case 'userDataRetention' {
                   if (!$token -or !(Test-Path $sentinel) -or (Get-Content $sentinel -Raw) -cne $token) { throw 'Actual isolated userData sentinel was not retained.' }
+                } -ContinueOnFailure
                 }
               }
             } catch { $evidence.errors += $_.ToString() }
@@ -407,7 +551,6 @@ jobs:
             foreach ($path in @($paths) + @(Get-ChildItem $root -Recurse -Force | ForEach-Object FullName)) {
               try { Assert-QaPath $path } catch { $evidence.errors += $_.ToString() }
             }
-            $required = @('binding', 'silentInstall', 'arpAndBundleware', 'payloadParity', 'renderedUi', 'quietUninstall', 'uninstallArpAndRetention')
             if (!$evidence.errors.Count -and !@($required | Where-Object { $evidence.checks[$_] -cne 'measured' }).Count) { $evidence.status = 'observations-complete' }
             $evidence.completedAt = [DateTime]::UtcNow.ToString('o')
             $evidence | ConvertTo-Json -Depth 30 | Set-Content $result
