@@ -1,0 +1,65 @@
+{
+  "kind": "karaoke-release-evidence",
+  "scope": "source-only-candidate-authorization",
+  "reviewer": {
+    "identity": "Tank",
+    "role": "independent-release-reviewer"
+  },
+  "verdict": "APPROVE",
+  "status": "passed",
+  "passed": 4,
+  "total": 4,
+  "createdAt": "2026-11-30T16:37:22.542Z",
+  "sourceCommit": "b0585a6673fef6fc87fd37a1860a24c53a911ca3",
+  "branch": "main",
+  "packageVersion": "0.4.1",
+  "target": "exe",
+  "appxVersion": null,
+  "source": {
+    "sha256": "96eafec1ddf1683bf9189ba57253add0990b5438cd68789b89f5d082957bd077",
+    "fileCount": 87
+  },
+  "reviewBasis": [
+    "Fresh independent Tank source review of Neo's supplied two-file NSIS revision, exactly build/installer.nsh and scripts/windows-installer-policy.mjs, against parent 58864caf61c585998e9725eebfc7d71ec86c06a9. Reviewed the actual complete delta, production include, focused QA runner, relevant installed electron-builder NSIS template ordering and upstream NSIS Main.c/fileform.c loading behavior. No revision author was consulted.",
+    "The installer-only customHeader compiles SilentInstall silent so the early CRC verification loop receives the silent header flag before .onInit. No CRCCheck off, /NCRC, CRC waiver, runtime binary patch or replacement tool was introduced. Runtime CRC integrity remains enabled; the policy continues to bind the complete LF-normalized include, now SHA-256 9e77098dc513ca98bb2d5c99f32dd33a2cb2d91ad6ea55302762147641f1d409.",
+    "Installer-only preInit restores normal assisted setup unless an exact unquoted uppercase /S token is present. Reviewed scanning of spaces, token boundaries, quoted and escaped-quote values, and final unquoted /D= path tails. Saved registers and stack are restored. The actual electron-builder template inserts preInit before initMultiUser, while the existing silent current-user customInit scope hook is byte-for-byte unchanged.",
+    "BUILD_UNINSTALLER guards leave the uninstaller-generation helper's existing silent mode intact and add no preInit instructions there. Actual uninstaller hooks and template are unchanged. Static/compile-only checks establish source behavior and header flags, not actual installed or rendered behavior.",
+    "Executed node qa\\neo-installer-silence.mjs successfully. Its four reported check groups below passed, including 30 static compiled instruction cases. Generated installer/uninstaller-generation header probes were compiled only; neither generated executable nor any real installer/uninstaller was executed. node --check scripts\\windows-installer-policy.mjs also passed.",
+    "Canonical Git-object, index and physical source comparison matched all 87 protected files after committing the exact reviewed two-file revision. QA scripts, probe sources, generated binaries and temp directory were individually preflighted as ignored and untracked under root qa, including the actual existing children. No QA is included in either source or approval commit.",
+    "Previous EXE d24c4027f51fc71956bc55ebde520fe2985d53be2b156a5366b38b90e4cd1e75 remains rejected for visible CRC verification UI under /S, independently confirmed in run 46460820473 and consistent with original failure 46454975911. Passing run 46459920174 does not override those failures. All historical raw evidence is preserved; none authorizes acceptance of a newly built artifact."
+  ],
+  "checks": [
+    {
+      "name": "compile-only-early-silent-and-crc-flags",
+      "status": "passed",
+      "observation": "Installer and uninstaller-generation header probes compiled with the SILENT bit present and NO_CRC bit absent; no generated executable ran."
+    },
+    {
+      "name": "compiled-parameter-scanner-cases",
+      "status": "passed",
+      "observation": "30 static compiled GetParameters/token-scanner instruction cases passed: absent and exact uppercase /S, lowercase and longer options, quotes, escaped quotes, boundaries and /D= path handling."
+    },
+    {
+      "name": "generation-scope-order-and-integrity-preservation",
+      "status": "passed",
+      "observation": "BUILD_UNINSTALLER keeps its one existing SilentInstall directive and empty preInit; current-user customInit is unchanged; restore precedes initMultiUser; no CRC bypass."
+    },
+    {
+      "name": "exact-include-hash-and-existing-policy",
+      "status": "passed",
+      "observation": "The updated exact include hash and every unchanged EXE installer policy gate passed."
+    }
+  ],
+  "authorization": "Authorize only a new NSIS EXE candidate built from this exact source through the canonical approval-gated release entry. Require fresh exact-artifact silent and interactive setup probes on disposable Windows, independent installed acceptance and the existing finalization gates before publication.",
+  "clock": {
+    "requestedContext": "2026-11-30T08:35:43.429-08:00",
+    "observedMachine": "2026-11-30T08:37:22.5420034-08:00",
+    "policy": "Actual Get-Date observation after the implementation commit; no backdating."
+  },
+  "installerAcceptance": "unexecuted",
+  "renderedUiAcceptance": "unexecuted",
+  "silentInstallArpUninstallAcceptance": "unexecuted",
+  "buildPackageInstallPublishDuringReview": "only local compile-only header probes; no production package build, install or publication",
+  "signingOrStoreAcceptance": "not established",
+  "limitations": "No installed runtime success is claimed for this revision. Interactive assisted UI, actual silent CRC behavior, ARP, uninstall and retention require a newly built exact artifact on disposable Windows. No push, dispatch, signing, website change or final promotion occurred; the temporary diagnostic branch was untouched."
+}
