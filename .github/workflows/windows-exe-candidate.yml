@@ -222,8 +222,9 @@ jobs:
           $install = Join-Path $root 'install'; $profile = Join-Path $root 'profile'
           $result = Join-Path $root 'observations.json'; $capture = Join-Path $root 'rendered.png'
           $silentCapture = Join-Path $root 'silent-first-violation.png'
+          $wizardCapture = Join-Path $root 'assisted-wizard.png'; $confirmationCapture = Join-Path $root 'assisted-cancel-confirmation.png'
           $helper = Join-Path $root 'capture.cjs'; $sentinel = Join-Path $profile 'retention-sentinel.txt'
-          $paths = @($root, $install, $profile, $result, $capture, $silentCapture, $helper, $sentinel,
+          $paths = @($root, $install, $profile, $result, $capture, $silentCapture, $wizardCapture, $confirmationCapture, $helper, $sentinel,
             "$root\tmp", "$root\appdata", "$root\localappdata", "$root\stdout.log", "$root\stderr.log", "$root\capture-stderr.log",
             "$profile\DevToolsActivePort", "$profile\settings.json", "$profile\logs", "$profile\logs\karaoke-studio.log")
           foreach ($path in $paths) { Assert-QaPath $path }
@@ -242,10 +243,11 @@ jobs:
             limitations = @('Process/visible-window polling is bounded (~500ms plus enumeration/capture); transient activity can escape sampling.',
               'Bundleware measurement covers HKCU/HKLM ARP changes in both physical registry views, not arbitrary filesystem/network activity.',
               'UI evidence uses opt-in private automation/CDP; screenshot pixels and DOM are measured, not independent human review.',
+              'Assisted setup evidence covers the default no-argument wizard and user Cancel, not a completed interactive installation.',
               'Retention covers the actual isolated Electron userData profile, not a live-account upgrade or default-profile migration.')
             checks = [ordered]@{}; observations = [ordered]@{}; events = @(); errors = @()
           }
-          $required = @('binding', 'silentInstall', 'arpAndBundleware', 'payloadParity', 'renderedUi', 'quietUninstall', 'uninstallArp', 'userDataRetention')
+          $required = @('binding', 'silentInstall', 'arpAndBundleware', 'payloadParity', 'renderedUi', 'quietUninstall', 'uninstallArp', 'userDataRetention', 'assistedWizard')
           foreach ($name in $required) { $evidence.checks[$name] = 'skipped' }
           function Measure-Case($Name, [scriptblock]$Body, [switch]$ContinueOnFailure) {
             $evidence.checks[$Name] = 'failed'
@@ -387,6 +389,67 @@ jobs:
               return $answer.result
             } finally { $pipe.Dispose() }
           }
+          function Is-AssistedWizard($Window, $Controls, $Screen) {
+            $cancel = @($Controls | Where-Object { $_.Id -eq 2 -and $_.Visible -and $_.Enabled -and
+              $_.ClassName -ieq 'Button' -and $_.Title.Replace('&', '').Trim() -ceq 'Cancel' })
+            $next = @($Controls | Where-Object { $_.Id -eq 1 -and $_.Visible -and $_.ClassName -ieq 'Button' -and
+              $_.Title.Replace('&', '').Trim() -cmatch '^(Next\b.*|Install)$' })
+            return $Window.ClassName -ceq '#32770' -and $Window.Title -match 'Karaoke Studio' -and
+              $Window.Title -notmatch 'verifying|unpacking|extracting' -and !$Window.Minimized -and $Window.RectAvailable -and
+              $Window.Rect.Right -gt $Window.Rect.Left -and $Window.Rect.Bottom -gt $Window.Rect.Top -and
+              $Window.Rect.Right -gt $Screen.Left -and $Window.Rect.Left -lt $Screen.Right -and
+              $Window.Rect.Bottom -gt $Screen.Top -and $Window.Rect.Top -lt $Screen.Bottom -and $cancel.Count -eq 1 -and $next.Count -eq 1
+          }
+          function Save-InteractiveDesktop($Path) {
+            Assert-QaPath $Path
+            $screen = [Windows.Forms.SystemInformation]::VirtualScreen
+            $bitmap = [Drawing.Bitmap]::new($screen.Width, $screen.Height)
+            try {
+              $graphics = [Drawing.Graphics]::FromImage($bitmap)
+              try { $graphics.CopyFromScreen($screen.Left, $screen.Top, 0, 0, $screen.Size) } finally { $graphics.Dispose() }
+              $bitmap.Save($Path, [Drawing.Imaging.ImageFormat]::Png)
+            } finally { $bitmap.Dispose() }
+            return @{ path = $Path; time = [DateTime]::UtcNow.ToString('o'); sha256 = (Get-FileHash $Path).Hash.ToLowerInvariant()
+              left = $screen.Left; top = $screen.Top; width = $screen.Width; height = $screen.Height }
+          }
+          function Click-InteractiveButton($Window, $Button, $Identities) {
+            $ownerId = [int]$Window.ProcessId
+            if (!$Identities.ContainsKey($ownerId)) { throw 'Interactive button owner was not registered.' }
+            $p = Get-Process -Id $ownerId -ErrorAction Stop
+            try {
+              $null = $p.Handle
+              $cim = Get-CimInstance Win32_Process -Filter "ProcessId=$ownerId"
+              if (!$cim -or $p.HasExited -or (Cim-Ticks $cim.CreationDate) -ne $Identities[$ownerId].creation -or
+                  $p.StartTime.ToUniversalTime().Ticks -ne $Identities[$ownerId].start -or
+                  ![RuntimeWindows]::Click($Window.Handle, $Button.Handle, $ownerId, [int]$Button.Id)) {
+                throw 'Interactive button identity changed or normal click failed.'
+              }
+            } finally { $p.Dispose() }
+          }
+          function Snapshot-Interactive($Identities) {
+            $sample = Snapshot-Owned
+            do {
+              $added = $false
+              foreach ($p in $sample.processes) {
+                $ownerId = [int]$p.ProcessId; $parentId = [int]$p.ParentProcessId
+                if ($Identities.ContainsKey($ownerId) -and $Identities[$ownerId].creation -eq $owned[$ownerId].creation -and
+                    $Identities[$ownerId].start -eq $owned[$ownerId].start) { continue }
+                $parent = @($sample.processes | Where-Object ProcessId -eq $parentId)
+                if ($parent.Count -eq 1 -and $Identities.ContainsKey($parentId) -and
+                    (Cim-Ticks $parent[0].CreationDate) -eq $Identities[$parentId].creation -and
+                    $owned[$parentId].start -eq $Identities[$parentId].start -and
+                    (Cim-Ticks $p.CreationDate) -ge $Identities[$parentId].creation) {
+                  $Identities[$ownerId] = $owned[$ownerId]; $added = $true
+                }
+              }
+            } while ($added)
+            $ours = @($sample.processes | Where-Object {
+              $Identities.ContainsKey([int]$_.ProcessId) -and (Cim-Ticks $_.CreationDate) -eq $Identities[[int]$_.ProcessId].creation -and
+                $owned[[int]$_.ProcessId].start -eq $Identities[[int]$_.ProcessId].start
+            })
+            return @{ time = $sample.time; processes = $ours; unattributed = $sample.processes.Count - $ours.Count
+              visibleWindows = @($sample.visibleWindows | Where-Object { $_.ProcessId -in $ours.ProcessId }) }
+          }
           try {
             Add-Type -AssemblyName System.Drawing, System.Windows.Forms
             Add-Type @'
@@ -395,6 +458,10 @@ jobs:
             public long Handle; public int ProcessId; public string Title; public string ClassName;
             public RuntimeWindows.Rect Rect; public bool RectAvailable; public bool Minimized;
             public string Style; public string ExtendedStyle;
+          }
+          public class RuntimeControl {
+            public long Handle; public int ProcessId, Id; public string Title, ClassName;
+            public RuntimeWindows.Rect Rect; public bool RectAvailable, Visible, Enabled;
           }
           public static class RuntimeWindows {
             [StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left, Top, Right, Bottom; }
@@ -407,6 +474,40 @@ jobs:
             [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder text, int count);
             [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out Rect rect);
             [DllImport("user32.dll", EntryPoint="GetWindowLongPtrW")] static extern IntPtr GetWindowLongPtr(IntPtr h, int index);
+            [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr h, Callback f, IntPtr x);
+            [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr h);
+            [DllImport("user32.dll")] static extern bool IsChild(IntPtr parent, IntPtr child);
+            [DllImport("user32.dll")] static extern int GetDlgCtrlID(IntPtr h);
+            [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+            [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
+            [DllImport("user32.dll", CharSet=CharSet.Unicode, EntryPoint="SendMessageTimeoutW")]
+            static extern IntPtr SendMessageTimeout(IntPtr h, uint msg, IntPtr w, StringBuilder text, uint flags, uint timeout, out UIntPtr result);
+            public static RuntimeControl[] Controls(long handle, int processId) {
+              var controls = new List<RuntimeControl>(); var parent = new IntPtr(handle); int owner;
+              GetWindowThreadProcessId(parent,out owner); if(owner != processId) return controls.ToArray();
+              EnumChildWindows(parent,(h,x) => {
+                if(controls.Count >= 64) return false;
+                int p; GetWindowThreadProcessId(h,out p); if(p != processId) return true;
+                var text = new StringBuilder(1024); var name = new StringBuilder(256); Rect rect; UIntPtr result;
+                SendMessageTimeout(h,0x000D,new IntPtr(text.Capacity),text,3,100,out result);
+                GetClassName(h,name,name.Capacity);
+                bool available = GetWindowRect(h,out rect);
+                controls.Add(new RuntimeControl { Handle=h.ToInt64(), ProcessId=p, Id=GetDlgCtrlID(h), Title=text.ToString(),
+                  ClassName=name.ToString(), Rect=rect, RectAvailable=available, Visible=IsWindowVisible(h), Enabled=IsWindowEnabled(h) });
+                return true;
+              },IntPtr.Zero); return controls.ToArray();
+            }
+            public static bool Click(long window, long button, int processId, int id) {
+              if(id != 2 && id != 6) return false;
+              var parent = new IntPtr(window); var control = new IntPtr(button); int p, c;
+              GetWindowThreadProcessId(parent,out p); GetWindowThreadProcessId(control,out c);
+              var name = new StringBuilder(256); GetClassName(control,name,name.Capacity);
+              if(p != processId || c != processId || !IsChild(parent,control) || GetDlgCtrlID(control) != id ||
+                  !IsWindowVisible(parent) || !IsWindowVisible(control) || !IsWindowEnabled(control) ||
+                  !String.Equals(name.ToString(),"Button",StringComparison.OrdinalIgnoreCase)) return false;
+              SetForegroundWindow(parent);
+              return PostMessage(control,0x00F5,IntPtr.Zero,IntPtr.Zero);
+            }
             public static RuntimeWindow[] Visible(int[] processIds) {
               var ours = new HashSet<int>(processIds); var windows = new List<RuntimeWindow>();
               EnumWindows((h,x) => {
@@ -545,6 +646,83 @@ jobs:
                   if (!$token -or !(Test-Path $sentinel) -or (Get-Content $sentinel -Raw) -cne $token) { throw 'Actual isolated userData sentinel was not retained.' }
                 } -ContinueOnFailure
                 }
+              }
+              if ($evidence.checks['quietUninstall'] -ceq 'measured' -and $evidence.checks['uninstallArp'] -ceq 'measured') {
+                Measure-Case 'assistedWizard' {
+                  $probe = @{ arguments = @(); fallbackCleanupAttempted = $false; windowSamples = @(); clicks = @() }
+                  $evidence.observations.assistedWizard = $probe
+                  $probeBefore = Read-Arp
+                  if (@(Arp-Delta $before $probeBefore).Count -or (Snapshot-Owned).processes.Count) { throw 'Wizard probe requires a clean post-uninstall baseline.' }
+                  if ((Get-FileHash $exe).Hash.ToLowerInvariant() -cne $evidence.binding.installerSha256) { throw 'Wizard candidate hash changed.' }
+                  $identities = @{}; $process = $null; $completed = $false
+                  try {
+                    $process = Start-Process -FilePath $exe -PassThru
+                    Register-Owned $process; $identities[[int]$process.Id] = $owned[[int]$process.Id]
+                    $deadline = [DateTime]::UtcNow.AddSeconds(60); $wizard = $null
+                    do {
+                      $sample = Snapshot-Interactive $identities
+                      if ($sample.unattributed) { throw 'Unexpected processes outside the wizard-owned tree.' }
+                      foreach ($window in $sample.visibleWindows) {
+                        $controls = @([RuntimeWindows]::Controls($window.Handle, [int]$window.ProcessId))
+                        if ($probe.windowSamples.Count -lt 64) { $probe.windowSamples += @{ time = $sample.time; window = $window; controls = $controls } }
+                        if (Is-AssistedWizard $window $controls ([Windows.Forms.SystemInformation]::VirtualScreen)) {
+                          $wizard = $window; $cancel = @($controls | Where-Object { $_.Id -eq 2 -and $_.Visible -and $_.Enabled -and
+                            $_.ClassName -ieq 'Button' -and $_.Title.Replace('&', '').Trim() -ceq 'Cancel' })[0]; break
+                        }
+                      }
+                      if ($wizard) { break }
+                      if ($process.HasExited -or [DateTime]::UtcNow -gt $deadline) { throw 'No genuine assisted wizard appeared without /S within 60 seconds.' }
+                      Start-Sleep -Milliseconds 250
+                    } while ($true)
+                    $probe.wizard = $wizard; $probe.screenshot = Save-InteractiveDesktop $wizardCapture
+                    Click-InteractiveButton $wizard $cancel $identities
+                    $probe.clicks += @{ id = 2; window = $wizard.Handle; time = [DateTime]::UtcNow.ToString('o') }
+                    $deadline = [DateTime]::UtcNow.AddSeconds(20); $confirmed = $false; $idleSince = $null
+                    do {
+                      $sample = Snapshot-Interactive $identities
+                      if ($sample.unattributed) { throw 'Unexpected processes outside the wizard-owned tree during Cancel.' }
+                      foreach ($window in $sample.visibleWindows) {
+                        if ($confirmed -or $window.ClassName -cne '#32770' -or $window.Title -notmatch 'Karaoke Studio') { continue }
+                        $controls = @([RuntimeWindows]::Controls($window.Handle, [int]$window.ProcessId))
+                        $yes = @($controls | Where-Object { $_.Id -eq 6 -and $_.Visible -and $_.Enabled -and $_.ClassName -ieq 'Button' -and $_.Title.Replace('&', '').Trim() -ceq 'Yes' })
+                        $no = @($controls | Where-Object { $_.Id -eq 7 -and $_.Visible -and $_.Enabled -and $_.ClassName -ieq 'Button' -and $_.Title.Replace('&', '').Trim() -ceq 'No' })
+                        if ($yes.Count -eq 1 -and $no.Count -eq 1 -and @($controls | Where-Object { $_.Visible -and
+                            $_.ClassName -ieq 'Static' -and $_.Title -match '\b(quit|cancel|exit)\b.*\?' }).Count) {
+                          $probe.confirmation = @{ window = $window; controls = $controls; screenshot = (Save-InteractiveDesktop $confirmationCapture) }
+                          Click-InteractiveButton $window $yes[0] $identities
+                          $probe.clicks += @{ id = 6; window = $window.Handle; time = [DateTime]::UtcNow.ToString('o') }; $confirmed = $true
+                        }
+                      }
+                      if (!$sample.processes.Count) {
+                        if (!$idleSince) { $idleSince = [DateTime]::UtcNow }
+                        if (([DateTime]::UtcNow - $idleSince).TotalSeconds -ge 2) { break }
+                      } else { $idleSince = $null }
+                      if ([DateTime]::UtcNow -gt $deadline) { throw 'Normal Cancel did not exit the owned wizard tree within 20 seconds.' }
+                      Start-Sleep -Milliseconds 250; $process.Refresh()
+                    } while ($true)
+                    if (!$process.WaitForExit(1000)) { throw 'Root installer remained active after Cancel.' }
+                    $probe.exitCode = $process.ExitCode
+                    $probe.arpAfterCancel = Read-Arp; $probe.arpDelta = @(Arp-Delta $probeBefore $probe.arpAfterCancel)
+                    if ($process.ExitCode -ne 1 -or $probe.arpDelta.Count) { throw 'Wizard did not cancel normally or changed application registrations.' }
+                    if ((Get-FileHash $exe).Hash.ToLowerInvariant() -cne $evidence.binding.installerSha256) { throw 'Wizard candidate hash changed after Cancel.' }
+                    $completed = $true
+                  } catch { $probe.error = $_.ToString(); throw }
+                  finally {
+                    if (!$completed) {
+                      $probe.fallbackCleanupAttempted = $true
+                      $evidence.errors += 'assistedWizard failed; attempting ownership-revalidated fallback cleanup, never acceptance.'
+                      try {
+                        $null = Snapshot-Interactive $identities
+                      } catch { $probe.cleanupError = $_.ToString() }
+                      foreach ($ownerId in @($identities.Keys)) {
+                        if ($owned[$ownerId].creation -eq $identities[$ownerId].creation -and $owned[$ownerId].start -eq $identities[$ownerId].start) {
+                          try { Stop-Owned $ownerId } catch { $evidence.errors += "Wizard owned cleanup: $_" }
+                        }
+                      }
+                    }
+                    if ($process) { $process.Dispose() }
+                  }
+                } -ContinueOnFailure
               }
             } catch { $evidence.errors += $_.ToString() }
             $evidence.observations.processAndWindowSamples = @($samples.ToArray())
