@@ -81,6 +81,81 @@ jobs:
             Assert-QaPaths @($p)
             New-Item -ItemType Directory -Path $p -Force | Out-Null
           }
+          function Assert-QaInventory([string] $root, [string] $report) {
+            Assert-QaPaths @($root, $report)
+            if ($root -cne $work) { throw 'Only the owned runtime workspace permits compatibility-link inspection.' }
+            $cache = Join-Path $root 'AppData\Local\Microsoft\Windows\INetCache'
+            $compatibilityLink = Join-Path $cache Content.IE5
+            $links = [Collections.Generic.List[object]]::new()
+            $visited = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+            $queue = [Collections.Generic.Queue[string]]::new()
+            $queue.Enqueue($root)
+            $state = @{ schemaVersion = 1; status = 'running'; root = $root; checkedPaths = 0
+              runtimeCache = $cache; compatibilityLinks = @() }
+            $state | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $report -Encoding utf8NoBOM
+            try {
+              while ($queue.Count) {
+                $directory = $queue.Dequeue()
+                Assert-QaPaths @($directory)
+                foreach ($entry in @(Get-ChildItem -LiteralPath $directory -Force)) {
+                  $state.checkedPaths++
+                  if ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+                    $record = @{ path = $entry.FullName; status = 'blocked'; rawTarget = @(); canonicalTarget = $null }
+                    $links.Add($record)
+                    $link = Get-Item -LiteralPath $entry.FullName -Force
+                    $record.linkType = $link.LinkType
+                    $record.rawTarget = @($link.Target)
+                    if (![string]::Equals($entry.FullName, $compatibilityLink, [StringComparison]::OrdinalIgnoreCase) -or
+                        $link.LinkType -cne 'Junction') {
+                      throw "Reparse point outside the exact runtime compatibility namespace: $($entry.FullName)"
+                    }
+                    Assert-QaPaths @([IO.Path]::GetDirectoryName($entry.FullName))
+                    $relative = [IO.Path]::GetRelativePath($repo, $entry.FullName)
+                    $ignored = @(git check-ignore -v -- $relative)
+                    if ($LASTEXITCODE -ne 0 -or $ignored.Count -ne 1 -or $ignored[0] -notmatch '\*\[qQ\]\[aA\]\*') {
+                      throw 'Runtime compatibility link is not QA-ignored.'
+                    }
+                    $tracked = @(git ls-files -- $relative)
+                    if ($LASTEXITCODE -ne 0 -or $tracked.Count) { throw 'Runtime compatibility link is tracked.' }
+                    if ($record.rawTarget.Count -ne 1 -or $record.rawTarget[0] -isnot [string]) {
+                      throw 'Runtime compatibility link has no single measurable target.'
+                    }
+                    $target = $record.rawTarget[0]
+                    if ($target.StartsWith('\??\', [StringComparison]::Ordinal) -or
+                        $target.StartsWith('\\?\', [StringComparison]::Ordinal)) { $target = $target.Substring(4) }
+                    if (![IO.Path]::IsPathFullyQualified($target)) { throw 'Runtime compatibility target is not absolute.' }
+                    $target = [IO.Path]::GetFullPath($target)
+                    $record.canonicalTarget = $target
+                    Assert-QaPaths @($target)
+                    if (!$target.StartsWith("$cache\", [StringComparison]::OrdinalIgnoreCase)) {
+                      throw 'Runtime compatibility target escapes its owned cache namespace.'
+                    }
+                    $targetItem = Get-Item -LiteralPath $target -Force
+                    if ($targetItem -isnot [IO.DirectoryInfo]) { throw 'Runtime compatibility target is not a regular directory.' }
+                    $record.canonicalTarget = $targetItem.FullName
+                    $record.status = 'owned-runtime-junction-not-traversed'
+                    continue
+                  }
+                  Assert-QaPaths @($entry.FullName)
+                  if ($entry -is [IO.DirectoryInfo]) { $queue.Enqueue($entry.FullName) }
+                }
+                $null = $visited.Add($directory)
+              }
+              foreach ($link in $links) {
+                if (!$visited.Contains($link.canonicalTarget)) { throw 'Runtime compatibility target was not independently audited.' }
+                $link.targetIndependentlyAudited = $true
+              }
+              $state.status = 'passed'
+            } catch {
+              $state.status = 'blocked'; $state.error = $_.Exception.Message
+              throw
+            } finally {
+              $state.compatibilityLinks = @($links.ToArray())
+              $state.completedAt = [DateTime]::UtcNow.ToString('o')
+              Assert-QaPaths @($report)
+              $state | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $report -Encoding utf8NoBOM
+            }
+          }
           function Check-Exit([string] $label) {
             if ($LASTEXITCODE -ne 0) { throw "$label failed: $LASTEXITCODE" }
           }
@@ -671,6 +746,14 @@ jobs:
             }
           }
           if ((Hash $probeExe) -cne $runtime.probeSha256) { throw 'Runtime proof binary changed.' }
+          $runtimeReport = Join-Path $candidate runtime-proof.json
+          Assert-QaPaths @($runtimeReport)
+          @{
+            schemaVersion = 1; kind = 'karaoke-nsis-native-proof'; publishable = $false
+            sourceCommit = $env:REVIEWED_COMMIT; runId = $env:GITHUB_RUN_ID; runAttempt = $env:GITHUB_RUN_ATTEMPT
+            workflowSha256 = $workflowHash.ToLowerInvariant(); runtime = $runtime
+            finalHygiene = 'pending'; appAcceptance = 'not performed'
+          } | ConvertTo-Json -Depth 30 | Set-Content -LiteralPath $runtimeReport -Encoding utf8NoBOM
           Assert-OriginalFiles $bundle $bundleBeforeExecution
           $inventory = Snapshot $bundle
           if ($inventory.Count -ne $bundleBeforeExecution.Count) { throw 'Executed toolchain inventory changed.' }
@@ -684,7 +767,7 @@ jobs:
           finally { Pop-Location }
           $report = Join-Path $candidate provenance.json
           Assert-QaPaths @($report)
-          @{
+          $provenance = @{
             schemaVersion = 1; kind = 'karaoke-nsis-toolchain-candidate'; publishable = $false
             createdAt = [DateTime]::UtcNow.ToString('o'); sourceCommit = $env:REVIEWED_COMMIT
             runId = $env:GITHUB_RUN_ID; runAttempt = $env:GITHUB_RUN_ATTEMPT
@@ -699,13 +782,19 @@ jobs:
             archive = @{ name = (Split-Path $archive -Leaf); bytes = (Get-Item $archive).Length
               sha256 = Hash $archive; sha512 = Hash $archive SHA512 }
             runtime = $runtime
+            qaHygiene = @{ status = 'pending'; report = 'qa-hygiene.json' }
             appAcceptance = 'not performed; canonical app build and independent installed acceptance remain required'
-          } | ConvertTo-Json -Depth 30 | Set-Content -LiteralPath $report -Encoding utf8NoBOM
+          }
+          $provenance | ConvertTo-Json -Depth 30 | Set-Content -LiteralPath $report -Encoding utf8NoBOM
           if ((Hash (Join-Path $repo build\nsis-toolchain.json)) -cne $manifestHash.ToLowerInvariant() -or
               (Hash (Join-Path $repo .github\workflows\build-nsis-toolchain.yml)) -cne $workflowHash.ToLowerInvariant() -or
               (git status --porcelain)) { throw 'Reviewed build inputs changed.' }
-          Assert-QaPaths @((Get-ChildItem -LiteralPath $work -Recurse -Force).FullName)
+          $hygieneReport = Join-Path $candidate qa-hygiene.json
+          Assert-QaInventory $work $hygieneReport
           if (git ls-files -- '*[qQ][aA]*' qa) { throw 'Tracked QA leakage.' }
+          $provenance.qaHygiene = @{ status = 'passed'; report = 'qa-hygiene.json'; sha256 = Hash $hygieneReport }
+          Assert-QaPaths @($report)
+          $provenance | ConvertTo-Json -Depth 30 | Set-Content -LiteralPath $report -Encoding utf8NoBOM
           Stop-Transcript | Out-Null
       - name: Retain unpublished toolchain and measured evidence
         if: always()
