@@ -1,0 +1,61 @@
+{
+  "kind": "karaoke-release-evidence",
+  "scope": "source-only-candidate-authorization",
+  "reviewer": {
+    "identity": "Tank",
+    "role": "independent-release-reviewer"
+  },
+  "verdict": "APPROVE",
+  "status": "passed",
+  "passed": 4,
+  "total": 4,
+  "createdAt": "2026-12-01T16:46:39.677Z",
+  "sourceCommit": "76eae9667efc8496d26f9061e73b6c0aa3b62e76",
+  "branch": "main",
+  "packageVersion": "0.4.2",
+  "target": "exe",
+  "appxVersion": null,
+  "source": {
+    "sha256": "ebc0a466f838c489314423cf9fdf32b9a313a3646d19c2b2d00002997560760d",
+    "fileCount": 91
+  },
+  "checks": [
+    {
+      "name": "minimal-authorized-version-and-preserved-merge",
+      "status": "passed",
+      "observation": "Independent structural JSON comparison proves that only package.json version, package-lock.json version and packages-root version changed from 0.4.1 to 0.4.2. No dependency or installer configuration changed. The minimal bump independently authored by release-recovery is committed in 76eae9667efc8496d26f9061e73b6c0aa3b62e76, whose parent is the preserved user merge 2e37339724719533e7c494c835ee6c85eb2f1759. All four user-merged UI files are content-identical to that merge."
+    },
+    {
+      "name": "merged-menu-source-review-and-three-typechecks",
+      "status": "passed",
+      "observation": "Independently read the exact four-file UI delta from dac2b7cc2120454d25b1691475fc1178502af8ff to 2e37339724719533e7c494c835ee6c85eb2f1759, including the complete new AppMenuBar component, its App call sites, translations and styles. Existing actions remain bound to import, playlists, settings and diagnostics. All three existing TypeScript projects passed with --noEmit --incremental false --composite false: tsconfig.app.json, tsconfig.node.json and tsconfig.electron.json. These are local non-packaging typechecks, not a claim that the fresh canonical production build or new UI runtime has already passed."
+    },
+    {
+      "name": "unchanged-pinned-native-toolchain-and-installer-policy",
+      "status": "passed",
+      "observation": "The producer build-input CLI and EXE/full verifyWindowsInstallerPolicy calls passed. The normalized NSIS manifest hash remains 484c993a575d4abdda62ed6c8fe8b0fb752ceca08b8fb08959865b0e112fe35b with the unchanged complete 344-file inventory, paired compiler/stubs and public archive pins. The existing actual published native archive was rehashed: 4764893 bytes, SHA256 6ff41ab872a3baa72b3ab9ab2a5058d68d6851688dd8aa0e132dc36bcdb4248a. This reuses accepted native-toolchain facts only, never the old 0.4.1 application acceptance. No native binary was executed locally."
+    },
+    {
+      "name": "fresh-canonical-source-and-qa-boundary",
+      "status": "passed",
+      "observation": "Canonical Git-object, index and physical source snapshots match all 91 protected files at 76eae9667efc8496d26f9061e73b6c0aa3b62e76 with aggregate ebc0a466f838c489314423cf9fdf32b9a313a3646d19c2b2d00002997560760d. The version commit changed exactly the two authorized manifests. The index and source were clean before these two governance additions. Typechecks emitted no project outputs. Existing QA and earlier 0.4.1 candidate/evidence remain ignored/untracked and preserved."
+    }
+  ],
+  "mergedUiCanonicalSha256": {
+    "src/App.tsx": "8711ec70855a49a34cfd113cfddc4f912371850e8c8abdf31f29feb14d5ca5b1",
+    "src/AppMenuBar.tsx": "f4dd2253dab55da1a0f499f41bbce40acbe1c3697b5de1bc8030922ecb79f26a",
+    "src/i18n.ts": "485e4a0d1babd7c87d8e4a0276bd06ef22de162370264282ff02d5fa0a05b124",
+    "src/styles.css": "01166fe1919f5eaa0d9184019caca55a99e097d19719640a05e06ef32a36308c"
+  },
+  "authorization": "Authorize only a fresh EXE candidate from this exact 0.4.2 source through canonical npm run release -- --approval=<this new envelope> --target=exe. Do not bump again or restore/reuse the old 0.4.1 app candidate. Require the reviewed diagnostic workflow ee1cc1fcc3324e06c2dcf5a307ced63959c598c1 from the first new build, including genuine current-user Next to the directory page followed by normal Cancel without installation effects, silent installation without sampled owned CRC/UI/auto-launch, correct per-user ARP identity and quiet commands with no other product changes, payload parity, rendered installed UI, quiet uninstall and retention. A second hosted run must reuse the exact new candidate to establish repeated /S before fresh installed acceptance. Reserve the immediate child of this source-approval commit for that later genuine dedicated installed attestation only.",
+  "clock": {
+    "requestedContext": "2026-12-01T08:44:02.242-08:00",
+    "observedMachine": "2026-12-01T08:46:39.6778611-08:00",
+    "policy": "Actual observed machine clock after the version/source commit; no backdating."
+  },
+  "installerAcceptance": "unexecuted",
+  "renderedUiAcceptance": "unexecuted",
+  "silentInstallArpUninstallAcceptance": "unexecuted",
+  "signingOrStoreAcceptance": "not established",
+  "limitations": "Source-only candidate authorization. No 0.4.2 app package or installed/runtime acceptance exists yet. The canonical hosted release must actually pass TypeScript, Vite, Electron, NSIS policy and immutable staging gates; local typechecks are not a substitute. Neither 94413de nor dac2b7c authorizes this version/source. No UI redesign, source bypass, local installer execution, finalization, signing or publication is authorized by this source gate. Final release completion still requires actual restored local docs/downloads/Karaoke.Studio-Setup.exe and deployed installer bytes matching the newly accepted candidate, not metadata-only changes."
+}
