@@ -1,0 +1,55 @@
+{
+  "kind": "karaoke-release-evidence",
+  "scope": "source-only-candidate-authorization",
+  "reviewer": {
+    "identity": "Tank",
+    "role": "independent-release-reviewer"
+  },
+  "verdict": "APPROVE",
+  "status": "passed",
+  "passed": 4,
+  "total": 4,
+  "createdAt": "2026-12-01T20:52:16.937Z",
+  "sourceCommit": "0462b6bc5261ec73d748f075055fa59038539605",
+  "branch": "main",
+  "packageVersion": "0.4.3",
+  "target": "exe",
+  "appxVersion": null,
+  "source": {
+    "sha256": "4aa702ae1aaf9be23fc8fb85d882fd77e87226e8e020e66dc078762809c7bf51",
+    "fileCount": 91
+  },
+  "checks": [
+    {
+      "name": "genuine-independent-implementation-and-version",
+      "status": "passed",
+      "observation": "Verified actual source commit 0462b6bc5261ec73d748f075055fa59038539605 is authored and committed by the actual implementer/coordinator Copilot, not Tank. Its sole parent is preserved failed approval 50745177cf1c34379e8f2ada6aadfb8e950d20da. Exactly four files changed: package.json, package-lock.json, scripts/finalize-release.mjs and scripts/release-version.mjs. All three manifest version fields equal 0.4.3; structural comparison against the parent proved only those three version scalars changed in the manifests, with no dependency/configuration churn. No history was rewritten, no identity alias or empty source commit was used, and the user-merged menu UI remains intact."
+    },
+    {
+      "name": "automatic-resume-code-and-focused-regressions",
+      "status": "passed",
+      "observation": "Independent review approved the exact two-script implementation. Current physical script SHA256 values match the tested bytes: finalize-release.mjs e4a3ab190214021559f437fe75c28c35b59bd4bb8abf8796791243023ba3e727 and release-version.mjs 91ecbe7630bbc7b4f3b6784bb6173ab5c0f52cbb3f9554c61c2e7ae56e440ab3. Executed node qa\\release-resume-check.mjs: 24/24 offline cases passed, covering exact accepted-candidate discovery, plain-command delegation, stale/missing/ambiguous/tampered inputs, symlink/junction/hardlink rejection, HEAD changes, canonical-verifier propagation, dirty-worktree rejection, explicit approval/finalize/target behavior, dry-run, version preparation and already-promoted retry. Syntax checks passed for both actual scripts. Additional direct checks confirmed the real current source-only HEAD was not classified as installed acceptance and target-only flags still rejected."
+    },
+    {
+      "name": "mandatory-canonical-gates-and-unchanged-toolchain-policy",
+      "status": "passed",
+      "observation": "Discovery reads the installed attestation from the current committed HEAD, requires exactly one version/source/approval/target/artifact-inventory match under canonical root-qa staging, then invokes verifyCandidateRelease and verifyInstallerAcceptance. Missing, ambiguous or invalid accepted candidates throw without rebuilding. Existing finalizeCandidate, approved provenance, independent reviewer/source-author, publication/source-ref, live artifact hash and physical local downloads synchronization gates remain required; no approvals or Git mutations are fabricated by discovery. EXE installer policy passed on the actual 0.4.3 metadata. The accepted NSIS manifest, full 344-file inventory, paired compiler/stubs and public archive pins are unchanged; no new native toolchain build is required."
+    },
+    {
+      "name": "fresh-canonical-source-and-preserved-qa-index-boundary",
+      "status": "passed",
+      "observation": "Independently derived and compared canonical Git-object, index and physical source snapshots at the actual implementer commit: 91 files, aggregate 4aa702ae1aaf9be23fc8fb85d882fd77e87226e8e020e66dc078762809c7bf51. Actual remote main matched that source and the diagnostic branch matched reviewed workflow ee1cc1fcc3324e06c2dcf5a307ced63959c598c1. The source/index were clean before these two governance additions. The offline runner verified every fixture path ignored/untracked under root qa and removed only its owned fixture tree. No tracked QA, local native execution, user UI changes or earlier candidate/evidence deletion occurred."
+    }
+  ],
+  "authorization": "Authorize only a genuinely fresh 0.4.3 EXE candidate from this exact source through canonical npm run release -- --approval=<this new envelope> --target=exe. Use reviewed diagnostic workflow ee1cc1fcc3324e06c2dcf5a307ced63959c598c1 from the first build with no candidate_run_id. Require actual TypeScript/Vite/Electron/NSIS and immutable staging success, genuine current-user Next to the directory page followed by ordinary owned Cancel without measured installation effects, silent per-user installation without sampled owned CRC/UI/auto-launch, correct ARP identity/quiet commands and no other product changes, payload parity, rendered installed UI, quiet uninstall and retention. A separate hosted run must reuse the exact new candidate to establish repeated /S. Reserve the immediate child of this source-approval commit for fresh exact-hash installed acceptance after genuine raw evidence passes. Only then may plain npm run release discover that newly accepted candidate and perform canonical finalization/publication/local synchronization.",
+  "clock": {
+    "requestedContext": "2026-12-01T12:51:39.876-08:00",
+    "observedMachine": "2026-12-01T12:52:16.9374545-08:00",
+    "policy": "Actual observed machine clock after the genuine source implementation commit; no backdating."
+  },
+  "installerAcceptance": "unexecuted",
+  "renderedUiAcceptance": "unexecuted",
+  "silentInstallArpUninstallAcceptance": "unexecuted",
+  "signingOrStoreAcceptance": "not established",
+  "limitations": "Source-only candidate authorization. Offline tests mock canonical trust/publication success and are not installed acceptance or proof of a real live publication. The actual 0.4.3 build and runtime remain unexecuted at this source gate. Prior 0.4.1 acceptance and invalid 0.4.2 approval are preserved historical artifacts, never reused to authorize this version/source. No local custom native binary, installer or uninstaller was executed. No signing/Store claim or publication authorization is issued. Final completion still requires actual local docs/downloads/Karaoke.Studio-Setup.exe and deployed installer bytes matching the newly accepted candidate, not merely metadata or static review."
+}
