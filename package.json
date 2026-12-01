@@ -1,6 +1,6 @@
 {
   "name": "karaoke-studio",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "Private, local-AI karaoke creation studio for Windows.",
   "main": "dist-electron/main.js",
   "author": {
