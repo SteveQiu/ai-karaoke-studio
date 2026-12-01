@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "kind": "karaoke-installer-acceptance-attestation",
+  "verdict": "APPROVE",
+  "status": "passed",
+  "reviewer": {
+    "identity": "Tank",
+    "role": "independent-release-reviewer"
+  },
+  "createdAt": "2026-12-01T21:19:24.100Z",
+  "packageVersion": "0.4.3",
+  "target": "exe",
+  "sourceCommit": "0462b6bc5261ec73d748f075055fa59038539605",
+  "sourceApprovalCommit": "6733d328a834aea1c340cd279782ed6f3c49d365",
+  "sourceApprovalSha256": "4b92be8f7bd5bd123e91da3b550e4b548cf5f77d81d4db2b21989ca946419705",
+  "artifacts": [
+    {
+      "name": "Karaoke Studio-Setup-0.4.3.exe",
+      "sha256": "3de73616b34830db72eb31bdb48ebe76631df3146ec2a4352ce5968ed0938af7",
+      "bytes": 467276707
+    }
+  ],
+  "evidence": {
+    "path": "qa/tank-runtime-46745799525/installed-acceptance.json",
+    "sha256": "65509b9eddbbe369ce7dea3068d335605db84f075b21fe1a2f5650e5bed12cae",
+    "bytes": 9897
+  }
+}
