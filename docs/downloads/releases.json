@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "latest": "0.4.0",
+  "latest": "0.4.3",
   "releases": [
     {
       "version": "0.4.0",
@@ -8,6 +8,12 @@
       "destination": "downloads/v0.4.0/Karaoke.Studio-Setup-0.4.0.exe",
       "size": 495769406,
       "sha256": "cc3420d6a72bd9bcb655f364149d935fa31940054617143766d66f0f395d405c"
+    },
+    {
+      "version": "0.4.3",
+      "url": "https://github.com/SteveQiu/ai-karaoke-studio/releases/download/v0.4.3/Karaoke.Studio-Setup-0.4.3.exe",
+      "size": 467276707,
+      "sha256": "3de73616b34830db72eb31bdb48ebe76631df3146ec2a4352ce5968ed0938af7"
     }
   ]
 }
