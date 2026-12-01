@@ -1,0 +1,72 @@
+{
+  "kind": "karaoke-release-evidence",
+  "scope": "source-only-candidate-authorization",
+  "reviewer": {
+    "identity": "Tank",
+    "role": "independent-release-reviewer"
+  },
+  "verdict": "APPROVE",
+  "status": "passed",
+  "passed": 4,
+  "total": 4,
+  "createdAt": "2026-12-01T15:15:30.841Z",
+  "sourceCommit": "40a7d52f35555a729ad191b51d7bbd837c3d5b02",
+  "branch": "main",
+  "packageVersion": "0.4.1",
+  "target": "exe",
+  "appxVersion": null,
+  "source": {
+    "sha256": "55737febcac06e6118d51553185fd8430d438e3f826e141fd9a18f6b8fbcf0b0",
+    "fileCount": 90
+  },
+  "reviewBasis": [
+    "Fresh independent Tank review of the exact six-file integration diff from 61b2f02286829126af75c91d75ed4865ed311540 to the externally authored user commit 40a7d52f35555a729ad191b51d7bbd837c3d5b02. The user commit is preserved unchanged; this attestation is not a replacement implementation commit. The integration revision was independently authored by Morpheus after rejection of the original Trinity draft.",
+    "The package selects the accepted paired NSIS 3.11-karaoke-crc1 toolchain with its exact published URL and actual lowercase SHA256 checksum. The complete 344-file inventory, SHA256/SHA512/length, native producer source/run/provenance and genuine Tank toolchain-acceptance digest match the independently accepted bytes. Live GitHub release 464947592 is a nondraft prerelease at tag nsis-3.11-karaoke-crc1; all six published asset API digests match the accepted archive and evidence. The existing public archive download was rehashed by the executed integration check; no new public upload was performed by this source review.",
+    "The integrated normalized manifest hash is 484c993a575d4abdda62ed6c8fe8b0fb752ceca08b8fb08959865b0e112fe35b. The producer policy now first validates the exact integrated manifest/configuration, then projects only phase=build-only and artifact=null and requires the original producer manifest hash cd894a57a1e2b1c4c1dab1a19ece138801e36e418f3421809a08308444187e27. All original input, configuration and source-patch checks remain required; malformed custom pins or original inputs reject.",
+    "Actual release-source-staging.mjs, release-artifact-verification.mjs and release.mjs bytes exactly match Morpheus's previously independently approved phase2 drafts. Existing dependencies are RX-locked and their expected snapshot revalidated before extractor execution. Archive inputs are hash-verified, locked and rechecked; the complete extracted toolchain is verified before lock, then rechecked. General cache priming remains writable until its existing final lock. Dependency/cache snapshots and node_modules-only tools paths remain intact. Dedicated nsisToolchain metadata is explicitly serialized and required against the pinned source-controlled manifest/configuration; production does not import ignored QA reports.",
+    "Executed node qa\\morpheus-nsis-integration\\check.mjs: all 18 reported offline groups passed, including real public-download/inventory/pin binding, lock-boundary and during-use tampering, missing/swapped toolchain provenance, the actual release serializer and public verifier, plus syntax and diff checks. Extraction, npm installation and ACL operations in this runner are mocked. No custom compiler, extractor or installer was executed locally.",
+    "Executed node scripts\\windows-installer-policy.mjs --verify-toolchain-build-inputs and both EXE/full verifyWindowsInstallerPolicy calls successfully. Canonical Git-object, index and physical source snapshots match all 90 protected files at the exact user commit. Current index/source were clean before these two governance additions. All local QA artifacts remain ignored and untracked under root qa.",
+    "Separately reviewed actual real-Windows ACL fixture evidence SHA256 3eae3a9fa2236935289e385ed41d058def5e0759583d7cacd2a22367299236ce: seven writes were denied with EPERM, archive/extractor dependencies were protected at the mocked extraction boundary, general cache priming remained writable, and snapshots remained unchanged after final locks. Its owned fixture was restored and removed. This is ACL-boundary evidence, not native extractor or app installation evidence.",
+    "Native toolchain acceptance is independently established for producer run 46669926103 at 61b2f02286829126af75c91d75ed4865ed311540 by evidence SHA256 e1e3bd46ae8a8fd4e26f8340f31b0828ebbff1f2fa6131cf989cc65946549361. That review verified actual archive bytes, paired compiler/all thirteen stubs, licenses/corresponding sources, exact source patch, five valid /S probes, normal Install/Cancel/Finish, both CRC-corruption controls, screenshots and final real runtime-junction audit. It is not app installer acceptance."
+  ],
+  "checks": [
+    {
+      "name": "real-published-toolchain-and-producer-binding",
+      "status": "passed",
+      "observation": "Actual accepted/public archive SHA256/SHA512/length and all 344 entries match committed pins; six live public asset API digests match real evidence. Original build-only producer identity remains strictly bound after manifest transition."
+    },
+    {
+      "name": "independent-integration-boundary-regressions",
+      "status": "passed",
+      "observation": "All 18 focused offline groups passed on the actual integration source; mutation before extraction, changed archive/inventory, missing/swapped dedicated metadata and external tools paths reject. Actual serializer and public verifier are exercised; native extraction and ACL calls are explicitly mocked."
+    },
+    {
+      "name": "unchanged-installer-policy-and-approved-draft",
+      "status": "passed",
+      "observation": "Producer CLI and EXE/full installer policies pass. The three staging/serialization/artifact-verifier modules are byte-identical to the independently approved Morpheus draft; existing normal setup, per-user silent hooks, CRC validation and source/dependency inventories are not weakened."
+    },
+    {
+      "name": "canonical-user-source-and-clean-qa-boundary",
+      "status": "passed",
+      "observation": "Exact source commit 40a7d52f35555a729ad191b51d7bbd837c3d5b02 is preserved with canonical 90-file aggregate 55737febcac06e6118d51553185fd8430d438e3f826e141fd9a18f6b8fbcf0b0. QA is local-only, individually ignored/untracked and absent from the source/index diffs."
+    }
+  ],
+  "authorization": "Authorize only a new EXE candidate from this exact source through the canonical approval-gated release entry. Require actual disposable-Windows assisted Next/Install and Cancel controls with normal cancellation, exact-candidate repeated /S, ARP identity/no other product changes, payload parity, rendered app UI, quiet uninstall and retention. The reviewed diagnostic branch performs one silent install per run, so a subsequent same-candidate reuse run remains mandatory before installed acceptance. Reserve the immediate child of this source-approval commit for genuine exact-hash installed acceptance only after all runtime evidence passes.",
+  "clock": {
+    "requestedContext": "2026-12-01T07:12:23.149-08:00",
+    "observedMachine": "2026-12-01T07:15:30.8415255-08:00",
+    "policy": "Actual machine clock after the implementation commit; no backdating."
+  },
+  "toolchainAcceptance": {
+    "scope": "native toolchain only",
+    "evidenceSha256": "e1e3bd46ae8a8fd4e26f8340f31b0828ebbff1f2fa6131cf989cc65946549361",
+    "archiveSha256": "6ff41ab872a3baa72b3ab9ab2a5058d68d6851688dd8aa0e132dc36bcdb4248a",
+    "archiveBytes": 4764893,
+    "producerProvenanceSha256": "58f4d71094d9536fb4d09cc008f27e23f0f14534064e27f9b73e1f48d7e999b5"
+  },
+  "installerAcceptance": "unexecuted",
+  "renderedUiAcceptance": "unexecuted",
+  "silentInstallArpUninstallAcceptance": "unexecuted",
+  "signingOrStoreAcceptance": "not established",
+  "limitations": "No app candidate has yet been built or executed from this source, and no installed-acceptance or publication authorization is issued. No custom binary was executed locally. Later canonical app publication must restore actual verified local docs/downloads/Karaoke.Studio-Setup.exe bytes as well as current metadata; neither exists as a newly accepted 0.4.1 app release at this source gate."
+}
