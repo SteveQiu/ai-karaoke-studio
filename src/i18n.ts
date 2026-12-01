@@ -788,6 +788,13 @@ export const frenchCopy: Record<string, string> = {
   'Interface language does not change a song’s saved language.': 'La langue de l’interface ne change pas la langue enregistrée d’une chanson.',
   'Auto detects each song. Manual applies only to new recognition.': 'Auto détecte chaque chanson. Manuel ne s’applique qu’aux nouvelles reconnaissances.',
   Recognition: 'Reconnaissance',
+  File: 'Fichier',
+  View: 'Affichage',
+  Tools: 'Outils',
+  Help: 'Aide',
+  'Application menu': 'Menu de l’application',
+  'Recognition Model': 'Modèle de reconnaissance',
+  'Built-in local recognition model.': 'Modèle de reconnaissance local intégré.',
   'percent': 'pour cent',
   'stems': 'pistes',
 }
