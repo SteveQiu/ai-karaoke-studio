@@ -1,6 +1,5 @@
 import {
   AudioLines,
-  Bug,
   Check,
   ChevronRight,
   Clock3,
@@ -41,7 +40,6 @@ import type {
   ProcessingComponentId,
   ProcessingItem,
   ProcessingItemId,
-  RecognitionLanguageMode,
   Song,
   UpdateAppSettingsRequest,
 } from './types'
@@ -51,7 +49,6 @@ import {
   editorTextFromInput,
   replaceEditorSelection,
   hasUsableLyricLines,
-  isRecognitionLanguageMode,
   localeTag,
   lyricsBusyMessage,
   lyricsEditorStatusMessage,
@@ -79,6 +76,7 @@ import {
 } from './processingUx'
 import { getModeSource, usePlaybackController, type AudioMode } from './usePlaybackController'
 import { useMicrophoneMonitor } from './useMicrophoneMonitor'
+import { AppMenuBar, type AppMenu } from './AppMenuBar'
 import {
   ECHO_AMOUNT_STEP,
   MAX_ECHO_AMOUNT,
@@ -1224,56 +1222,58 @@ function App() {
     )
   }
 
+  const appMenus: AppMenu[] = [
+    { id: 'file', label: t('File'), items: [
+      { id: 'add-songs', label: t('Add songs'), disabled: isImporting, action: () => void importSongs() },
+      { id: 'new-playlist', label: t('New playlist'), action: () => {
+        setCreateForSongId(undefined)
+        setShowCreatePlaylist(true)
+      } },
+    ] },
+    { id: 'view', label: t('View'), items: [
+      { id: 'interface-language', label: t('Interface language'), children: [
+        { id: 'en', label: 'English', checked: settings.uiLocale === 'en', disabled: !settingsReady || settingsBusy,
+          action: () => { if (settings.uiLocale !== 'en') void changeSettings({ uiLocale: 'en' }) } },
+        { id: 'fr', label: 'Français', checked: settings.uiLocale === 'fr', disabled: !settingsReady || settingsBusy,
+          action: () => { if (settings.uiLocale !== 'fr') void changeSettings({ uiLocale: 'fr' }) } },
+        { id: 'note', label: t('Interface language does not change a song’s saved language.'), note: true },
+      ] },
+    ] },
+    { id: 'tools', label: t('Tools'), items: [
+      { id: 'recognition-model', label: t('Recognition Model'), children: [
+        { id: 'whisper', label: 'Whisper Small', disabled: true },
+        { id: 'model-note', label: t('Built-in local recognition model.'), note: true },
+        { id: 'auto', label: t('Auto'), checked: settings.recognitionLanguageMode === 'auto',
+          disabled: !settingsReady || settingsBusy,
+          action: () => { if (settings.recognitionLanguageMode !== 'auto') void changeSettings({ recognitionLanguageMode: 'auto' }) } },
+        { id: 'manual', label: t('Manual'), checked: settings.recognitionLanguageMode === 'manual',
+          disabled: !settingsReady || settingsBusy,
+          action: () => { if (settings.recognitionLanguageMode !== 'manual') void changeSettings({ recognitionLanguageMode: 'manual' }) } },
+        { id: 'language', label: t('Manual song recognition language'),
+          disabled: !settingsReady || settingsBusy || settings.recognitionLanguageMode === 'auto',
+          children: recognitionLanguageOptions(settings.uiLocale, settings.recognitionLanguageCode).map((language) => ({
+            id: language.code, label: language.label, checked: settings.recognitionLanguageCode === language.code,
+            disabled: language.unsupported || !settingsReady || settingsBusy,
+            action: () => {
+              if (settings.recognitionLanguageCode !== language.code) void changeSettings({ recognitionLanguageCode: language.code })
+            },
+          })) },
+        { id: 'note', label: t('Auto detects each song. Manual applies only to new recognition.'), note: true },
+      ] },
+    ] },
+    { id: 'help', label: t('Help'), items: [
+      { id: 'diagnostics', label: t('Diagnostics'), action: () => void karaokeApi.openDiagnostics()
+        .catch((reason) => showError('Unable to open diagnostics', reason)) },
+    ] },
+  ]
+
   return (
     <div className="app-shell">
       <header className="titlebar">
         <img className="brand-mark" src={appIcon} width={27} height={27} alt="" draggable={false} />
         <span className="brand-name">Karaoke Studio</span>
+        <AppMenuBar menus={appMenus} label={t('Application menu')} />
         <span className="privacy-pill"><HardDrive size={12} /> {t('Private · On-device AI')}</span>
-        <div className="titlebar-actions">
-          <div className="header-control" data-testid="recognition-language" aria-busy={!settingsReady || settingsBusy}>
-            <span>{t('Recognition')}</span>
-            <select data-testid="recognition-language-mode" aria-label={t('Song recognition language mode')}
-              value={settings.recognitionLanguageMode} disabled={!settingsReady || settingsBusy}
-              onChange={(event) => {
-                if (!isRecognitionLanguageMode(event.target.value)) return
-                const recognitionLanguageMode: RecognitionLanguageMode = event.target.value
-                if (recognitionLanguageMode !== settings.recognitionLanguageMode) {
-                  void changeSettings({ recognitionLanguageMode })
-                }
-              }}>
-              <option value="auto">{t('Auto')}</option>
-              <option value="manual">{t('Manual')}</option>
-            </select>
-            <select data-testid="recognition-language-code" aria-label={t('Manual song recognition language')}
-              value={settings.recognitionLanguageCode}
-              disabled={!settingsReady || settingsBusy || settings.recognitionLanguageMode === 'auto'}
-              onChange={(event) => {
-                if (event.target.value !== settings.recognitionLanguageCode) {
-                  void changeSettings({ recognitionLanguageCode: event.target.value })
-                }
-              }}>
-              {recognitionLanguageOptions(settings.uiLocale, settings.recognitionLanguageCode).map((language) => (
-                <option key={language.code} value={language.code} disabled={language.unsupported}>{language.label}</option>
-              ))}
-            </select>
-          </div>
-          <div className="locale-switch" role="group" aria-label={t('Interface language')} data-testid="ui-locale">
-            <button type="button" data-testid="ui-locale-en" aria-pressed={settings.uiLocale === 'en'}
-              disabled={!settingsReady || settingsBusy} onClick={() => {
-                if (settings.uiLocale !== 'en') void changeSettings({ uiLocale: 'en' })
-              }}>English</button>
-            <button type="button" data-testid="ui-locale-fr" aria-pressed={settings.uiLocale === 'fr'}
-              disabled={!settingsReady || settingsBusy} onClick={() => {
-                if (settings.uiLocale !== 'fr') void changeSettings({ uiLocale: 'fr' })
-              }}>Français</button>
-          </div>
-          <button className="diagnostics-link" onClick={() => void karaokeApi.openDiagnostics()
-            .catch((reason) => showError('Unable to open diagnostics', reason))} aria-label={t('Open diagnostics folder')}>
-            <Bug size={12} /> {t('Diagnostics')}
-          </button>
-        </div>
-        <span className="header-settings-note">{t('Interface language does not change a song’s saved language.')} {t('Auto detects each song. Manual applies only to new recognition.')}</span>
       </header>
 
       <aside className="sidebar">
