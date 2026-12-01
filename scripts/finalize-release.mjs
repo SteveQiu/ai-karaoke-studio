@@ -1,6 +1,6 @@
 import { randomBytes, createHash } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
-import { copyFile, lstat, mkdir, readdir, rm, writeFile } from 'node:fs/promises'
+import { copyFile, lstat, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import {
   readPackageMetadata, releaseVersionDirectory, verifyApprovedRelease, verifyCandidateRelease, verifyInstallerAcceptance,
@@ -33,6 +33,83 @@ export async function hasAcceptedRelease(root) {
     if (error.code === 'ENOENT') return false
     throw error
   }
+}
+
+function committedGit(root, args) {
+  const result = spawnSync('git', args, { cwd: root, windowsHide: true, maxBuffer: 16 * 1024 * 1024 })
+  if (result.status !== 0) throw new Error(`Cannot discover installed acceptance: ${result.stderr?.toString().trim() || 'git failed'}`)
+  return result.stdout
+}
+
+export async function discoverAcceptedCandidate(root, dependencies = {}) {
+  const git = dependencies.git ?? committedGit
+  const head = (await git(root, ['rev-parse', 'HEAD'])).toString().trim()
+  const changed = (await git(root, ['diff-tree', '--root', '--no-commit-id', '--name-only', '-r', '-z', head]))
+    .toString().split('\0').filter(Boolean)
+  const attestations = []
+  for (const relative of changed) {
+    if (!/^\.squad\/agents\/tank\/[A-Za-z0-9._/-]+\.json$/.test(relative) || relative.includes('..')) continue
+    const content = await git(root, ['cat-file', 'blob', `${head}:${relative}`])
+    let attestation
+    try { attestation = JSON.parse(content.toString()) } catch {
+      throw new Error(`Cannot discover installed acceptance: invalid committed Tank JSON ${relative}.`)
+    }
+    if (attestation.kind === 'karaoke-installer-acceptance-attestation') {
+      attestations.push({ relative, attestation, sha256: createHash('sha256').update(content).digest('hex') })
+    }
+  }
+  if (!attestations.length) return null
+  if (attestations.length !== 1) throw new Error('Ambiguous installed acceptance attestations at current HEAD.')
+  const { relative, attestation, sha256 } = attestations[0]
+  const { version } = await readPackageMetadata(root)
+  if (attestation.packageVersion !== version) {
+    throw new Error('Current installed acceptance is for a different package version; refusing to rebuild or publish.')
+  }
+  const qaRoot = path.join(root, 'qa')
+  await assertQaPath(root, path.join(qaRoot, '.release-discovery'))
+  const matches = []
+  let entries
+  try { entries = await readdir(qaRoot) } catch (error) {
+    throw new Error(`Accepted candidate directory is unavailable; refusing to rebuild. ${error.message}`)
+  }
+  for (const name of entries) {
+    if (!/^\.release-staging-[0-9a-f]{24}$/.test(name)) continue
+    const directory = await assertQaPath(root, path.join(qaRoot, name))
+    if (!(await lstat(directory)).isDirectory()) throw new Error(`Canonical candidate is not a directory: ${name}.`)
+    const provenancePath = await assertQaPath(root, path.join(directory, 'provenance.json'))
+    let provenance
+    try { provenance = JSON.parse(await readFile(provenancePath, 'utf8')) } catch (error) {
+      throw new Error(`Cannot inspect canonical candidate ${name}; refusing to rebuild. ${error.message}`)
+    }
+    if (provenance.packageVersion !== version) continue
+    if (provenance.target !== attestation.target
+      || provenance.source?.head !== attestation.sourceCommit
+      || provenance.source?.approvalCommit !== attestation.sourceApprovalCommit
+      || provenance.approval?.sha256 !== attestation.sourceApprovalSha256) continue
+    const inventory = (items, recorded = false) => Array.isArray(items) ? JSON.stringify(items.map((item) =>
+      ({ name: recorded ? path.posix.basename(String(item.path).replaceAll('\\', '/')) : item.name,
+        sha256: item.sha256, bytes: item.bytes })).sort((a, b) => String(a.name).localeCompare(String(b.name)))) : null
+    if (!inventory(attestation.artifacts) || inventory(provenance.artifacts, true) !== inventory(attestation.artifacts)) continue
+    matches.push(directory)
+  }
+  if (matches.length !== 1) {
+    throw new Error(`Expected one exact accepted candidate, found ${matches.length}; restore the bound candidate, do not rebuild.`)
+  }
+  for (const relativePath of [
+    'SHA256SUMS.txt', path.join('win-unpacked', 'resources', 'app.asar'),
+    `Karaoke Studio-Setup-${version}.exe`,
+    ...(attestation.target === 'full' ? [`Karaoke Studio-Setup-${version}.appx`] : []),
+  ]) await assertQaPath(root, path.join(matches[0], relativePath))
+  const candidate = await (dependencies.verifyCandidateRelease ?? verifyCandidateRelease)({ root, releaseDir: matches[0] })
+  const provenance = {
+    ...candidate.provenance, verdict: 'APPROVE', publishable: true,
+    installerAcceptance: { status: 'passed', path: relative, sha256 },
+  }
+  await (dependencies.verifyInstallerAcceptance ?? verifyInstallerAcceptance)(root, provenance, candidate.artifacts, candidate.approval)
+  if ((await git(root, ['rev-parse', 'HEAD'])).toString().trim() !== head) {
+    throw new Error('HEAD changed during installed acceptance discovery; retry without changing source.')
+  }
+  return { candidate: path.relative(root, matches[0]), acceptance: relative, target: candidate.provenance.target }
 }
 
 async function finalizeCandidate(root, candidatePath, acceptancePath, target) {

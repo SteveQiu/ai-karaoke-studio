@@ -7,7 +7,7 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { snapshotProtectedCommit, verifyApprovedRelease } from './release-artifact-verification.mjs'
 import { assertApprovalTarget, releaseTarget } from './release-target-policy.mjs'
-import { completeWebsiteRelease, hasAcceptedRelease } from './finalize-release.mjs'
+import { completeWebsiteRelease, discoverAcceptedCandidate, hasAcceptedRelease } from './finalize-release.mjs'
 import { assertGeneratedDownloadRetry } from './local-website-downloads.mjs'
 
 const moduleRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -43,6 +43,7 @@ export class ReleaseVersionError extends Error {
 export function completionInstructions() {
   return [
     'npm run release publishes the accepted installer to the website downloads page, or builds a gated candidate.',
+    'After the independent installed-acceptance commit, rerun npm run release to discover and finalize its exact candidate automatically.',
     '  npm run release -- --approval=.squad/approvals/<approval>.json',
     'The committed approval selects EXE or full; --target=full explicitly retains NSIS + APPX.',
     'Candidates remain under root qa; exit 9 means built, pending isolated installer acceptance, not publishable.',
@@ -791,6 +792,13 @@ export async function runRelease(argv = [], dependencies = {}) {
       allowGeneratedDownloads: options.mode !== 'finalize',
     })
     return (dependencies.completeWebsiteRelease ?? completeWebsiteRelease)(root, options)
+  }
+  if (!options.dryRun && !options.approval) {
+    const accepted = await (dependencies.discoverAcceptedCandidate ?? discoverAcceptedCandidate)(root)
+    if (accepted) {
+      await (dependencies.assertWorktreeReady ?? assertWorktreeReady)(root, dependencies)
+      return (dependencies.completeWebsiteRelease ?? completeWebsiteRelease)(root, { ...options, ...accepted })
+    }
   }
   return runPackage(root, options, dependencies)
 }
