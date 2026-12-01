@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { spawn } from 'node:child_process'
-import { createReadStream } from 'node:fs'
+import { createReadStream, createWriteStream } from 'node:fs'
 import {
   chmod,
   lstat,
@@ -14,6 +14,9 @@ import {
 } from 'node:fs/promises'
 import path from 'node:path'
 import { createRequire } from 'node:module'
+import { Readable } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
+import { verifyPinnedNsisPolicy } from './windows-installer-policy.mjs'
 
 export class ReleaseSourceStagingError extends Error {
   constructor(message) {
@@ -250,7 +253,117 @@ function dependencySnapshotDelta(dependencyRoot, expected, actual) {
   ...changes].map((entry) => `DEPENDENCY_SNAPSHOT_DELTA ${JSON.stringify(entry)}`).join('\n')
 }
 
+const pinnedNsisCaches = new Map()
+
+export async function verifyPinnedNsisArchive(archive, artifact) {
+  const before = await lstat(archive)
+  if (!before.isFile() || before.isSymbolicLink() || before.nlink !== 1 || before.size !== artifact.bytes) {
+    throw new ReleaseSourceStagingError('Pinned NSIS archive is linked, non-regular or has the wrong length.')
+  }
+  const hashes = { sha256: createHash('sha256'), sha512: createHash('sha512') }
+  for await (const chunk of createReadStream(archive)) {
+    for (const hash of Object.values(hashes)) hash.update(chunk)
+  }
+  const after = await lstat(archive)
+  if (['dev', 'ino', 'size', 'mtimeMs', 'ctimeMs', 'nlink'].some(key => before[key] !== after[key])
+    || after.isSymbolicLink() || !after.isFile()
+    || Object.entries(hashes).some(([algorithm, hash]) => hash.digest('hex') !== artifact[algorithm])) {
+    throw new ReleaseSourceStagingError('Pinned NSIS archive SHA256/SHA512 integrity failed.')
+  }
+}
+
+export async function verifyPinnedNsisInventory(bundle, artifact) {
+  const actual = (await dependencyEntries(bundle)).map(({ path, bytes, sha256 }) => ({ path, bytes, sha256 }))
+  const expected = artifact.inventory.map(({ path, bytes, sha256 }) => ({ path, bytes, sha256 }))
+    .sort((left, right) => left.path.localeCompare(right.path, 'en'))
+  if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+    throw new ReleaseSourceStagingError('Pinned NSIS extracted inventory changed.')
+  }
+}
+
+async function recheckPinnedNsis(context) {
+  const current = await verifyPinnedNsisPolicy(context.stageRoot)
+  if (!current || current.manifestSha256 !== context.manifestSha256) {
+    throw new ReleaseSourceStagingError('Pinned NSIS source manifest/config changed.')
+  }
+  await assertPlainDirectory(context.cacheRoot, context.stageRoot)
+  await assertPlainDirectory(context.directory, context.cacheRoot)
+  await assertPlainDirectory(context.inputs, context.directory)
+  await assertPlainDirectory(context.bundle, context.directory)
+  await snapshotIsolatedDependencies(context.dependencyRoot, context.dependencies)
+  await verifyPinnedNsisArchive(context.archive, current.manifest.artifact)
+  await verifyPinnedNsisInventory(context.bundle, current.manifest.artifact)
+}
+
+export async function preparePinnedNsisToolchain(stageRoot, cacheRoot, env, dependencies) {
+  const approved = await verifyPinnedNsisPolicy(stageRoot)
+  if (!approved) return null
+  const { manifest, manifestSha256 } = approved
+  const artifact = manifest.artifact
+  const dependencyRoot = path.join(stageRoot, 'node_modules')
+  if (path.resolve(cacheRoot) !== path.join(path.resolve(stageRoot), '.release-dependency-cache')
+    || !dependencies?.files || !dependencies.fileCount || !dependencies.sha256) {
+    throw new ReleaseSourceStagingError('Pinned NSIS requires canonical roots and the pre-extraction dependency snapshot.')
+  }
+  const expectedDependencies = structuredClone(dependencies)
+  await assertPlainDirectory(stageRoot, path.dirname(stageRoot))
+  await assertPlainDirectory(dependencyRoot, stageRoot)
+  await assertPlainDirectory(cacheRoot, stageRoot)
+  // Keep the entire extractor dependency closure locked through priming and packaging.
+  await lockIsolatedDependencies(dependencyRoot)
+  await snapshotIsolatedDependencies(dependencyRoot, expectedDependencies)
+  const directory = path.join(cacheRoot, `pinned-nsis-${manifest.version}`)
+  await mkdir(directory)
+  await assertPlainDirectory(directory, cacheRoot)
+  const inputs = path.join(directory, 'inputs')
+  await mkdir(inputs)
+  const archive = path.join(inputs, `nsis-${manifest.version}.7z`)
+  const bundle = path.join(directory, 'bundle')
+  const response = await fetch(artifact.url, { signal: AbortSignal.timeout(600000), redirect: 'follow' })
+  if (!response.ok || !response.body
+    || !['https://github.com', 'https://release-assets.githubusercontent.com', 'https://objects.githubusercontent.com']
+      .includes(new URL(response.url).origin)) {
+    throw new ReleaseSourceStagingError('Pinned NSIS archive download failed or left the allowed HTTPS origins.')
+  }
+  await pipeline(Readable.fromWeb(response.body), createWriteStream(archive, { flags: 'wx' }))
+  await verifyPinnedNsisArchive(archive, artifact)
+  await lockIsolatedDependencies(undefined, inputs)
+  await assertPlainDirectory(inputs, directory)
+  await verifyPinnedNsisArchive(archive, artifact)
+  const require = createRequire(path.join(stageRoot, 'package.json'))
+  const builderPackage = require.resolve('app-builder-lib/package.json')
+  const extractor = path.join(path.dirname(builderPackage), 'out', 'util', 'electronGet.js')
+  assertIsolatedResolvedPath(stageRoot, await realpath(extractor), 'Pinned NSIS extractor')
+  const script = `const { createRequire } = require('node:module');
+    const r = createRequire(${JSON.stringify(path.join(stageRoot, 'package.json'))});
+    r(${JSON.stringify(extractor)}).extractArchive(${JSON.stringify(archive)}, ${JSON.stringify(bundle)})
+      .catch(() => { console.error('Pinned NSIS extraction failed.'); process.exitCode = 1; });`
+  const current = await verifyPinnedNsisPolicy(stageRoot)
+  if (!current || current.manifestSha256 !== manifestSha256) {
+    throw new ReleaseSourceStagingError('Pinned NSIS source manifest/config changed before extraction.')
+  }
+  await assertPlainDirectory(cacheRoot, stageRoot)
+  await assertPlainDirectory(directory, cacheRoot)
+  await assertPlainDirectory(inputs, directory)
+  await snapshotIsolatedDependencies(dependencyRoot, expectedDependencies)
+  await verifyPinnedNsisArchive(archive, artifact)
+  await runCaptured(process.execPath, ['-e', script], { cwd: stageRoot, env })
+  const context = {
+    stageRoot, cacheRoot, directory, inputs, archive, bundle, manifestSha256,
+    dependencyRoot, dependencies: expectedDependencies,
+    metadata: { manifestSha256, manifest: structuredClone(manifest) },
+  }
+  await recheckPinnedNsis(context)
+  await lockIsolatedDependencies(undefined, directory)
+  await recheckPinnedNsis(context)
+  env.ELECTRON_BUILDER_NSIS_DIR = bundle
+  pinnedNsisCaches.set(path.resolve(cacheRoot), context)
+  return context
+}
+
 export async function snapshotIsolatedDependencies(dependencyRoot, expected) {
+  const pinned = pinnedNsisCaches.get(path.resolve(dependencyRoot))
+  if (pinned) await recheckPinnedNsis(pinned)
   const entries = await dependencyEntries(dependencyRoot)
   const snapshot = {
     files: entries,
@@ -380,6 +493,7 @@ export function assertIsolatedResolvedPath(stageRoot, resolvedPath, label) {
 
 export async function installIsolatedDependencies(stageRoot) {
   await assertPlainDirectory(stageRoot, path.dirname(stageRoot))
+  await verifyPinnedNsisPolicy(stageRoot)
   const packagePath = path.join(stageRoot, 'package.json')
   const lockPath = path.join(stageRoot, 'package-lock.json')
   const [packageBytes, lockBytes] = await Promise.all([readFile(packagePath), readFile(lockPath)])
@@ -433,6 +547,7 @@ export async function installIsolatedDependencies(stageRoot) {
     }
   }
   const dependencies = await snapshotIsolatedDependencies(dependencyRoot)
+  const nsisToolchain = await preparePinnedNsisToolchain(stageRoot, cacheRoot, env, dependencies)
   const cache = await snapshotIsolatedDependencies(cacheRoot)
   return {
     root: dependencyRoot,
@@ -450,6 +565,7 @@ export async function installIsolatedDependencies(stageRoot) {
       nodeExecutableSha256: await hashFile(process.execPath),
     },
     tools,
+    nsisToolchain: nsisToolchain?.metadata ?? null,
     dependencies,
     cache,
   }

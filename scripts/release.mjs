@@ -633,6 +633,7 @@ async function main() {
           registryOrigin: isolatedDependencies.registryOrigin,
           npm: isolatedDependencies.npm,
           tools: isolatedDependencies.tools,
+          nsisToolchain: isolatedDependencies.nsisToolchain,
           mutationProtection: process.platform === 'win32'
             ? 'windows-acl-read-execute'
             : 'read-only-mode-bits',

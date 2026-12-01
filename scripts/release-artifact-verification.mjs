@@ -4,6 +4,8 @@ import { spawn } from 'node:child_process'
 import { lstat, readFile, realpath, readdir, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { createRequire } from 'node:module'
+import { isDeepStrictEqual } from 'node:util'
+import { verifyPinnedNsisPolicy } from './windows-installer-policy.mjs'
 import {
   assertApprovalTarget, assertApprovalVersions, assertQaPath, PENDING_INSTALLER_ACCEPTANCE, releaseTarget, releaseTargets,
 } from './release-target-policy.mjs'
@@ -951,6 +953,17 @@ function parseHashFile(contents) {
   return result
 }
 
+export async function verifyNsisToolchainProvenance(root, recorded, metadata) {
+  const approved = await verifyPinnedNsisPolicy(root, metadata)
+  const expected = approved
+    ? { manifestSha256: approved.manifestSha256, manifest: approved.manifest }
+    : null
+  if (expected === null ? recorded != null : !isDeepStrictEqual(recorded, expected)) {
+    throw new ArtifactVerificationError('NSIS toolchain provenance is missing or differs from the reviewed manifest/configuration.')
+  }
+  return expected
+}
+
 export function verifyProvenanceShape(provenance, version, { candidate = false } = {}) {
   const target = releaseTarget(provenance.target)
   if (provenance.verdict !== (candidate ? 'CANDIDATE' : 'APPROVE')
@@ -1133,6 +1146,8 @@ async function verifyRelease({
   if (provenance.hashesPath !== `${recordedRoot}/SHA256SUMS.txt`) {
     throw new ArtifactVerificationError('Release hash file is not recorded in the version folder.')
   }
+  await verifyNsisToolchainProvenance(root,
+    provenance.verification?.canonicalStaging?.dependencies?.nsisToolchain, packageJson)
   verifyProvenanceShape(provenance, version, { candidate })
   if (provenance.approval?.verdict !== 'APPROVE' || !provenance.approval.path
     || !/^[0-9a-f]{64}$/.test(provenance.approval.sha256 ?? '')) {

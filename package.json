@@ -115,7 +115,12 @@
       "deleteAppDataOnUninstall": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
-      "createStartMenuShortcut": true
+      "createStartMenuShortcut": true,
+      "customNsisBinary": {
+        "version": "3.11-karaoke-crc1",
+        "url": "https://github.com/SteveQiu/ai-karaoke-studio/releases/download/nsis-3.11-karaoke-crc1/nsis-3.11-karaoke-crc1.7z",
+        "checksum": "6ff41ab872a3baa72b3ab9ab2a5058d68d6851688dd8aa0e132dc36bcdb4248a"
+      }
     },
     "appx": {
       "applicationId": "KaraokeStudio",
