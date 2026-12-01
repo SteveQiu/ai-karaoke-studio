@@ -390,15 +390,46 @@ jobs:
             } finally { $pipe.Dispose() }
           }
           function Is-AssistedWizard($Window, $Controls, $Screen) {
-            $cancel = @($Controls | Where-Object { $_.Id -eq 2 -and $_.Visible -and $_.Enabled -and
+            $cancel = @($Controls | Where-Object { $_.Id -eq 2 -and $_.ParentHandle -eq $Window.Handle -and
+              $_.ProcessId -eq $Window.ProcessId -and $_.Visible -and $_.Enabled -and
               $_.ClassName -ieq 'Button' -and $_.Title.Replace('&', '').Trim() -ceq 'Cancel' })
-            $next = @($Controls | Where-Object { $_.Id -eq 1 -and $_.Visible -and $_.ClassName -ieq 'Button' -and
-              $_.Title.Replace('&', '').Trim() -cmatch '^(Next\b.*|Install)$' })
+            $next = @($Controls | Where-Object { $_.Id -eq 1 -and $_.ParentHandle -eq $Window.Handle -and
+              $_.ProcessId -eq $Window.ProcessId -and $_.Visible -and $_.Enabled -and $_.ClassName -ieq 'Button' -and
+              $_.Title.Replace('&', '').Trim() -cmatch '^Next(?:\s*>)?$' })
             return $Window.ClassName -ceq '#32770' -and $Window.Title -match 'Karaoke Studio' -and
               $Window.Title -notmatch 'verifying|unpacking|extracting' -and !$Window.Minimized -and $Window.RectAvailable -and
               $Window.Rect.Right -gt $Window.Rect.Left -and $Window.Rect.Bottom -gt $Window.Rect.Top -and
               $Window.Rect.Right -gt $Screen.Left -and $Window.Rect.Left -lt $Screen.Right -and
               $Window.Rect.Bottom -gt $Screen.Top -and $Window.Rect.Top -lt $Screen.Bottom -and $cancel.Count -eq 1 -and $next.Count -eq 1
+          }
+          function Read-AssistedPage($Window, $Controls) {
+            $visible = @($Controls | Where-Object { $_.Visible -and $_.ProcessId -eq $Window.ProcessId })
+            $direct = @($visible | Where-Object { $_.ParentHandle -eq $Window.Handle -and $_.ClassName -ieq 'Button' -and $_.Enabled })
+            $current = @($visible | Where-Object { $_.ClassName -ieq 'Button' -and $_.Enabled -and
+              $_.Title.Replace('&', '').Trim() -cmatch '^Only for me \(.+\)$' })
+            $all = @($visible | Where-Object { $_.ClassName -ieq 'Button' -and
+              $_.Title.Replace('&', '').Trim() -ceq 'Anyone who uses this computer (all users)' })
+            $modeHeader = @($visible | Where-Object { $_.ClassName -ieq 'Static' -and $_.Title -ceq 'Choose Installation Options' })
+            $directoryHeader = @($visible | Where-Object { $_.ClassName -ieq 'Static' -and $_.Title -ceq 'Choose Install Location' })
+            $destination = @($visible | Where-Object { $_.Id -eq 1019 -and $_.ClassName -ieq 'Edit' -and $_.Enabled -and
+              $_.Title -cmatch '^[A-Za-z]:\\' })
+            $browse = @($visible | Where-Object { $_.Id -eq 1001 -and $_.ClassName -ieq 'Button' -and $_.Enabled -and
+              $_.Title.Replace('&', '').Trim() -ceq 'Browse...' })
+            $installButton = @($direct | Where-Object { $_.Id -eq 1 -and $_.Title.Replace('&', '').Trim() -ceq 'Install' })
+            $backButton = @($direct | Where-Object { $_.Id -eq 3 -and $_.Title.Replace('&', '').Trim() -ceq '< Back' })
+            $kind = 'unexpected'
+            if ($modeHeader.Count -eq 1 -and $current.Count -eq 1 -and $all.Count -eq 1 -and
+                $current[0].CheckState -eq 1 -and $all[0].CheckState -eq 0 -and !$directoryHeader.Count -and !$destination.Count) {
+              $kind = 'install-mode-current-user'
+            } elseif ($directoryHeader.Count -eq 1 -and $destination.Count -eq 1 -and $browse.Count -eq 1 -and
+                $installButton.Count -eq 1 -and $backButton.Count -eq 1 -and !$modeHeader.Count -and !$current.Count -and !$all.Count) {
+              $kind = 'directory-before-install'
+            }
+            $json = ConvertTo-Json -InputObject @($Controls) -Depth 8 -Compress
+            $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($json))).ToLowerInvariant()
+            return @{ kind = $kind; time = [DateTime]::UtcNow.ToString('o'); window = $Window; controls = @($Controls)
+              controlsSha256 = $hash; controlsHashEncoding = 'SHA256 of UTF8 controlsJson'; controlsJson = $json
+              destination = $(if ($destination.Count -eq 1) { $destination[0].Title } else { $null }) }
           }
           function Save-InteractiveDesktop($Path) {
             Assert-QaPath $Path
@@ -421,7 +452,7 @@ jobs:
               $cim = Get-CimInstance Win32_Process -Filter "ProcessId=$ownerId"
               if (!$cim -or $p.HasExited -or (Cim-Ticks $cim.CreationDate) -ne $Identities[$ownerId].creation -or
                   $p.StartTime.ToUniversalTime().Ticks -ne $Identities[$ownerId].start -or
-                  ![RuntimeWindows]::Click($Window.Handle, $Button.Handle, $ownerId, [int]$Button.Id)) {
+                  ![RuntimeWindows]::Click($Window.Handle, $Button.Handle, $ownerId, [int]$Button.Id, $Window.Title)) {
                 throw 'Interactive button identity changed or normal click failed.'
               }
             } finally { $p.Dispose() }
@@ -460,7 +491,7 @@ jobs:
             public string Style; public string ExtendedStyle;
           }
           public class RuntimeControl {
-            public long Handle; public int ProcessId, Id; public string Title, ClassName;
+            public long Handle, ParentHandle; public int ProcessId, Id, CheckState; public string Title, ClassName;
             public RuntimeWindows.Rect Rect; public bool RectAvailable, Visible, Enabled;
           }
           public static class RuntimeWindows {
@@ -477,11 +508,14 @@ jobs:
             [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr h, Callback f, IntPtr x);
             [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr h);
             [DllImport("user32.dll")] static extern bool IsChild(IntPtr parent, IntPtr child);
+            [DllImport("user32.dll")] static extern IntPtr GetParent(IntPtr h);
             [DllImport("user32.dll")] static extern int GetDlgCtrlID(IntPtr h);
             [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
             [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
             [DllImport("user32.dll", CharSet=CharSet.Unicode, EntryPoint="SendMessageTimeoutW")]
             static extern IntPtr SendMessageTimeout(IntPtr h, uint msg, IntPtr w, StringBuilder text, uint flags, uint timeout, out UIntPtr result);
+            [DllImport("user32.dll", CharSet=CharSet.Unicode, EntryPoint="SendMessageTimeoutW")]
+            static extern IntPtr SendMessageTimeout(IntPtr h, uint msg, IntPtr w, IntPtr l, uint flags, uint timeout, out UIntPtr result);
             public static RuntimeControl[] Controls(long handle, int processId) {
               var controls = new List<RuntimeControl>(); var parent = new IntPtr(handle); int owner;
               GetWindowThreadProcessId(parent,out owner); if(owner != processId) return controls.ToArray();
@@ -492,19 +526,31 @@ jobs:
                 SendMessageTimeout(h,0x000D,new IntPtr(text.Capacity),text,3,100,out result);
                 GetClassName(h,name,name.Capacity);
                 bool available = GetWindowRect(h,out rect);
-                controls.Add(new RuntimeControl { Handle=h.ToInt64(), ProcessId=p, Id=GetDlgCtrlID(h), Title=text.ToString(),
+                int check = -1;
+                if(String.Equals(name.ToString(),"Button",StringComparison.OrdinalIgnoreCase) &&
+                    SendMessageTimeout(h,0x00F0,IntPtr.Zero,IntPtr.Zero,3,100,out result) != IntPtr.Zero) check = (int)result.ToUInt64();
+                controls.Add(new RuntimeControl { Handle=h.ToInt64(), ParentHandle=GetParent(h).ToInt64(), CheckState=check,
+                  ProcessId=p, Id=GetDlgCtrlID(h), Title=text.ToString(),
                   ClassName=name.ToString(), Rect=rect, RectAvailable=available, Visible=IsWindowVisible(h), Enabled=IsWindowEnabled(h) });
                 return true;
               },IntPtr.Zero); return controls.ToArray();
             }
-            public static bool Click(long window, long button, int processId, int id) {
-              if(id != 2 && id != 6) return false;
+            public static bool Click(long window, long button, int processId, int id, string windowTitle) {
+              if(id != 1 && id != 2 && id != 6) return false;
               var parent = new IntPtr(window); var control = new IntPtr(button); int p, c;
               GetWindowThreadProcessId(parent,out p); GetWindowThreadProcessId(control,out c);
               var name = new StringBuilder(256); GetClassName(control,name,name.Capacity);
-              if(p != processId || c != processId || !IsChild(parent,control) || GetDlgCtrlID(control) != id ||
-                  !IsWindowVisible(parent) || !IsWindowVisible(control) || !IsWindowEnabled(control) ||
+              if(p != processId || c != processId || !IsChild(parent,control) || GetParent(control) != parent || GetDlgCtrlID(control) != id ||
+                  !IsWindowVisible(parent) || IsIconic(parent) || !IsWindowEnabled(parent) || !IsWindowVisible(control) || !IsWindowEnabled(control) ||
                   !String.Equals(name.ToString(),"Button",StringComparison.OrdinalIgnoreCase)) return false;
+              var parentName = new StringBuilder(256); var parentTitle = new StringBuilder(1024);
+              GetClassName(parent,parentName,parentName.Capacity); GetWindowText(parent,parentTitle,parentTitle.Capacity);
+              if(parentName.ToString() != "#32770" || parentTitle.ToString() != windowTitle) return false;
+              var title = new StringBuilder(1024); UIntPtr result;
+              if(SendMessageTimeout(control,0x000D,new IntPtr(title.Capacity),title,3,100,out result) == IntPtr.Zero) return false;
+              string label = title.ToString().Replace("&","").Trim();
+              if((id == 1 && !System.Text.RegularExpressions.Regex.IsMatch(label,@"\ANext(?:\s*>)?\z")) ||
+                  (id == 2 && label != "Cancel") || (id == 6 && label != "Yes")) return false;
               SetForegroundWindow(parent);
               return PostMessage(control,0x00F5,IntPtr.Zero,IntPtr.Zero);
             }
@@ -651,7 +697,19 @@ jobs:
                 Measure-Case 'assistedWizard' {
                   $probe = @{ arguments = @(); fallbackCleanupAttempted = $false; windowSamples = @(); clicks = @() }
                   $evidence.observations.assistedWizard = $probe
+                  $afterNextCapture = Join-Path $root 'assisted-wizard-after-next.png'
+                  Assert-QaPath $afterNextCapture
+                  $probe.expectedNavigation = @{ from = 'install-mode-current-user'; to = 'directory-before-install'; nextInvocations = 1
+                    basis = 'package.json: nsis.oneClick=false, perMachine=false, allowToChangeInstallationDirectory=true; build/installer.nsh: no customWelcomePage/licensePage; electron-builder 26.15.3 assistedInstaller.nsh: PAGE_INSTALL_MODE then MUI_PAGE_DIRECTORY'
+                    sourceConfigSha256 = (Get-FileHash package.json).Hash.ToLowerInvariant()
+                    sourceIncludeSha256 = (Get-FileHash build/installer.nsh).Hash.ToLowerInvariant() }
+                  if ($package.build.nsis.oneClick -cne $false -or $package.build.nsis.perMachine -cne $false -or
+                      $package.build.nsis.allowToChangeInstallationDirectory -cne $true) { throw 'Unexpected installer page configuration.' }
+                  $installMarkers = @("$install\Karaoke Studio.exe", "$install\Uninstall Karaoke Studio.exe", "$install\resources\app.asar")
+                  $probe.installArtifactsBefore = @($installMarkers | ForEach-Object { @{ path = $_; exists = (Test-Path -LiteralPath $_) } })
+                  if (@($probe.installArtifactsBefore | Where-Object exists).Count) { throw 'Wizard baseline still contains installed application payload.' }
                   $probeBefore = Read-Arp
+                  $probe.arpBefore = $probeBefore
                   if (@(Arp-Delta $before $probeBefore).Count -or (Snapshot-Owned).processes.Count) { throw 'Wizard probe requires a clean post-uninstall baseline.' }
                   if ((Get-FileHash $exe).Hash.ToLowerInvariant() -cne $evidence.binding.installerSha256) { throw 'Wizard candidate hash changed.' }
                   $identities = @{}; $process = $null; $completed = $false
@@ -666,8 +724,8 @@ jobs:
                         $controls = @([RuntimeWindows]::Controls($window.Handle, [int]$window.ProcessId))
                         if ($probe.windowSamples.Count -lt 64) { $probe.windowSamples += @{ time = $sample.time; window = $window; controls = $controls } }
                         if (Is-AssistedWizard $window $controls ([Windows.Forms.SystemInformation]::VirtualScreen)) {
-                          $wizard = $window; $cancel = @($controls | Where-Object { $_.Id -eq 2 -and $_.Visible -and $_.Enabled -and
-                            $_.ClassName -ieq 'Button' -and $_.Title.Replace('&', '').Trim() -ceq 'Cancel' })[0]; break
+                          if ($sample.visibleWindows.Count -ne 1) { throw 'Assisted wizard window is ambiguous.' }
+                          $wizard = $window; break
                         }
                       }
                       if ($wizard) { break }
@@ -675,8 +733,57 @@ jobs:
                       Start-Sleep -Milliseconds 250
                     } while ($true)
                     $probe.wizard = $wizard; $probe.screenshot = Save-InteractiveDesktop $wizardCapture
+                    $controls = @([RuntimeWindows]::Controls($wizard.Handle, [int]$wizard.ProcessId))
+                    $probe.beforeNext = Read-AssistedPage $wizard $controls
+                    $probe.beforeNext.screenshot = $probe.screenshot
+                    $probe.wizardOwnerIdentity = $identities[[int]$wizard.ProcessId]
+                    if (!(Is-AssistedWizard $wizard $controls ([Windows.Forms.SystemInformation]::VirtualScreen)) -or
+                        $probe.beforeNext.kind -cne 'install-mode-current-user') { throw 'Next requires the genuine current-user install-mode page, not Install or an elevation choice.' }
+                    $next = @($controls | Where-Object { $_.Id -eq 1 -and $_.ParentHandle -eq $wizard.Handle -and
+                      $_.ProcessId -eq $wizard.ProcessId -and $_.Visible -and $_.Enabled -and $_.ClassName -ieq 'Button' -and
+                      $_.Title.Replace('&', '').Trim() -cmatch '^Next(?:\s*>)?$' })
+                    if ($next.Count -ne 1) { throw 'No unique enabled direct-child Next button.' }
+                    Click-InteractiveButton $wizard $next[0] $identities
+                    $probe.clicks += @{ id = 1; window = $wizard.Handle; button = $next[0]; time = [DateTime]::UtcNow.ToString('o') }
+                    $probe.navigationSamples = @(); $deadline = [DateTime]::UtcNow.AddSeconds(15)
+                    $probe.navigationDeadline = $deadline.ToString('o')
+                    do {
+                      $sample = Snapshot-Interactive $identities
+                      if ([DateTime]::UtcNow -gt $deadline) { throw 'Next did not transition to the directory page within 15 seconds.' }
+                      if ($sample.unattributed -or !$sample.processes.Count -or $sample.visibleWindows.Count -ne 1) {
+                        throw 'Next lost its unique owned wizard or spawned unexpected processes/windows.'
+                      }
+                      $window = $sample.visibleWindows[0]
+                      if ($window.Handle -ne $wizard.Handle -or $window.ProcessId -ne $wizard.ProcessId -or
+                          $window.ClassName -cne '#32770' -or $window.Title -cne $wizard.Title -or $window.Minimized) {
+                        throw 'Next changed wizard window identity instead of the owned page.'
+                      }
+                      $controls = @([RuntimeWindows]::Controls($window.Handle, [int]$window.ProcessId))
+                      $page = Read-AssistedPage $window $controls
+                      $probe.navigationSamples += $page
+                      if ($page.kind -ceq 'directory-before-install') {
+                        if ($page.controlsSha256 -ceq $probe.beforeNext.controlsSha256) { throw 'Next left stale page controls.' }
+                        $probe.afterNext = $page; break
+                      }
+                      if ($page.kind -cne 'install-mode-current-user') { throw 'Next reached unexpected page controls/content.' }
+                      Start-Sleep -Milliseconds 250
+                    } while ($true)
+                    $probe.afterNext.screenshot = Save-InteractiveDesktop $afterNextCapture
+                    if ($probe.afterNext.screenshot.sha256 -ceq $probe.screenshot.sha256) { throw 'Next screenshots are unchanged.' }
+                    $probe.destinationBeforeCancel = @{ path = $probe.afterNext.destination; exists = (Test-Path -LiteralPath $probe.afterNext.destination) }
+                    if ($probe.destinationBeforeCancel.exists) { throw 'Directory page destination already exists; absence of installation cannot be established.' }
+                    $controls = @([RuntimeWindows]::Controls($wizard.Handle, [int]$wizard.ProcessId))
+                    $probe.beforeCancel = Read-AssistedPage $wizard $controls
+                    if ($probe.beforeCancel.kind -cne 'directory-before-install' -or
+                        $probe.beforeCancel.destination -cne $probe.afterNext.destination -or
+                        $probe.beforeCancel.controlsSha256 -cne $probe.afterNext.controlsSha256) { throw 'Directory page changed before Cancel.' }
+                    $cancel = @($controls | Where-Object { $_.Id -eq 2 -and $_.ParentHandle -eq $wizard.Handle -and
+                      $_.ProcessId -eq $wizard.ProcessId -and $_.Visible -and $_.Enabled -and $_.ClassName -ieq 'Button' -and
+                      $_.Title.Replace('&', '').Trim() -ceq 'Cancel' })
+                    if ($cancel.Count -ne 1) { throw 'No unique enabled owned direct-child Cancel on directory page.' }
+                    $cancel = $cancel[0]
                     Click-InteractiveButton $wizard $cancel $identities
-                    $probe.clicks += @{ id = 2; window = $wizard.Handle; time = [DateTime]::UtcNow.ToString('o') }
+                    $probe.clicks += @{ id = 2; window = $wizard.Handle; button = $cancel; time = [DateTime]::UtcNow.ToString('o') }
                     $deadline = [DateTime]::UtcNow.AddSeconds(20); $confirmed = $false; $idleSince = $null
                     do {
                       $sample = Snapshot-Interactive $identities
@@ -702,8 +809,15 @@ jobs:
                     } while ($true)
                     if (!$process.WaitForExit(1000)) { throw 'Root installer remained active after Cancel.' }
                     $probe.exitCode = $process.ExitCode
+                    $probe.exitedAt = [DateTime]::UtcNow.ToString('o'); $probe.finalOwnedSample = $sample
                     $probe.arpAfterCancel = Read-Arp; $probe.arpDelta = @(Arp-Delta $probeBefore $probe.arpAfterCancel)
                     if ($process.ExitCode -ne 1 -or $probe.arpDelta.Count) { throw 'Wizard did not cancel normally or changed application registrations.' }
+                    $probe.destinationAfterCancel = @{ path = $probe.afterNext.destination; exists = (Test-Path -LiteralPath $probe.afterNext.destination) }
+                    $probe.installArtifactsAfter = @($installMarkers | ForEach-Object { @{ path = $_; exists = (Test-Path -LiteralPath $_) } })
+                    if ($probe.destinationAfterCancel.exists -or @($probe.installArtifactsAfter | Where-Object exists).Count -or
+                        @($probe.clicks | Where-Object id -eq 1).Count -ne 1 -or $probe.fallbackCleanupAttempted) {
+                      throw 'Cancel left installation side effects or navigation was not exactly one Next.'
+                    }
                     if ((Get-FileHash $exe).Hash.ToLowerInvariant() -cne $evidence.binding.installerSha256) { throw 'Wizard candidate hash changed after Cancel.' }
                     $completed = $true
                   } catch { $probe.error = $_.ToString(); throw }
