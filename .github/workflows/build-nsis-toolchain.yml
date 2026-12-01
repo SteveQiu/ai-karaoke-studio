@@ -403,6 +403,7 @@ jobs:
             }
             [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
             [DllImport("user32.dll")] static extern IntPtr GetParent(IntPtr h);
+            [DllImport("user32.dll")] static extern int GetDlgCtrlID(IntPtr h);
             [DllImport("user32.dll", SetLastError=true)] static extern IntPtr SendMessageTimeout(
               IntPtr h, uint m, IntPtr w, IntPtr l, uint flags, uint timeout, out UIntPtr result);
             public static IntPtr[] CrcVisible(int pid) {
@@ -419,11 +420,25 @@ jobs:
                 Text(h)=="NSIS Error" && Array.Exists(Children(h),
                   s=>s.StartsWith("Installer integrity check has failed.",StringComparison.Ordinal));
             }
+            public static IntPtr CrcOkButton(IntPtr h) {
+              // Native MB_OK dialogs can expose their sole OK button as IDCANCEL (2).
+              IntPtr button=GetDlgItem(h,1);
+              return button!=IntPtr.Zero ? button : GetDlgItem(h,2);
+            }
+            public static string CrcIdentity(IntPtr h) {
+              uint p; uint thread=GetWindowThreadProcessId(h,out p);
+              var c=new StringBuilder(256); GetClassName(h,c,c.Capacity);
+              return $"hwnd={h};pid={p};thread={thread};parent={GetParent(h)};id={GetDlgCtrlID(h)};class={c};text={Text(h)};enabled={IsWindowEnabled(h)};visible={IsWindowVisible(h)}";
+            }
             public static bool AcknowledgeCrc(int pid, IntPtr h, IntPtr button) {
               uint p; GetWindowThreadProcessId(button,out p);
+              int id=GetDlgCtrlID(button);
+              var c=new StringBuilder(256); GetClassName(button,c,c.Capacity);
               if(!IsCrcDialog(pid,h) || button==IntPtr.Zero || p!=(uint)pid ||
-                 GetParent(button)!=h || GetDlgItem(h,1)!=button || !IsWindowEnabled(button))
-                throw new InvalidOperationException("CRC dialog/button ownership changed");
+                 GetParent(button)!=h || (id!=1 && id!=2) || GetDlgItem(h,id)!=button ||
+                 c.ToString()!="Button" || Text(button).TrimStart('&')!="OK" ||
+                 !IsWindowEnabled(button) || !IsWindowVisible(button))
+                throw new InvalidOperationException($"CRC dialog/button ownership changed: expectedPid={pid};dialog=[{CrcIdentity(h)}];button=[{CrcIdentity(button)}]");
               UIntPtr result;
               return SendMessageTimeout(button,0x00f5,IntPtr.Zero,IntPtr.Zero,0x0003,2000,out result)!=IntPtr.Zero;
             }
@@ -618,7 +633,9 @@ jobs:
                   $dialog = $handle
                   $runtime.corruptInteractiveCrc = @{ arguments = ''; title = [NsisWindows]::Text($handle)
                     childText = @([NsisWindows]::Children($handle)); screenshot = Capture corrupt-crc.png }
-                  $ok = [NsisWindows]::GetDlgItem($handle, 1)
+                  $ok = [NsisWindows]::CrcOkButton($handle)
+                  $runtime.corruptInteractiveCrc.dialogIdentity = [NsisWindows]::CrcIdentity($handle)
+                  $runtime.corruptInteractiveCrc.buttonIdentity = [NsisWindows]::CrcIdentity($ok)
                   if (![NsisWindows]::AcknowledgeCrc($negative.Id, $handle, $ok)) {
                     throw 'Owned CRC integrity dialog acknowledgement timed out or failed.'
                   }
