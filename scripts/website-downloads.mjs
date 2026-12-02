@@ -1,9 +1,11 @@
 export const MAX_SITE_BYTES = 999_000_000
 export const REGISTRY_PATH = 'docs/downloads/releases.json'
+// Local plain EXE filename; only legacy catalogs also expose this alias publicly.
 export const LATEST_INSTALLER = 'Karaoke.Studio-Setup.exe'
 
 function versionParts(version) {
-  if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version)) {
+  if (typeof version !== 'string' || version.trim() !== version
+    || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version)) {
     throw new Error('Download version must be MAJOR.MINOR.PATCH.')
   }
   return version.split('.').map(BigInt)
@@ -18,12 +20,44 @@ export function compareVersions(left, right) {
   return 0
 }
 
+function installerPath(catalog, entry) {
+  return catalog.versionedFrom !== undefined
+    && compareVersions(entry.version, catalog.versionedFrom) >= 0
+    ? `downloads/v${entry.version}/Karaoke.Studio-Setup-${entry.version}.exe`
+    : `downloads/${LATEST_INSTALLER}`
+}
+
+function materializedDownloads(catalog) {
+  // Versioned delivery deduplicates explicit pins without adding a public latest alias.
+  const files = new Map()
+  for (const entry of catalog.releases) {
+    if (entry.destination) files.set(entry.destination, entry)
+    if (catalog.versionedFrom !== undefined
+      && compareVersions(entry.version, catalog.versionedFrom) >= 0) {
+      files.set(installerPath(catalog, entry), entry)
+    }
+  }
+  const latest = catalog.releases.at(-1)
+  files.set(installerPath(catalog, latest), latest)
+  return [...files].map(([destination, entry]) => ({ destination, entry }))
+}
+
+export function publicInstallerPath(catalog) {
+  validateDownloads(catalog)
+  return installerPath(catalog, catalog.releases.at(-1))
+}
+
+export function pagesDownloads(catalog) {
+  validateDownloads(catalog)
+  return materializedDownloads(catalog)
+}
+
 export function validateDownloads(catalog) {
   if (catalog?.schemaVersion !== 1 || !Array.isArray(catalog.releases) || !catalog.releases.length) {
     throw new Error('Downloads registry is missing or invalid.')
   }
   const versions = new Set()
-  let total = 0
+  if (catalog.versionedFrom !== undefined) versionParts(catalog.versionedFrom)
   let previous
   for (const entry of catalog.releases) {
     versionParts(entry.version)
@@ -41,10 +75,13 @@ export function validateDownloads(catalog) {
     }
     versions.add(entry.version)
     previous = entry.version
-    if (entry.destination) total += entry.size
   }
   if (catalog.latest !== previous) throw new Error('Latest download must be the highest pinned version; downgrade refused.')
-  if (total + catalog.releases.at(-1).size >= MAX_SITE_BYTES) {
+  if (catalog.versionedFrom !== undefined && !versions.has(catalog.versionedFrom)) {
+    throw new Error('Versioned delivery cutoff must name a pinned release.')
+  }
+  const total = materializedDownloads(catalog).reduce((sum, file) => sum + file.entry.size, 0)
+  if (!Number.isSafeInteger(total) || total > MAX_SITE_BYTES) {
     throw new Error('Retained Pages downloads plus latest exceed Pages capacity. Preserve deployed URLs; a smaller accepted installer or additional hosting support is required. Latest was not changed.')
   }
   return catalog
@@ -52,8 +89,7 @@ export function validateDownloads(catalog) {
 
 export function pagesBudget(catalog, staticBytes) {
   validateDownloads(catalog)
-  const bytes = staticBytes + catalog.releases.reduce((sum, entry) => sum + (entry.destination ? entry.size : 0), 0)
-    + catalog.releases.at(-1).size
+  const bytes = staticBytes + materializedDownloads(catalog).reduce((sum, file) => sum + file.entry.size, 0)
   if (!Number.isSafeInteger(staticBytes) || staticBytes < 0 || bytes > MAX_SITE_BYTES) {
     throw new Error(`Pages capacity exceeded: ${bytes} bytes including static assets; limit ${MAX_SITE_BYTES}. Preserve deployed URLs and use a smaller accepted installer or additional hosting support.`)
   }
@@ -78,6 +114,9 @@ export function assertDownloadContinuity(previous, current) {
   validateDownloads(previous)
   validateDownloads(current)
   if (compareVersions(current.latest, previous.latest) < 0) throw new Error('Refusing to downgrade the deployed latest download.')
+  if (previous.versionedFrom !== undefined && current.versionedFrom !== previous.versionedFrom) {
+    throw new Error('The immutable versioned delivery cutoff cannot be removed or changed.')
+  }
   for (const entry of previous.releases) {
     const retained = current.releases.find(item => item.version === entry.version)
     if (!retained || ['url', 'destination', 'size', 'sha256'].some(key => retained[key] !== entry[key])) {
@@ -91,7 +130,7 @@ export async function readDeployedDownloads(baseUrl, fetcher = fetch) {
   if (site.protocol !== 'https:' || site.username || site.password) throw new Error('Pages base URL must be credential-free HTTPS.')
   if (!site.pathname.endsWith('/')) site.pathname += '/'
   const response = await fetcher(new URL(`downloads/releases.json?verify=${Date.now()}`, site), {
-    signal: AbortSignal.timeout(30_000), cache: 'no-store',
+    signal: AbortSignal.timeout(30_000), cache: 'no-store', redirect: 'error',
   })
   if (response.status === 404) return null
   if (!response.ok) throw new Error(`Cannot verify deployed downloads registry: HTTP ${response.status}.`)
@@ -101,7 +140,7 @@ export async function readDeployedDownloads(baseUrl, fetcher = fetch) {
 export function downloadFiles(catalog) {
   validateDownloads(catalog)
   const latest = catalog.releases.at(-1)
-  const href = LATEST_INSTALLER
+  const href = publicInstallerPath(catalog).slice('downloads/'.length)
   return {
     [REGISTRY_PATH]: `${JSON.stringify(catalog, null, 2)}\n`,
     'docs/downloads/latest.json': `${JSON.stringify({

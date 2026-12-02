@@ -1,5 +1,6 @@
 {
   "schemaVersion": 1,
+  "versionedFrom": "0.4.3",
   "latest": "0.4.3",
   "releases": [
     {

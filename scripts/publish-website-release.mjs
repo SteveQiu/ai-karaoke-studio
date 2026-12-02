@@ -4,7 +4,7 @@ import { createReadStream } from 'node:fs'
 import { lstat, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { siteSize } from './prepare-pages.mjs'
-import { appendDownload, assertDownloadContinuity, downloadFiles, LATEST_INSTALLER, pagesBudget, readDeployedDownloads, REGISTRY_PATH, validateDownloads } from './website-downloads.mjs'
+import { appendDownload, assertDownloadContinuity, downloadFiles, LATEST_INSTALLER, pagesBudget, publicInstallerPath, readDeployedDownloads, REGISTRY_PATH, validateDownloads } from './website-downloads.mjs'
 
 function gitCommand(root, args, input) {
   const result = spawnSync('git', args, {
@@ -26,8 +26,12 @@ function credential(root) {
 }
 
 export async function verifyHostedInstaller(url, expected, fetcher = fetch, options = {}) {
-  const response = await fetcher(url, { ...options, signal: AbortSignal.timeout(10 * 60_000) })
-  if (response.status !== 200 || !response.body) throw new Error(`Installer verification failed: HTTP ${response.status}.`)
+  const redirect = options.redirect === 'follow'
+    && ['https://github.com', 'https://api.github.com'].includes(new URL(url).origin) ? 'follow' : 'error'
+  const response = await fetcher(url, { ...options, redirect, signal: AbortSignal.timeout(10 * 60_000) })
+  if (response.status !== 200 || !response.body || (redirect === 'error' && response.redirected)) {
+    throw new Error(`Installer verification failed: HTTP ${response.status} or redirected response.`)
+  }
   const hash = createHash('sha256')
   let size = 0
   let header = Buffer.alloc(0)
@@ -105,7 +109,7 @@ export async function publishAcceptedWebsite(root, dependencies = {}) {
     size: artifact.bytes,
     sha256: artifact.sha256,
   }
-  // Retry existing legacy pins unchanged; new releases have an archive URL, not a second Pages copy.
+  // Retry existing pins unchanged; the catalog determines immutable Pages delivery.
   const existing = catalog.releases.find(item => item.version === entry.version)
   if (existing?.destination) entry.destination = existing.destination
   const updated = appendDownload(catalog, entry)
@@ -145,6 +149,7 @@ export async function publishAcceptedWebsite(root, dependencies = {}) {
   }
   if (asset.size !== entry.size) throw new Error('Existing immutable release asset has a different size.')
   await verifyHostedInstaller(`https://api.github.com/repos/${repository}/releases/assets/${asset.id}`, entry, fetcher, {
+    redirect: 'follow',
     headers: { Authorization: `Bearer ${token}`, Accept: 'application/octet-stream' },
   })
   if (release.draft) await api(`/releases/${release.id}`, { method: 'PATCH', body: { draft: false, make_latest: 'false' } })
@@ -172,18 +177,18 @@ export async function publishAcceptedWebsite(root, dependencies = {}) {
   let failure
   do {
     try {
-      const latestResponse = await fetcher(new URL(`downloads/latest.json?verify=${Date.now()}`, site), { signal: AbortSignal.timeout(30_000), cache: 'no-store' })
+      const latestResponse = await fetcher(new URL(`downloads/latest.json?verify=${Date.now()}`, site), { signal: AbortSignal.timeout(30_000), cache: 'no-store', redirect: 'error' })
       if (!latestResponse.ok) throw new Error(`Latest metadata HTTP ${latestResponse.status}.`)
       const latest = await latestResponse.json()
       if (latest.version !== entry.version || latest.sha256 !== entry.sha256 || latest.size !== entry.size
-        || latest.url !== LATEST_INSTALLER) throw new Error('Deployed latest metadata is not the accepted release.')
-      const pageResponse = await fetcher(new URL(`downloads/?verify=${Date.now()}`, site), { signal: AbortSignal.timeout(30_000), cache: 'no-store' })
+        || latest.url !== publicInstallerPath(updated).slice('downloads/'.length)) throw new Error('Deployed latest metadata is not the accepted release.')
+      const pageResponse = await fetcher(new URL(`downloads/?verify=${Date.now()}`, site), { signal: AbortSignal.timeout(30_000), cache: 'no-store', redirect: 'error' })
       if (!pageResponse.ok || await pageResponse.text() !== files['docs/downloads/index.html']) {
         throw new Error('Deployed downloads page does not match the accepted release.')
       }
-      if (entry.destination) await verifyHostedInstaller(new URL(entry.destination, site), entry, fetcher)
-      await verifyHostedInstaller(new URL(`downloads/${LATEST_INSTALLER}`, site), entry, fetcher)
-      return { version: entry.version, url: new URL('downloads/', site).href, sha256: entry.sha256, bytes: entry.size, catalog: updated }
+      const installerUrl = new URL(publicInstallerPath(updated), site)
+      await verifyHostedInstaller(installerUrl, entry, fetcher)
+      return { version: entry.version, url: installerUrl.href, sha256: entry.sha256, bytes: entry.size, catalog: updated }
     } catch (error) {
       failure = error
       if (dependencies.wait) break

@@ -4,7 +4,7 @@ import { readFile, realpath, stat } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
-import { LATEST_INSTALLER, validateDownloads } from './website-downloads.mjs';
+import { LATEST_INSTALLER, publicInstallerPath, validateDownloads } from './website-downloads.mjs';
 
 const args = process.argv.slice(2);
 const portText = args.length === 0 ? '4173' : args.length === 2 && args[0] === '--port' ? args[1] : '';
@@ -56,7 +56,7 @@ async function servePublishedInstaller(request, response) {
   response.once('close', cancel);
   try {
     // The fallback stays on our own Pages origin, never a caller-supplied URL.
-    const url = new URL(latest.destination ?? `downloads/${LATEST_INSTALLER}`, 'https://steveqiu.github.io/ai-karaoke-studio/');
+    const url = new URL(publicInstallerPath(catalog), 'https://steveqiu.github.io/ai-karaoke-studio/');
     const upstream = await fetch(url, {
       method: request.method, redirect: 'error', cache: 'no-store',
       headers: { 'Accept-Encoding': 'identity', ...(range ? { Range: range } : {}) },
@@ -115,7 +115,13 @@ const server = http.createServer(async (request, response) => {
       return;
     }
 
-    let file = path.resolve(root, ...segments);
+    let installer = pathname === `/downloads/${LATEST_INSTALLER}`;
+    if (pathname.startsWith('/downloads/v')) {
+      const catalog = validateDownloads(JSON.parse(await readFile(path.join(root, 'downloads', 'releases.json'), 'utf8')));
+      installer = pathname === `/${publicInstallerPath(catalog)}`;
+    }
+    // Preview the public latest path using the same verified local plain EXE, without a redirect.
+    let file = installer ? path.join(root, 'downloads', LATEST_INSTALLER) : path.resolve(root, ...segments);
     if (!insideRoot(file)) {
       send(403, 'Forbidden\n');
       return;
@@ -123,7 +129,7 @@ const server = http.createServer(async (request, response) => {
     try {
       file = await realpath(file);
     } catch (error) {
-      if (error.code === 'ENOENT' && pathname === `/downloads/${LATEST_INSTALLER}`) {
+      if (error.code === 'ENOENT' && installer) {
         await servePublishedInstaller(request, response);
         return;
       }
@@ -154,7 +160,6 @@ const server = http.createServer(async (request, response) => {
     }
     let start = 0;
     let end = details.size - 1;
-    const installer = pathname === `/downloads/${LATEST_INSTALLER}`;
     const range = installer ? request.headers.range : undefined;
     if (range !== undefined) {
       const match = /^bytes=(\d+)-(\d*)$/.exec(range);

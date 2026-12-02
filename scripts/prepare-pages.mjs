@@ -4,7 +4,7 @@ import { copyFile, lstat, mkdir, readFile, readdir, realpath, rename, rm } from 
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { assertDownloadContinuity, downloadFiles, LATEST_INSTALLER, MAX_SITE_BYTES, pagesBudget, readDeployedDownloads, validateDownloads } from './website-downloads.mjs';
+import { assertDownloadContinuity, downloadFiles, LATEST_INSTALLER, MAX_SITE_BYTES, pagesBudget, pagesDownloads, readDeployedDownloads, validateDownloads } from './website-downloads.mjs';
 const docs = fileURLToPath(new URL('../docs/', import.meta.url));
 
 export async function verifyInstaller(file, expected) {
@@ -129,7 +129,7 @@ export async function preparePages(output, { docsDirectory = docs, fetcher = fet
       throw new Error('Deploy the initial 0.4.0 downloads registry before publishing a newer release');
     }
   }
-  const downloads = catalog.releases.filter(entry => entry.destination);
+  const downloads = pagesDownloads(catalog);
   const managed = downloadFiles(catalog);
   const names = await readdir(path.join(docsDirectory, 'downloads'));
   if (names.some(name => !['index.html', 'latest.json', 'releases.json', LATEST_INSTALLER].includes(name))) {
@@ -142,6 +142,7 @@ export async function preparePages(output, { docsDirectory = docs, fetcher = fet
     }
   }
   const localAlias = path.join(docsDirectory, 'downloads', LATEST_INSTALLER);
+  // The local plain EXE stays untouched; only catalog-selected public paths are staged.
   const expectedSize = pagesBudget(catalog, await siteSize(docsDirectory, localAlias));
   // Require a new directory, never delete an existing tree or stage inside docs.
   const resolved = path.resolve(output);
@@ -153,19 +154,11 @@ export async function preparePages(output, { docsDirectory = docs, fetcher = fet
   }
   await mkdir(stage);
   await copyDocs(source, stage, localAlias);
-  const latest = catalog.releases.at(-1);
-  for (const entry of downloads) {
-    const destination = path.join(stage, ...entry.destination.split('/'));
+  for (const { destination: relative, entry } of downloads) {
+    const destination = path.join(stage, ...relative.split('/'));
     await mkdir(path.dirname(destination), { recursive: true });
     await downloadInstaller(entry, destination, fetcher);
   }
-  const alias = path.join(stage, 'downloads', LATEST_INSTALLER);
-  if (latest.destination) {
-    await copyFile(path.join(stage, ...latest.destination.split('/')), alias, constants.COPYFILE_EXCL);
-  } else {
-    await downloadInstaller(latest, alias, fetcher);
-  }
-  await verifyInstaller(alias, latest);
   const bytes = await siteSize(stage);
   if (bytes !== expectedSize || bytes > MAX_SITE_BYTES) throw new Error('Pages staging size mismatch');
   console.log(`Pages staging ready: ${stage} (${bytes} bytes, no links)`);
