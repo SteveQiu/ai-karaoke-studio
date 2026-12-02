@@ -13,7 +13,8 @@ default_for:
 
 # Full Windows Store Release
 
-Run from `C:\git\karaoke-player`. This is mandatory whenever a user-facing change is
+Run from the current Git repository root (`C:\git\ai-karaoke-studio` in this checkout).
+This is mandatory whenever a user-facing change is
 intended for distribution or anyone asks to update, release, package, ship, publish, or
 prepare a Microsoft Store submission. Every package uses the approval-gated workflow;
 plain `npm run release` discovers fresh committed approval and uses its bound target,
@@ -112,7 +113,7 @@ The only package entry is approval-gated, including plain `npm run release`.
 packaging directly. Explicit full candidate (NSIS then APPX):
 
 ```powershell
-Set-Location C:\git\karaoke-player
+Set-Location C:\git\ai-karaoke-studio
 npm run release -- --approval=.squad\approvals\<fresh-approval>.json --target=full
 ```
 
@@ -151,25 +152,32 @@ installer SHA256/size verification before exit 0. Old URL pins are preserved; sa
 replacement, downgrade, concurrent main update and hosting-capacity overflow reject.
 Completion also synchronizes the physical local `docs\downloads\Karaoke.Studio-Setup.exe`
 from the accepted local artifact, with matching generated local landing/registry/latest
-metadata. No new versioned local/Pages distribution copy is created. Copy/hash failures
+metadata. No extra versioned local distribution copy is created. Copy/hash failures
 preserve old local bytes; metadata replacement failures roll back. A remote-published /
 local-sync-failed result is a release failure, not exit 0. Exact accepted generated
 metadata alone may remain unstaged for a release-only retry; staged or unrelated edits
 still block, and all canonical source/acceptance verification remains mandatory.
-Human website links use `downloads/Karaoke.Studio-Setup.exe`, a verified byte-identical
-file for the highest accepted pin. Only legacy registry entries with `destination`
-materialize versioned Pages copies; new pins retain upstream archive URLs without
-claiming a new immutable Pages path. Preserve deployed versioned Store URLs; never submit
-the mutable alias. Future immutable Store URLs require separate supported hosting.
-Capacity checks include retained legacy files, one latest file and actual static assets.
+`docs\` is the static root of `https://steveqiu.github.io/ai-karaoke-studio/`;
+do not include `docs` in public URL paths. With the registry's immutable
+`versionedFrom` cutoff, human links and `latest.json` resolve to
+`downloads/v<version>/Karaoke.Studio-Setup-<version>.exe`. The public plain latest
+alias is retired; the physical local plain EXE remains. The Pages build materializes
+each distinct versioned installer once, preserving prior explicit destinations and
+every version at or after the cutoff. Upstream GitHub release URLs are fetch sources,
+not submitted Store URLs, because they redirect. Store URLs must start with
+`https://steveqiu.github.io/ai-karaoke-studio/downloads/`.
+Capacity checks count retained distinct files and actual static assets; overflow
+must fail rather than removing old URLs or claiming successful publication.
 Use `node scripts\prepare-pages.mjs --sync-local-installer` to atomically materialize the
 verified published installer in ignored `docs\downloads\Karaoke.Studio-Setup.exe`.
 Local `npm run web` streams
 the current published pin from the project's trusted Pages origin when the alias is
 absent locally; it must never substitute an unaccepted candidate.
 No signing or Store submission is implied. See README for credentials and retry details.
-Store submission stays blocked until Partner Center identity replaces `KaraokeStudio` /
-`CN=ms` and a fresh signed package exists.
+MSIX/APPX submission stays blocked until Partner Center identity replaces
+`KaraokeStudio` / `CN=ms` and a fresh signed package exists. Assess EXE/MSI submission
+against its own signing, installer, delivery, and listing requirements rather than
+treating APPX identity fields as an EXE registration check.
 
 The public entry must delegate packaging to the canonical deploy workflow with the same
 approval path. It must not reimplement a second packager and must not import a capability
@@ -409,3 +417,10 @@ checks, zero package-secret findings across every recorded scan scope, imported-
 and QA-evidence immutability, signing status recorded, Switch history updated, and a
 decision inbox entry. State remaining external steps explicitly.
 Do not claim Store submission occurred unless Partner Center actually accepted it.
+
+Publication additionally requires Mouse's independent live-result verification using
+`.copilot\skills\publication-verification\SKILL.md`: exact public installer HTTP 200
+without redirects, complete accepted byte count/SHA-256, and matching live page,
+metadata, and local EXE. A 404 is failure even if the deployment workflow succeeded.
+Keep website publication and Microsoft Store readiness as separate verdicts; missing
+or invalid signing/runtime evidence prevents a Store-ready claim.

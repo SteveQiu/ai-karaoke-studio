@@ -11,6 +11,7 @@ How to decide who handles what.
 | Audio & local AI | Morpheus | FFmpeg, Demucs, Whisper, stems, timed lyrics |
 | Code review & testing | Tank | Feature matrix, screenshots, automation, regressions |
 | Windows packaging | Switch | NSIS, APPX, icons, Store compliance |
+| Published result & Store-readiness verification | Mouse | Exact live static-server URL, full installer hash, page/metadata, signing and Store evidence |
 | Approved user-facing/shipped change | Switch after reviewer approval | Mandatory full NSIS/APPX release and packaged QA |
 | Playback reliability | Cypher | Media event races, near-end state, deterministic transport |
 | Media test integrity | Apoc | Terminal-state contracts, probes, repeatable stress evidence |
@@ -42,3 +43,4 @@ How to decide who handles what.
 7. **Issue-labeled work** — when a `squad:{member}` label is applied to an issue, route to that member. The Lead handles all `squad` (base label) triage.
 8. **Automatic release handoff** — independently approved user-facing or shipped-runtime changes automatically route to Switch; keep the overall request open through fresh NSIS/APPX packaging and independent packaged review.
 9. **Read the canonical release skill** — Neo, Switch, Tank, and implementation/reliability agents must read `.squad\skills\full-windows-store-release\SKILL.md` before release planning, packaging, packaged QA, or declaring distributable work complete. Build-only validation is not release completion.
+10. **Independent publication result gate** — after deployment, route the actual public result to Mouse using `.copilot\skills\publication-verification\SKILL.md`. Keep the request open until the exact required URL, complete bytes, page, and metadata pass live checks. A push, green workflow, localhost preview, or HTTP 404 is not success. Report Store readiness separately; Mouse does not replace Tank's approval authority.

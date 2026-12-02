@@ -1,3 +1,27 @@
+# Publication result verification
+
+- `docs\` is the static site root of `https://steveqiu.github.io/ai-karaoke-studio/`.
+  Local `docs\downloads\...` maps to public `/ai-karaoke-studio/downloads/...`,
+  never `/ai-karaoke-studio/docs/...`.
+- After publishing, route independent result verification to **Mouse** before
+  claiming completion. Read `.copilot\skills\publication-verification\SKILL.md`
+  and `.squad\agents\mouse\charter.md`. A successful push, workflow, local build,
+  or localhost preview is not proof that the public website works.
+- Verify the exact public download URL with redirects disabled: require HTTP 200,
+  download the complete EXE, and match its byte count and SHA-256 to independently
+  accepted release evidence. HTTP 404, any redirect, partial download, hash mismatch,
+  or missing evidence means failed or blocked verification, never success.
+- Verify the live download page and `latest.json` resolve to that same versioned
+  installer. Submitted Store URLs must start with
+  `https://steveqiu.github.io/ai-karaoke-studio/downloads/` and remain immutable.
+- Report website publication and Microsoft Store readiness separately. Mouse must
+  check current Microsoft requirements, including trusted signatures on the EXE
+  and all bundled PE files, silent offline installation, application/publisher
+  registration, and absence of unrelated bundled software. Missing checks are not
+  passes. Neither website availability nor a local precheck is Store certification.
+- Keep verification scripts, downloads, fixtures, logs, and reports only in ignored,
+  untracked root `qa\`, following the policy below.
+
 # Local QA scripts
 
 Before creating or running QA, or cleaning up QA artifacts, read [test-artifact-hygiene](.copilot/skills/test-artifact-hygiene/SKILL.md) and follow its preflight and handoff gates. This root AGENTS.md policy prevails over any conflicting skill guidance.
