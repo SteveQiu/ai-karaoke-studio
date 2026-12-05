@@ -260,7 +260,7 @@ function ConvertTo-IsolationText($Value) {
   if ($null -ne $Value) { return $Value.ToString() }
 }
 function Get-IsolationExpected($Target, [string]$Group) {
-  return [ordered]@{ name = $Target.name; group = $Group; enabled = 'True'; direction = 'Outbound'
+  return [ordered]@{ name = $Target.name; group = $Group; enabled = $(if ($Target.phase -ceq 'package-contract') { 'False' } else { 'True' }); direction = 'Outbound'
     action = 'Block'; profile = 'Any'; program = $Target.program; service = $Target.service; package = $Target.package
     protocol = 'Any'; localPort = @('Any'); remotePort = @('Any'); localAddress = @('Any'); remoteAddress = @('Any') }
 }
@@ -306,8 +306,14 @@ function Read-IsolationRule($Target, [string]$Group, [string]$PolicyStore, [stri
   $typedExpected = [ordered]@{}
   foreach ($field in $expected.Keys) { $typedExpected[$field] = ConvertTo-TypedIsolationValue $expected[$field] }
   $record = [ordered]@{ schemaVersion = 1; token = $Token; at = [DateTime]::UtcNow.ToString('o')
-    pid = $PID; policyStore = $PolicyStore; stage = $(if ($Cleanup) { 'owned-cleanup' } else { 'effective-assertion' })
+    pid = $PID; policyStore = $PolicyStore; stage = $(if ($Cleanup) { 'owned-cleanup' } elseif ($Target.phase -ceq 'package-contract') { 'package-scope-roundtrip' } else { 'effective-assertion' })
     name = $Target.name; expected = $typedExpected; actual = [ordered]@{}; readErrors = @(); differingFields = @() }
+  if ($Target.phase -ceq 'package-contract') {
+    $record.creation = @{ enabled = 'False'; policyStore = 'PersistentStore'
+      powerShellVersion = $PSVersionTable.PSVersion.ToString()
+      packageParameter = $(if ($Target.package -ceq 'Any') { 'omitted' } else { 'explicit-SID' })
+      packageArgument = $(if ($Target.package -ceq 'Any') { $null } else { $Target.package }) }
+  }
   $rows = @()
   try { $rows = @(Get-NetFirewallRule -PolicyStore $PolicyStore -Name $Target.name -ErrorAction Stop) }
   catch { $record.readErrors += @{ field = 'rule'; error = $_.ToString(); errorType = $_.Exception.GetType().FullName
@@ -342,11 +348,16 @@ function Read-IsolationRule($Target, [string]$Group, [string]$PolicyStore, [stri
       program = $a.Program; package = $a.Package; service = $s.Service; protocol = (ConvertTo-IsolationText $p.Protocol)
       localPort = @($p.LocalPort); remotePort = @($p.RemotePort); localAddress = @($n.LocalAddress); remoteAddress = @($n.RemoteAddress) }
     $record.differingFields = @(Get-IsolationDifferences $expected $actual)
+    $packageRow = $record.actual.application.rows[0]
+    if (!$packageRow.properties.Package.present) { $record.differingFields += 'application.Package.present' }
+    if ($packageRow.cimPropertyTypes.Package -cne 'String') { $record.differingFields += 'application.Package.cimType' }
+    if ($null -ne $a.Package -and $a.Package -isnot [string]) { $record.differingFields += 'application.Package.clrType' }
   }
   $record.comparison = @{ enabledChecked = !$Cleanup; programAndServiceCaseInsensitive = $true; normalization = 'none'
-    assertedDifferingFields = @(Get-IsolationDifferences $expected $actual -Cleanup:$Cleanup) }
+    assertedDifferingFields = @((Get-IsolationDifferences $expected $actual -Cleanup:$Cleanup)
+      $record.differingFields | Where-Object { $_ -like 'application.Package.*' }) }
   Write-IsolationDiagnostic $DiagnosticPath $record
-  if ($record.readErrors.Count -or @($record.differingFields | Where-Object { $_ -like '*.count' }).Count) {
+  if ($record.readErrors.Count -or @($record.differingFields | Where-Object { $_ -like '*.count' -or $_ -like 'application.Package.*' }).Count) {
     throw "Isolation rule/filter read incomplete: $($Target.name); fields=$($record.differingFields -join ','); errors=$($record.readErrors.Count)"
   }
   if ($RuleRows) { $RuleRows.Value = $rows }
@@ -512,6 +523,54 @@ function Add-IsolationRules([string]$Phase) {
   }
   $null = Assert-Isolation
 }
+function Measure-PackageScopeContract {
+  # Microsoft documents a scalar SID, not a null-to-Any CIM mapping. Gather both
+  # disabled native roundtrips before enforcing the unchanged exact comparison.
+  $failures = @(); $readbacks = @()
+  $targets = @($isolation.targets | Where-Object { $_.phase -ceq 'package-contract' })
+  if ($targets.Count -ne 2) { throw 'Missing/ambiguous package contract targets.' }
+  foreach ($target in $targets) {
+    Assert-IsolationWatchdog
+    $args = @{ Name = $target.name; DisplayName = $target.name; Group = $isolation.group; PolicyStore = 'PersistentStore'
+      Enabled = 'False'; Direction = 'Outbound'; Action = 'Block'; Profile = 'Any'; Protocol = 'Any'; RemoteAddress = 'Any' }
+    if ($target.program -cne 'Any') { $args.Program = $target.program }
+    if ($target.package -cne 'Any') { $args.Package = $target.package }
+    try { New-NetFirewallRule @args | Out-Null }
+    catch {
+      $failures += $_.ToString()
+      Write-IsolationDiagnostic $isolation.diagnostics @{ schemaVersion = 1; token = $isolation.token; pid = $PID
+        at = [DateTime]::UtcNow.ToString('o'); stage = 'package-scope-creation-failure'; name = $target.name
+        requested = $args; error = $_.ToString(); errorType = $_.Exception.GetType().FullName }
+      continue
+    }
+    foreach ($store in @('PersistentStore', 'ActiveStore')) {
+      try {
+        $actual = Read-IsolationRule $target $isolation.group $store $isolation.diagnostics $isolation.token
+        $readbacks += @{ target = $target; store = $store; actual = $actual }
+      } catch { $failures += $_.ToString() }
+    }
+  }
+  foreach ($readback in $readbacks) {
+    try { Assert-ScopedRule $readback.target $readback.actual }
+    catch { $failures += $_.ToString() }
+  }
+  Write-IsolationDiagnostic $isolation.diagnostics @{ schemaVersion = 1; token = $isolation.token; pid = $PID
+    at = [DateTime]::UtcNow.ToString('o'); stage = 'package-scope-contract'; normalization = 'none'
+    readbackCount = $readbacks.Count; errors = $failures
+    status = $(if ($failures.Count -or $readbacks.Count -ne 4) { 'blocked' } else { 'exact-readback' }) }
+  if ($failures.Count -or $readbacks.Count -ne 4) {
+    throw "Native package-scope contract unresolved; no null-to-Any equivalence accepted: $($failures -join '; ')"
+  }
+  foreach ($target in $targets) {
+    $rows = @()
+    $actual = Read-IsolationRule $target $isolation.group PersistentStore $isolation.diagnostics $isolation.token -Cleanup -RuleRows ([ref]$rows)
+    Assert-ScopedRule $target $actual $isolation.group -Cleanup
+    foreach ($row in $rows) { $row | Remove-NetFirewallRule }
+    foreach ($store in @('PersistentStore', 'ActiveStore')) {
+      if (Get-NetFirewallRule -PolicyStore $store -Name $target.name -ErrorAction SilentlyContinue) { throw 'Package contract rule remains.' }
+    }
+  }
+}
 function Remove-AppProbeRules {
   foreach ($target in @($isolation.targets | Where-Object { $_.phase -ceq 'app' })) {
     Assert-ScopedRule $target (Read-ScopedRule $target.name)
@@ -583,6 +642,8 @@ function Start-Isolation {
       $isolation.targets += @{ phase = 'install'; program = $candidate; service = 'Any'; package = 'Any' }
     }
     $isolation.targets += @{ phase = 'app'; program = 'Any'; service = 'Any'; package = $sid }
+    $isolation.targets += @{ phase = 'package-contract'; program = $hostPath; service = 'Any'; package = 'Any' }
+    $isolation.targets += @{ phase = 'package-contract'; program = 'Any'; service = 'Any'; package = $sid }
   } finally { $zip.Dispose() }
   for ($i = 0; $i -lt $isolation.targets.Count; $i++) {
     $target = $isolation.targets[$i]; $target.name = "$prefix-$i"; $target.created = $false
@@ -725,6 +786,7 @@ finally {
   if (!(Test-Path -LiteralPath $isolation.state)) { throw 'Separate watchdog did not arm; no firewall mutation allowed.' }
   $watch = Get-Content -LiteralPath $isolation.state -Raw | ConvertFrom-Json
   if ($watch.token -cne $isolation.token -or $watch.status -cne 'armed' -or !$watch.pid -or $watch.pid -eq $PID) { throw 'Independent watchdog readiness failed.' }
+  Measure-PackageScopeContract
   foreach ($original in $isolation.profiles) {
     if ($original.enabled -cne 'True') { Set-NetFirewallProfile -Profile $original.name -Enabled True }
   }

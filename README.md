@@ -621,6 +621,23 @@ Effective rule checks and watchdog cleanup checks flush separate typed
 under the runtime `qa\` directory before asserting/refusing removal. These retain
 raw CLR/CIM field types, values, filter cardinalities, read errors and exact
 differing fields; native values are not guessed or silently normalized.
+Before enabling isolation, the disposable runtime now creates two disabled,
+watchdog-owned rules using the existing exact native PowerShell path and the
+manifest-derived package SID. It journals omitted `-Package` and explicit SID
+creation/readback in both PersistentStore and ActiveStore before asserting either
+result. Missing rows/properties, non-String CIM Package types, arrays and SID
+mismatches fail closed. Cleanup still ignores only the enabled state, not scope.
+
+Microsoft documents [Package as a scalar CIM string/SID](https://learn.microsoft.com/en-us/windows/win32/fwp/wmi/wfascimprov/msft-netapplicationfilter),
+[`-Package` as an optional SID parameter with default None](https://learn.microsoft.com/en-us/powershell/module/netsecurity/new-netfirewallrule?view=windowsserver2025-ps#-package),
+and [WFP ALE_PACKAGE_ID as FWP_SID](https://learn.microsoft.com/en-us/windows/win32/fwp/filtering-condition-identifiers-).
+These sources do **not** establish that a PRESENT CIM String with a null value
+means `Any`. Run 47540957738 observed that representation for the omitted
+native-host scope and refused cleanup; it did not pass native denial or installed
+acceptance. No null-to-`Any` substitution is authorized here: that representation
+continues to block exact comparison and owned rollback. The next reviewed canonical
+`windows-2022` full run must retain both real roundtrips and SYSTEM cleanup journals;
+local mocks cannot resolve this contract or approve final EXE/MSIX delivery.
 These raw observations still require independent Tank acceptance: a green
 workflow is not paired installed acceptance or final delivery.
 
