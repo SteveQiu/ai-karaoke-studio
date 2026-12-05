@@ -1,0 +1,66 @@
+{
+  "kind": "karaoke-release-evidence",
+  "scope": "precommit-independent-native-appx-bridge-source-review-only",
+  "reviewer": { "identity": "Tank", "role": "independent-release-reviewer" },
+  "verdict": "APPROVE",
+  "status": "passed",
+  "passed": 3,
+  "total": 3,
+  "createdAt": "2026-12-05T08:16:11.344Z",
+  "baseCommit": "417f260ab17ea29b89b53b03724cb5e7a13f9fcb",
+  "sourceCommit": null,
+  "sourceApprovalIssued": false,
+  "packageVersion": "1.0.0",
+  "msixVersion": "1.0.0.0",
+  "target": "full",
+  "revisionOwner": "Neo",
+  "priorFailureRun": "47496322828",
+  "defects": [],
+  "checks": [
+    {
+      "name": "supported-native-appx-host-and-preserved-runtime",
+      "status": "passed",
+      "observation": "Reviewed the complete one-file revision. Five Appx command sites now use the absolute native x64 OS Windows PowerShell 5.1 host and explicit inbox Appx module, with module-qualified operations, isolated PSModulePath, UTF16/base64 encoded requests and UTF8 JSON responses. No PATH host selection, profile loading, execution-policy bypass, manifest/hash mutation or direct PowerShell 7 Appx import is introduced. The parent remains PowerShell 7, retaining GetRelativePath, owned-process and Kill(bool) APIs and existing package activation, UI, offline, coexistence, persistence and cleanup gates."
+    },
+    {
+      "name": "bound-serialization-failure-and-process-ownership",
+      "status": "passed",
+      "observation": "Query identities reject wildcard/injection inputs; Install passes only the exact rooted MSIX path after parent QA containment; Remove passes the exact newly observed PackageFullName. Bridge checks Desktop edition/version 5.1/x64, propagates structured error/HRESULT and nonzero exits, and serializes only needed package identity/location fields. Parent binds schema, operation, original value, boolean AllUsers/success and rows-array shape, rejects malformed JSON, stderr and unsuccessful/nonzero responses, and retains usable version/architecture strings for existing identity checks. Timeout revalidates the process it started by creation ticks, kills through that owned Process handle rather than a process name, leaves evidence incomplete and disposes the process."
+    },
+    {
+      "name": "independent-mocks-native-parser-and-historical-failure-preservation",
+      "status": "passed",
+      "observation": "Independently executed pwsh -NoLogo -NoProfile -NonInteractive -File qa\\msix-appx-bridge.test.ps1: 29/29 focused assertions passed. The actual parent source parsed in PowerShell 7 and actual embedded native script parsed in Windows PowerShell 5.1. Native protocol execution substituted the Appx module with explicit mocks, and parent protocol execution substituted Process construction; no real Appx command was called locally. Covered identity/AllUsers rows, empty arrays, install/remove request binding, rejected requests, command errors, response mismatches/types, malformed JSON, stderr, exit status and owned timeout kill. Actual historical observations still have incomplete status/error 0x80131539 and exact unchanged SHA256 15d306ad00cae3bfa011c5dd0145940e498b6d2215e959770a15f0291920218f."
+    }
+  ],
+  "validation": [
+    {
+      "command": "pwsh -NoLogo -NoProfile -NonInteractive -File qa\\msix-appx-bridge.test.ps1",
+      "passed": 29,
+      "total": 29,
+      "exitCode": 0,
+      "log": "qa\\tank-appx-bridge-review-results.log",
+      "scope": "Mocked protocol plus native 5.1 and parent PowerShell AST only"
+    },
+    {
+      "command": "git diff --check; git diff --cached --check; exact-path QA ignore/untracked checks",
+      "status": "passed"
+    }
+  ],
+  "reviewedFiles": [
+    {
+      "path": "scripts\\windows-msix-runtime.ps1",
+      "bytes": 25835,
+      "sha256": "e08d643e9a826f013cd0d3903bbaeb0f1eefb54a7d647bafe2d4f2d858de25ee",
+      "lfCanonicalBytes": 25449,
+      "lfCanonicalSha256": "bdbdddf48aa8ffd5d51e57d3e776f523f12e79556d5950c86cb684e088a3bda5"
+    }
+  ],
+  "authorization": "SOURCE REVIEW APPROVE ONLY. Parent may commit only the reviewed runtime source file, excluding this report, and return the actual source hash for a new dedicated schema-3 full Tank approval child. Previous approval/candidates remain historical and cannot authorize changed source. Reserve this process report for that new approval child. Require genuine hosted execution of native inbox Appx operations and all exact-hash MSIX install/activation/rendered/offline/persistence/coexistence/data/uninstall/certificate-cleanup measurements before any installed acceptance or final delivery.",
+  "installedAcceptance": "UNEXECUTED",
+  "releaseIntegrity": "NOT VERIFIED",
+  "websitePublication": "NOT REQUESTED / NOT VERIFIED",
+  "storeSubmissionReadiness": "NOT VERIFIED",
+  "qaPolicy": "Reviewer mock runner, placeholder candidate path, historical input and output logs are ignored/untracked under root qa. Historical artifacts were read-only, not modified or reapproved. The source/index changes remain exactly the author's one source modification plus this authorized reviewer process metadata; no QA is staged/tracked.",
+  "limitations": "No real Appx module was imported/executed locally and no installer, SDK signer/MakeAppx, custom NSIS, package registration/activation, firewall mutation, original build, staging, commit, push or publication was performed. Mock/parser success does not establish the hosted native deployment platform or installed acceptance. No missing runtime evidence or final artifacts are fabricated."
+}

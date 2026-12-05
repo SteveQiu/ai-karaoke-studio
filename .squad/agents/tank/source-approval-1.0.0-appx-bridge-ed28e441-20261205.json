@@ -1,0 +1,47 @@
+{
+  "kind": "karaoke-release-evidence",
+  "scope": "exact-committed-native-appx-bridge-source-only-candidate-authorization",
+  "reviewer": { "identity": "Tank", "role": "independent-release-reviewer" },
+  "verdict": "APPROVE",
+  "status": "passed",
+  "passed": 3,
+  "total": 3,
+  "createdAt": "2026-12-05T14:04:23.636Z",
+  "sourceCommit": "ed28e4411c67351cb7696abf79c96531b8117dd4",
+  "sourceParent": "417f260ab17ea29b89b53b03724cb5e7a13f9fcb",
+  "branch": "main",
+  "packageVersion": "1.0.0",
+  "msixVersion": "1.0.0.0",
+  "target": "full",
+  "source": {
+    "sha256": "97813b0d0cb91369bcd2edcd1e261f295cbe298918e7108ace5e9a3d1a9e1bae",
+    "fileCount": 96
+  },
+  "checks": [
+    {
+      "name": "actual-reviewed-runtime-commit-and-lf-binding",
+      "status": "passed",
+      "observation": "Verified main HEAD ed28e4411c67351cb7696abf79c96531b8117dd4 has sole parent 417f260ab17ea29b89b53b03724cb5e7a13f9fcb and changes only scripts/windows-msix-runtime.ps1. Independently read its actual Git blob: 25449 canonical LF bytes, SHA256 bdbdddf48aa8ffd5d51e57d3e776f523f12e79556d5950c86cb684e088a3bda5. Physical checkout remains the exact reviewed 25835 CRLF bytes, SHA256 e08d643e9a826f013cd0d3903bbaeb0f1eefb54a7d647bafe2d4f2d858de25ee. Both representations match the unchanged independent precommit process report."
+    },
+    {
+      "name": "canonical-source-and-preserved-full-release-gates",
+      "status": "passed",
+      "observation": "Production snapshotProtectedCommit and snapshotProtectedSources passed canonical Git-object, index, physical file, safe-attribute, path/type and link gates: 96 files, aggregate 97813b0d0cb91369bcd2edcd1e261f295cbe298918e7108ace5e9a3d1a9e1bae. Compared every protected input against the prior reviewed OPC source: only the newly reviewed runtime file changes; all other approval, packaging, pre-hash isolated development-signing, OPC, artifact-verification, final acceptance and configuration gates remain byte-identical. Package and both lock root versions remain 1.0.0; full installer/MSIX metadata policy passes read-only verification."
+    },
+    {
+      "name": "independent-native-host-review-and-new-real-run-requirement",
+      "status": "passed",
+      "observation": "Bound Tank's independent three-check Neo runtime-host review: 29/29 focused mocked protocol assertions, native Windows PowerShell 5.1 and parent PowerShell 7 AST checks, owned-timeout kill, safe operation/response/UTF serialization and byte-identical historical failed observations. Five Appx operation sites use the absolute native x64 5.1 inbox module bridge; parent .NET Core ownership/runtime APIs remain unchanged. Prior source approval and run47496322828 candidate/incomplete runtime remain historical, never accepted or reused to authorize changed source."
+    }
+  ],
+  "priorIndependentReview": {
+    "path": ".squad/agents/tank/source-review-1.0.0-appx-bridge-precommit-20261205.json",
+    "sha256": "2b8ec5e99a028e4b8b6a6c7d19492b70ca33833078b9e08998d4731c1580665d"
+  },
+  "authorization": "Authorize only a genuinely new full 1.0.0 EXE plus 1.0.0.0 MSIX candidate from this exact source via explicit canonical approval/capability/immutable staging on authorized disposable hosted Windows. All original isolated pre-hash development-signing and exact-byte gates remain mandatory. Require another real SDK/NSIS/signing/structure/read-back run and genuine native Appx install/query/remove with all rendered, package identity, offline, restart/persistence, EXE coexistence, isolated data, uninstall and certificate/key cleanup observations. Only independent Tank exact-hash installed acceptance may authorize final artifacts. Reserve the immediate child of this fresh source approval for the eventual dedicated installed-acceptance attestation.",
+  "installedAcceptance": "UNEXECUTED",
+  "releaseIntegrity": "NOT VERIFIED",
+  "websitePublication": "NOT REQUESTED / NOT VERIFIED",
+  "storeSubmissionReadiness": "NOT VERIFIED",
+  "limitations": "Source-only candidate authorization. This commit binding used only Git/file hashing and production read-only source/metadata verifiers. No real Appx, installer/uninstaller, custom NSIS/stub/compiler, signer/MakeAppx, package activation, firewall mutation, build, publication or push occurred. Previous approvals and failed-run evidence are preserved. Mock/parser success is not native hosted deployment or runtime acceptance. No runtime QA is committed and no missing runtime evidence is fabricated."
+}

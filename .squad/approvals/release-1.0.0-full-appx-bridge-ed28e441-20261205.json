@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 3,
+  "kind": "karaoke-release-approval",
+  "reviewer": { "identity": "Tank", "role": "independent-release-reviewer" },
+  "verdict": "APPROVE",
+  "packageVersion": "1.0.0",
+  "msixVersion": "1.0.0.0",
+  "target": "full",
+  "branch": "main",
+  "targetCommit": "ed28e4411c67351cb7696abf79c96531b8117dd4",
+  "source": {
+    "sha256": "97813b0d0cb91369bcd2edcd1e261f295cbe298918e7108ace5e9a3d1a9e1bae",
+    "fileCount": 96
+  },
+  "evidence": [
+    {
+      "name": "independent-neo-native-appx-bridge-review",
+      "path": ".squad/agents/tank/source-review-1.0.0-appx-bridge-precommit-20261205.json",
+      "sha256": "2b8ec5e99a028e4b8b6a6c7d19492b70ca33833078b9e08998d4731c1580665d",
+      "status": "passed",
+      "passed": 3,
+      "total": 3,
+      "createdAt": "2026-12-05T08:16:11.344Z"
+    },
+    {
+      "name": "actual-runtime-commit-and-preserved-canonical-gates",
+      "path": ".squad/agents/tank/source-approval-1.0.0-appx-bridge-ed28e441-20261205.json",
+      "sha256": "03b68c3e9037d7975afd44a4c983c8ac21758b12a1f32a8ae8dae5308ef7ac0b",
+      "status": "passed",
+      "passed": 3,
+      "total": 3,
+      "createdAt": "2026-12-05T14:04:23.636Z"
+    }
+  ],
+  "createdAt": "2026-12-05T14:04:51.047Z",
+  "expiresAt": "2026-12-06T14:04:51.047Z"
+}
