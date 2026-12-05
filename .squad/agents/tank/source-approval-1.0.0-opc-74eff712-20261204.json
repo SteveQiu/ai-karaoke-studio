@@ -1,0 +1,47 @@
+{
+  "kind": "karaoke-release-evidence",
+  "scope": "exact-committed-opc-revision-source-only-candidate-authorization",
+  "reviewer": { "identity": "Tank", "role": "independent-release-reviewer" },
+  "verdict": "APPROVE",
+  "status": "passed",
+  "passed": 3,
+  "total": 3,
+  "createdAt": "2026-12-05T07:51:55.879Z",
+  "sourceCommit": "74eff7124a08a70a464a8e6902fe5ed685211caa",
+  "sourceParent": "b34ea4258355297f6cbd86f5b17b4775fa898c0a",
+  "branch": "main",
+  "packageVersion": "1.0.0",
+  "msixVersion": "1.0.0.0",
+  "target": "full",
+  "source": {
+    "sha256": "3fca76aeba360dca72da35c541a706e2f2f4a3fc402fa2b0d9ce930b2ba99da6",
+    "fileCount": 96
+  },
+  "checks": [
+    {
+      "name": "actual-reviewed-revision-commit-and-byte-binding",
+      "status": "passed",
+      "observation": "Verified actual main source commit 74eff7124a08a70a464a8e6902fe5ed685211caa has sole parent b34ea4258355297f6cbd86f5b17b4775fa898c0a and changes exactly scripts/windows-store-package.mjs and .github/workflows/windows-exe-candidate.yml. Independently read both Git blobs and physical files: exact hashes and byte counts match Tank's reviewed Neo revision. Source-review process evidence is bound to this actual commit, not an uncommitted or nonexistent source."
+    },
+    {
+      "name": "canonical-source-and-prior-gate-preservation",
+      "status": "passed",
+      "observation": "Production snapshotProtectedCommit and snapshotProtectedSources passed canonical Git-object, index, physical file, safe-attribute, path/type and link gates: 96 files, aggregate 3fca76aeba360dca72da35c541a706e2f2f4a3fc402fa2b0d9ce930b2ba99da6. Compared every protected input against initial reviewed source 6c1efc637dcc60f663d4c1dbe696c87257ba3f9d: only the newly reviewed OPC verifier differs; all other protected release/signing/acceptance/configuration gates remain byte-identical. The workflow change is separately bound by its exact reviewed hash and source commit. Package/lock root versions remain 1.0.0; full installer/MSIX metadata policy passes read-only verification."
+    },
+    {
+      "name": "independent-opc-review-and-fresh-real-run-requirement",
+      "status": "passed",
+      "observation": "Bound the independent three-check Neo revision review with its 66/66 focused tests, six embedded/workflow PowerShell parses, Microsoft OPC reader agreement, exact upstream ZIP metadata comparison, syntax/diff checks and 79/79 ignored/untracked QA gates. Correct Override precedence and Default fallback retain exact required MIME, duplicate/malformed/path/namespace rejection. Bounded sanitized diagnostics survive candidate failure. Prior b34ea425 approval and failed hosted run 47493618577 remain historical, never reused to approve changed bytes or installed acceptance."
+    }
+  ],
+  "priorIndependentReview": {
+    "path": ".squad/agents/tank/source-review-1.0.0-opc-precommit-20261204.json",
+    "sha256": "114bc67d6a1afd493452d0a87c54407b273ca3a7a5f2bc6f4234430ed180301d"
+  },
+  "authorization": "Authorize only a genuinely new full 1.0.0 EXE plus 1.0.0.0 MSIX candidate from this exact source through explicit canonical approval/capability/immutable-staging packaging on authorized disposable hosted Windows. All original pre-hash isolated development-signing and exact-candidate gates remain mandatory. Require another actual SDK/NSIS/signing/verification run, exact EXE/MSIX artifacts/provenance, complete real rendered/runtime evidence and independent Tank installed acceptance with certificate/key cleanup before final promotion. Reserve the immediate child of this fresh source approval for eventual dedicated installed-acceptance attestation. No automatic approval discovery, packaging, runtime acceptance, publication or certification is inferred.",
+  "installedAcceptance": "UNEXECUTED",
+  "releaseIntegrity": "NOT VERIFIED",
+  "websitePublication": "NOT REQUESTED / NOT VERIFIED",
+  "storeSubmissionReadiness": "NOT VERIFIED",
+  "limitations": "Source-only authorization. Verification performed only Git/file hashing and production read-only source/metadata gates. No local custom NSIS/stub/compiler, signer/MakeAppx, installer/uninstaller, MSIX registration/activation, firewall mutation, build or publication occurred. Prior source approvals and raw failed-run evidence are preserved. No runtime QA is committed and no missing runtime evidence is fabricated."
+}

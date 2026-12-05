@@ -1,0 +1,84 @@
+{
+  "kind": "karaoke-release-evidence",
+  "scope": "precommit-independent-opc-revision-source-review-only",
+  "reviewer": {
+    "identity": "Tank",
+    "role": "independent-release-reviewer"
+  },
+  "verdict": "APPROVE",
+  "status": "passed",
+  "passed": 3,
+  "total": 3,
+  "createdAt": "2026-12-05T07:50:21.361Z",
+  "baseCommit": "b34ea4258355297f6cbd86f5b17b4775fa898c0a",
+  "sourceCommit": null,
+  "sourceApprovalIssued": false,
+  "packageVersion": "1.0.0",
+  "msixVersion": "1.0.0.0",
+  "target": "full",
+  "revisionOwner": "Neo",
+  "priorFailureRun": "47493618577",
+  "defects": [],
+  "checks": [
+    {
+      "name": "opc-effective-types-and-strict-metadata-validation",
+      "status": "passed",
+      "observation": "Reviewed the exact two-file Neo revision. Content-type validation resolves a normalized per-part Override before a case-insensitive extension Default, then requires the exact manifest and block-map MIME types. Wrong effective types, missing types, duplicate/conflicting defaults and overrides, noncanonical/unsafe part names, malformed MIME/attributes/XML, wrong roots/namespaces, unknown/nested declarations and DTDs remain rejected. Existing identity, block-map, payload, signature-record and exact-artifact gates are unchanged."
+    },
+    {
+      "name": "bounded-safe-failed-candidate-diagnostic-retention",
+      "status": "passed",
+      "observation": "The production verifier limits content-types metadata to 1 MiB, diagnoses only sanitized root/declaration metadata, bounds declarations to 16 and each value to 256 printable ASCII characters plus a truncation marker, and omits XML text, comments, payload and extra attributes. Failure diagnostics are forwarded with a fixed prefix. Workflow exact-path ignore/untracked/ownership gates and its diagnostic output are established before packaging, and always-on retention depends on that diagnostic output rather than completed candidate output. No tracked QA or ignored-helper dependency was introduced."
+    },
+    {
+      "name": "independent-real-fixture-source-regressions-and-parser-checks",
+      "status": "passed",
+      "observation": "Independently executed node --test qa\\msix-packaging.test.mjs: 66/66 passed, zero failed/skipped. Executed node qa\\msix-content-types-ast.mjs: all six embedded/workflow PowerShell scripts parsed, the Microsoft System.IO.Packaging reader confirmed SDK-format Default/Override effective types, and failed-candidate diagnostic retention wiring passed. Independently opened the SHA256-pinned Microsoft TestLinux.msix fixture read-only and verified its actual ZIP [Content_Types].xml exactly matches the local XML reused by tests. Node syntax and staged/unstaged diff checks passed. These package-format fixtures are not current release packaging or installed acceptance."
+    }
+  ],
+  "validation": [
+    {
+      "command": "node --test qa\\msix-packaging.test.mjs",
+      "passed": 66,
+      "total": 66,
+      "failed": 0,
+      "skipped": 0,
+      "exitCode": 0,
+      "log": "qa\\tank-opc-review-results.tap"
+    },
+    {
+      "command": "node qa\\msix-content-types-ast.mjs",
+      "parsedScripts": 6,
+      "exitCode": 0,
+      "log": "qa\\tank-opc-ast-results.log"
+    },
+    {
+      "command": "Read-only ZIP inspection of actual Microsoft TestLinux.msix versus local metadata XML",
+      "status": "passed",
+      "fixtureSha256": "cafb40fcc7317e256edf6cd6da050ef4c0f6e7ae07234d9759b412f2c507de32"
+    },
+    {
+      "command": "node --check scripts\\windows-store-package.mjs; git diff --check; git diff --cached --check",
+      "status": "passed"
+    }
+  ],
+  "reviewedFiles": [
+    {
+      "path": "scripts\\windows-store-package.mjs",
+      "bytes": 15993,
+      "sha256": "1b56dbd4b31242af14c8e434b81b2c3ec0bdf05f32a8752b7731b18a00cdb0b0"
+    },
+    {
+      "path": ".github\\workflows\\windows-exe-candidate.yml",
+      "bytes": 35952,
+      "sha256": "36038262e89e4287e31170a39a905e23920536f03bc5c01ab68b4b2ad340684c"
+    }
+  ],
+  "authorization": "SOURCE REVIEW APPROVE ONLY. Parent may commit exactly these two reviewed source paths, excluding this report, and return the actual source hash for a new dedicated schema-3 Tank approval child. Existing b34ea425 approval remains historical and cannot authorize changed source bytes. Reserve this process report for that new approval child. Require another genuine hosted canonical packaging/signing/verification run and independent exact-hash installed acceptance before final delivery.",
+  "installedAcceptance": "UNEXECUTED",
+  "releaseIntegrity": "NOT VERIFIED",
+  "websitePublication": "NOT REQUESTED / NOT VERIFIED",
+  "storeSubmissionReadiness": "NOT VERIFIED",
+  "qaPolicy": "Reviewer tests, upstream/synthetic fixtures and output logs are ignored/untracked under root qa. Existing fixture paths were preserved. No source edits, staging, commit, push or tracked QA were performed by this review. This report is authorized source-review process metadata, not runtime QA.",
+  "limitations": "No installer/uninstaller, custom NSIS compiler/stub, signer/MakeAppx, package registration/activation, firewall mutation, original build or publication was executed locally. Prior run failure and real upstream metadata do not establish current candidate validity or runtime acceptance. No final artifact or missing runtime evidence is fabricated."
+}
