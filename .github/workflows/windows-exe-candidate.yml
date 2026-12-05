@@ -100,11 +100,24 @@ jobs:
             throw 'Dependency diagnostic path is tracked or already exists.'
           }
           "diagnostic=$diagnostic" >> $env:GITHUB_OUTPUT
+          $typesDiagnostic = 'qa\msix-content-types-diagnostic.log'
+          $ignored = @(git check-ignore -v -- $typesDiagnostic)
+          if ($LASTEXITCODE -ne 0 -or $ignored.Count -ne 1 -or ($ignored[0] -split "`t", 2)[0] -match ':!') {
+            throw 'MSIX content-types diagnostic path is not positively ignored.'
+          }
+          $tracked = @(git ls-files -- $typesDiagnostic)
+          if ($LASTEXITCODE -ne 0 -or $tracked.Count -or (Test-Path -LiteralPath $typesDiagnostic)) {
+            throw 'MSIX content-types diagnostic path is tracked or already exists.'
+          }
+          "types_diagnostic=$typesDiagnostic" >> $env:GITHUB_OUTPUT
           npm run release -- "--approval=$env:APPROVAL_PATH" "--target=$env:RELEASE_TARGET" 2>&1 | ForEach-Object {
             $line = "$_"
             Write-Output $line
             if ($line.StartsWith('DEPENDENCY_SNAPSHOT_DELTA ', [StringComparison]::Ordinal)) {
               Add-Content -LiteralPath $diagnostic -Value $line
+            }
+            if ($line.StartsWith('MSIX_CONTENT_TYPES_DIAGNOSTIC ', [StringComparison]::Ordinal)) {
+              Add-Content -LiteralPath $typesDiagnostic -Value $line
             }
           }
           $candidateExit = $LASTEXITCODE
@@ -485,6 +498,14 @@ jobs:
         with:
           name: windows-${{ inputs.target }}-dependency-delta-${{ github.run_id }}
           path: ${{ steps.candidate.outputs.diagnostic }}
+          if-no-files-found: ignore
+          retention-days: 1
+      - name: Retain bounded MSIX content-types diagnostics even without an accepted candidate
+        if: always() && steps.candidate.outputs.types_diagnostic != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-${{ inputs.target }}-msix-content-types-${{ github.run_id }}
+          path: ${{ steps.candidate.outputs.types_diagnostic }}
           if-no-files-found: ignore
           retention-days: 1
       - name: Retain complete candidate, provenance, SHA256SUMS and payload inventory

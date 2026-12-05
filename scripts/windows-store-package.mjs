@@ -145,12 +145,93 @@ try {
       throw 'MSIX member missing from block map'
     }
   }
-  $types=ReadXml $entries['[Content_Types].xml']
-  if($types.DocumentElement.NamespaceURI -cne 'http://schemas.openxmlformats.org/package/2006/content-types' -or
-     !($types.Types.Override | Where-Object {$_.PartName -ceq '/AppxManifest.xml' -and
-       $_.ContentType -ceq 'application/vnd.ms-appx.manifest+xml'}) -or
-     !($types.Types.Override | Where-Object {$_.PartName -ceq '/AppxBlockMap.xml' -and
-       $_.ContentType -ceq 'application/vnd.ms-appx.blockmap+xml'})){throw 'Invalid MSIX content types'}
+  $types=$null
+  try {
+    if($entries['[Content_Types].xml'].Length -gt 1048576){throw 'Oversized MSIX content types'}
+    $types=ReadXml $entries['[Content_Types].xml']
+    $root=$types.DocumentElement
+    $typeNamespace='http://schemas.openxmlformats.org/package/2006/content-types'
+    if($root.LocalName -cne 'Types' -or $root.NamespaceURI -cne $typeNamespace){throw 'Invalid content-types root'}
+    foreach($attr in $root.Attributes) {
+      if($attr.NamespaceURI -cne 'http://www.w3.org/2000/xmlns/'){throw 'Invalid content-types root attribute'}
+    }
+    $defaults=[Collections.Generic.Dictionary[string,string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $overrides=[Collections.Generic.Dictionary[string,string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach($node in $root.ChildNodes) {
+      if($node.NodeType -in @('Whitespace','SignificantWhitespace','Comment')){continue}
+      if($node.NodeType -ne 'Element' -or $node.NamespaceURI -cne $typeNamespace -or
+         $node.LocalName -cnotin @('Default','Override')){throw 'Invalid content-types declaration'}
+      $keyName=if($node.LocalName -ceq 'Default'){'Extension'}else{'PartName'}
+      $attributes=@($node.Attributes | Where-Object {$_.NamespaceURI -cne 'http://www.w3.org/2000/xmlns/'})
+      if($attributes.Count -ne 2 -or !$node.HasAttribute($keyName) -or !$node.HasAttribute('ContentType') -or
+         @($attributes | Where-Object {$_.NamespaceURI -ne '' -or $_.Name -cnotin @($keyName,'ContentType')}).Count -or
+         @($node.ChildNodes | Where-Object {$_.NodeType -notin @('Whitespace','SignificantWhitespace','Comment')}).Count) {
+        throw 'Malformed content-types declaration'
+      }
+      $key=$node.GetAttribute($keyName);$mime=$node.GetAttribute('ContentType')
+      if($mime -cnotmatch '^[A-Za-z0-9!#$%&''*+.^_\\x60|~-]+/[A-Za-z0-9!#$%&''*+.^_\\x60|~-]+$') {
+        throw 'Malformed content-type MIME'
+      }
+      if($keyName -ceq 'Extension') {
+        if(!$key -or $key -match '[./\\\\%:?#\\s\\x00-\\x1f]'){throw 'Malformed content-type extension'}
+        if($defaults.ContainsKey($key)){throw 'Duplicate content-type Default'}
+        $defaults.Add($key,$mime)
+      } else {
+        if(!$key.StartsWith('/') -or $key -match '[\\\\:?#\\s\\x00-\\x1f]' -or
+           $key -match '%(?![0-9A-Fa-f]{2})|%2f|%5c'){throw 'Malformed content-type part name'}
+        $uri=[Uri]::new($key,[UriKind]::Relative)
+        $safe=[Uri]::new($uri.GetComponents([UriComponents]::SerializationInfoString,[UriFormat]::SafeUnescaped),[UriKind]::Relative)
+        $canonical=$safe.GetComponents([UriComponents]::SerializationInfoString,[UriFormat]::UriEscaped)
+        if(![string]::Equals($canonical,$key,[StringComparison]::OrdinalIgnoreCase)) {
+          throw 'Noncanonical content-type part name'
+        }
+        $part=[Uri]::UnescapeDataString($key.Substring(1))
+        if($part -match '(^/|[\\\\:\\x00-\\x1f]|(^|/)\\.{1,2}(/|$))' -or
+           ($part.Split('/') | Where-Object {!$_ -or $_ -match '[. ]$'})){throw 'Malformed content-type part name'}
+        if($overrides.ContainsKey($part)){throw 'Duplicate content-type Override'}
+        $overrides.Add($part,$mime)
+      }
+    }
+    # OPC resolves a per-part Override first, then the case-insensitive extension Default.
+    # Microsoft's MSIX ContentTypeWriter uses Default xml for the manifest and an Override for the block map.
+    $requiredTypes=@{
+      'AppxManifest.xml'='application/vnd.ms-appx.manifest+xml'
+      'AppxBlockMap.xml'='application/vnd.ms-appx.blockmap+xml'
+    }
+    foreach($part in $requiredTypes.Keys) {
+      $extension=[IO.Path]::GetExtension($part).Substring(1);$effective=$null
+      if($overrides.ContainsKey($part)){$effective=$overrides[$part]}
+      elseif($defaults.ContainsKey($extension)){$effective=$defaults[$extension]}
+      if($effective -cne $requiredTypes[$part]){throw "Invalid effective content type for $part"}
+    }
+  } catch {
+    # Only bounded XML metadata is emitted: no payload bytes, filesystem paths, XML text or extra attributes.
+    function SafeTypeValue([string]$value) {
+      $value=$value -replace '[^\\x20-\\x7e]','?'
+      if($value.Length -gt 256){return $value.Substring(0,256)+'[truncated]'}
+      return $value
+    }
+    $declarations=@()
+    if($types) {
+      $nodes=@($types.DocumentElement.ChildNodes | Where-Object {$_.NodeType -eq 'Element'})
+      $declarations=@($nodes | Select-Object -First 16 | ForEach-Object {
+        [ordered]@{
+          element=(SafeTypeValue $_.LocalName);namespace=(SafeTypeValue $_.NamespaceURI)
+          Extension=(SafeTypeValue $_.GetAttribute('Extension'))
+          PartName=(SafeTypeValue $_.GetAttribute('PartName'))
+          ContentType=(SafeTypeValue $_.GetAttribute('ContentType'))
+        }
+      })
+    }
+    $diagnostic=[ordered]@{
+      bytes=$entries['[Content_Types].xml'].Length;parsed=[bool]$types
+      root=if($types){SafeTypeValue $types.DocumentElement.LocalName}else{''}
+      namespace=if($types){SafeTypeValue $types.DocumentElement.NamespaceURI}else{''}
+      declarationCount=if($types){$nodes.Count}else{0};declarations=$declarations
+    }
+    Write-Output ('MSIX_CONTENT_TYPES_DIAGNOSTIC '+($diagnostic | ConvertTo-Json -Depth 4 -Compress))
+    throw
+  }
   $assets=$true
   foreach($n in @('assets/StoreLogo.png','assets/Square150x150Logo.png','assets/Square44x44Logo.png','assets/Wide310x150Logo.png')) {
     if(!$entries.ContainsKey($n) -or $entries[$n].Length -le 0){$assets=$false}
@@ -178,7 +259,13 @@ try {
     child.stdout.on('data', chunk => { stdout += chunk })
     child.stderr.on('data', chunk => { stderr += chunk })
     child.on('error', reject)
-    child.on('close', code => code === 0 ? resolve(stdout) : reject(new Error(`MSIX inspection failed: ${stderr.trim()}`)))
+    child.on('close', code => {
+      if (code === 0) return resolve(stdout)
+      for (const line of stdout.split(/\r?\n/)) {
+        if (line.startsWith('MSIX_CONTENT_TYPES_DIAGNOSTIC ')) console.error(line)
+      }
+      reject(new Error(`MSIX inspection failed: ${stderr.trim()}`))
+    })
   })
   const actual = JSON.parse(output.trim())
   assertMsixIdentity(actual, pkg, version)
