@@ -1,0 +1,109 @@
+{
+  "kind": "karaoke-release-evidence",
+  "scope": "precommit-independent-scoped-offline-isolation-source-review-only",
+  "reviewer": { "identity": "Tank", "role": "independent-release-reviewer" },
+  "verdict": "REJECT",
+  "status": "failed",
+  "createdAt": "2026-12-05T15:26:32.698Z",
+  "baseCommit": "97be2cd38243e2c373a04702f9df1020f90e98d8",
+  "sourceCommit": null,
+  "sourceApprovalIssued": false,
+  "packageVersion": "1.0.0",
+  "msixVersion": "1.0.0.0",
+  "target": "full",
+  "revisionOwner": "Apoc",
+  "recommendedRevisionOwner": "Trinity",
+  "priorFailureRun": "47528607428",
+  "defects": [
+    {
+      "path": "scripts\\windows-msix-runtime.ps1",
+      "lines": [769, 782],
+      "severity": "blocking",
+      "problem": "The final restarted packaged process has no target-bound negative network measurement. The only native-host denial is before installation (line 686); the only actual packaged-app denial is before the restart (line 743). The restart/end phase records effective filters and control-plane transport only, then marks msixOffline measured. This does not implement the explicitly requested direct denial before acceptance and at the end, and filter readback alone cannot establish enforcement on the newly activated process.",
+      "requiredRevision": "Preserve the initial positive/negative controls and pristine offline first activation. After the actual offline restart, before setting msixOffline measured, revalidate the owned current package process and execute another actual package CDP probe requiring success=false and netError=-138. Execute another exact native install-host probe requiring AccessDenied. Retain both final observations with their process/artifact binding, then require the watchdog, scoped filters and runner/API controls. Any missing, successful, generic-failure or wrongly bound final probe must leave offline/overall observations incomplete. Add focused mocked regression cases enforcing final probe ordering and failures; do not substitute static filter readback or synthetic runtime acceptance."
+    }
+  ],
+  "checks": [
+    {
+      "name": "scoped-targets-and-preserved-control-plane",
+      "status": "passed-source-review-only",
+      "observation": "Reviewed all five revision files and the focused mocks. The former blanket outbound block is replaced with exact native host, executable/service pairs, enumerated candidate and installed app executables, and derived package SID targets. Existing default firewall policies are not changed. Runner and current PowerShell paths are explicitly excluded. Native host and actual package initial positive/AccessDenied negative controls are present; the separate positive profile does not prime the first offline profile. Control evidence is explicitly exact-run HTTPS/API status and existing owned runner TLS transport, not a captured heartbeat or proof of live WFP enforcement."
+    },
+    {
+      "name": "owned-independent-watchdog-and-failure-gates",
+      "status": "passed-source-review-only",
+      "observation": "The separate SYSTEM scheduled watchdog is armed before mutation and binds its owned task/rule group, receipt token, source hash and parent/runner identities. Planned rules and original profile enable states are restored with a separately written cleanup receipt. Runtime requires successful requested rollback, absent owned rules/task and restored profile states; workflow and final acceptance verifier now require msixIsolationCleanup. Native Appx 5.1 bridge and source/artifact/certificate gates are retained. Real scheduled-task execution, firewall enforcement, service traffic isolation, watchdog rollback and runner continuity remain unexecuted."
+    },
+    {
+      "name": "focused-independent-local-validation",
+      "status": "passed",
+      "observation": "58 scoped-isolation/watchdog/control-plane mocked and AST assertions and 10 CDP/final-cleanup-gate mocks passed independently. Both changed JavaScript modules parsed successfully; staged/unstaged diff whitespace checks passed. Existing tests check initial probe presence and cleanup, but do not exercise the missing final restarted-process denial gate."
+    },
+    {
+      "name": "direct-target-denial-at-end-of-offline-interval",
+      "status": "failed",
+      "observation": "All Probe-InstallHost and Probe-PackagedApp call sites were inspected. No negative probe is invoked in msixRestartPersistence or between finalFilters and the msixOffline measured assignment."
+    }
+  ],
+  "validation": [
+    {
+      "command": "pwsh -NoLogo -NoProfile -NonInteractive -File qa\\apoc-scoped-isolation.ps1",
+      "passed": 58,
+      "total": 58,
+      "exitCode": 0,
+      "log": "qa\\tank-scoped-isolation-review.log",
+      "scope": "Mocked source functions and embedded watchdog plus PowerShell AST only"
+    },
+    {
+      "command": "node qa\\apoc-isolation-network.cjs",
+      "passed": 10,
+      "total": 10,
+      "exitCode": 0,
+      "log": "qa\\tank-isolation-network-review.log",
+      "scope": "Actual CDP helper with mocked network/WebSocket/files and acceptance cleanup gate"
+    },
+    {
+      "command": "node --check scripts\\capture-release-ui.mjs; node --check scripts\\release-artifact-verification.mjs; git diff --check; git diff --cached --check",
+      "status": "passed"
+    }
+  ],
+  "reviewedFiles": [
+    {
+      "path": "scripts\\windows-msix-runtime.ps1",
+      "bytes": 53345,
+      "sha256": "ce932dfa4dc405bd11ee5dbaf25268795eee39be0e359f71f05d34923b811c01",
+      "lfCanonicalSha256": "34ab200435d4d490e46cdbe973ad36d3a836dccc7c1ceb26dea95f6b50f71f04"
+    },
+    {
+      "path": "scripts\\capture-release-ui.mjs",
+      "bytes": 3193,
+      "sha256": "87e3117739c6196835f4514f13e0e66f7826c97c8c6d16d4f38eb37b40cff951",
+      "lfCanonicalSha256": "87e3117739c6196835f4514f13e0e66f7826c97c8c6d16d4f38eb37b40cff951"
+    },
+    {
+      "path": "scripts\\release-artifact-verification.mjs",
+      "bytes": 66435,
+      "sha256": "65c365957d43b4a58bb02cd9318016486573963d8f82c0db497de56a2519b035",
+      "lfCanonicalSha256": "65c365957d43b4a58bb02cd9318016486573963d8f82c0db497de56a2519b035"
+    },
+    {
+      "path": ".github\\workflows\\windows-exe-candidate.yml",
+      "bytes": 36000,
+      "sha256": "4a799d8b5e7bdb5afff1a387d308f9ba7c26cd312928635ee96d9e9f105e9ccf",
+      "lfCanonicalSha256": "4a799d8b5e7bdb5afff1a387d308f9ba7c26cd312928635ee96d9e9f105e9ccf"
+    },
+    {
+      "path": ".squad\\skills\\full-windows-store-release\\SKILL.md",
+      "bytes": 37127,
+      "sha256": "9aa90ae7f60403c30e908a9e0ac712a47268da39cbc7464c81b78bcb4399cbfe",
+      "lfCanonicalSha256": "9aa90ae7f60403c30e908a9e0ac712a47268da39cbc7464c81b78bcb4399cbfe"
+    }
+  ],
+  "authorization": "REJECT SOURCE REVISION. Do not commit this revision for packaging approval or reuse historical approval for changed bytes. Apoc joins Switch and Neo in the offline-isolation artifact author lockout; recommend distinct author Trinity for the focused final denial-gate correction. Preserve historical failed-run evidence and all existing approvals. Require fresh independent source review, actual source commit and dedicated fresh approval before another real hosted packaging/runtime run.",
+  "installedAcceptance": "UNEXECUTED",
+  "releaseIntegrity": "NOT VERIFIED",
+  "websitePublication": "NOT REQUESTED / NOT VERIFIED",
+  "storeSubmissionReadiness": "NOT VERIFIED",
+  "qaPolicy": "Exact mock scripts, placeholder/input/state/temporary/output paths were checked ignored and untracked before execution. Reviewer logs remain only in ignored root qa. This file is authorized Tank source-review process metadata, not a runtime test/fixture/report or acceptance. No QA was staged or tracked and the existing index was preserved.",
+  "limitations": "No real installer, Appx deployment, package activation, firewall change, scheduled task, signing, packaging, original build, staging, commit, push or publication was performed. Mock success does not establish installed acceptance, live WFP enforcement, service-originated traffic denial, actual watchdog restoration, runner heartbeat continuity or final delivery. Historical archives were neither changed nor reapproved."
+}

@@ -1,0 +1,112 @@
+{
+  "kind": "karaoke-release-evidence",
+  "scope": "precommit-independent-scoped-offline-and-final-denial-source-review-only",
+  "reviewer": { "identity": "Tank", "role": "independent-release-reviewer" },
+  "verdict": "APPROVE",
+  "status": "passed",
+  "passed": 4,
+  "total": 4,
+  "createdAt": "2026-12-05T15:35:50.686Z",
+  "baseCommit": "97be2cd38243e2c373a04702f9df1020f90e98d8",
+  "sourceCommit": null,
+  "sourceApprovalIssued": false,
+  "packageVersion": "1.0.0",
+  "msixVersion": "1.0.0.0",
+  "target": "full",
+  "revisionOwner": "Trinity",
+  "documentationConsistencyOwner": "parent",
+  "priorFailureRun": "47528607428",
+  "supersededReview": ".squad\\agents\\tank\\source-review-1.0.0-scoped-isolation-precommit-20261205.json",
+  "defects": [],
+  "checks": [
+    {
+      "name": "retained-scoped-isolation-and-owned-watchdog",
+      "status": "passed",
+      "observation": "The independently reviewed program/service/package-SID scoping, runner/current-pwsh exclusion, pristine first-offline profile, initial native/package positive and explicit denial controls, separately armed SYSTEM watchdog and mandatory owned rollback remain in place. The unchanged CDP helper and workflow match the previous reviewed physical hashes exactly. No blanket/default outbound policy is introduced. Deployment-service filter readback is not injected service traffic; exact-run API status and owned runner TLS transport are not captured heartbeat packets."
+    },
+    {
+      "name": "actual-final-restarted-process-and-native-host-denial-gates",
+      "status": "passed",
+      "observation": "Measure-FinalIsolation is invoked after actual offline restart, rendered capture and persistence validation, before msixOffline can be measured. It binds the current owned restarted package process, requires a later process than the first offline activation, actual CDP success=false/netError=-138, and an exact native Windows PowerShell 5.1 host with connected=false/AccessDenied/WSA10013 and matching online-positive executable hash/address/port. It retains final probe observations and exact artifact/source binding, checks unchanged first-activation/pre/post effective filters and current process identity, requires fresh watchdog/filter and control-plane checks, and records completion only after success. Exceptions leave restart/offline incomplete. Initial probes are preserved."
+    },
+    {
+      "name": "recorded-evidence-final-verifier-and-compatibility",
+      "status": "passed",
+      "observation": "Full MSIX acceptance now requires complete, error-free, exact-artifact/source-bound raw observations.msix and finalDenial, measured offline/restart/cleanup outcomes, final probe times within the offline/runtime interval, later restarted package identity, native process creation in the final interval, strict denied result types/codes, matching native positive-control identity/hash/address, unchanged scoped filters and package SID. Missing or wrong final records fail closed even when passed check labels exist. EXE-only acceptance remains unchanged. Development-signing identity, exact candidate hashing, certificate cleanup and Store/public-trust limitations are unchanged."
+    },
+    {
+      "name": "independent-targeted-mocks-parser-and-documentation",
+      "status": "passed",
+      "observation": "Executed 32 current final-restart mocked cases and 48 current final recorded-evidence verifier cases independently, including missing/wrong/successful/generic/string-type denials, stale/wrong process identity, changed filters, failed watchdog/control plane, ordering, incomplete raw checks and EXE-only compatibility. Current parent source and actual embedded native TCP probe parse successfully in Windows PowerShell 5.1; changed JavaScript syntax and both diff checks pass. Previous independent scoped-watchdog/CDP review passed 58+10 cases before the focused Trinity repair; these are prior review evidence, not claimed as rerun on current bytes. Read the narrow README diff: it accurately replaces singular outbound-block wording and preserves signing/Store/no-public-trust text. README-only changes require no extra tests."
+    }
+  ],
+  "validation": [
+    {
+      "command": "pwsh -NoLogo -NoProfile -NonInteractive -File qa\\trinity-final-denial.ps1",
+      "passed": 32,
+      "total": 32,
+      "exitCode": 0,
+      "log": "qa\\tank-final-denial-ps-review.log",
+      "scope": "Actual extracted restart/measurement source with mocked host, package, filters and control plane"
+    },
+    {
+      "command": "node qa\\trinity-final-denial.cjs",
+      "passed": 48,
+      "total": 48,
+      "exitCode": 0,
+      "log": "qa\\tank-final-denial-verifier-review.log",
+      "scope": "Final verifier synthetic rejection fixtures and EXE-only compatibility, not installed acceptance"
+    },
+    {
+      "command": "Windows PowerShell 5.1 Parser.ParseInput of current runtime source and actual Probe-InstallHost embedded command; node --check scripts\\capture-release-ui.mjs; node --check scripts\\release-artifact-verification.mjs; git diff --check; git diff --cached --check",
+      "status": "passed",
+      "note": "The first native-parser extraction used a wildcard pattern containing unescaped brackets and found no body. Corrected the reviewer selector to literal Contains; actual native source parsed successfully. No production repair or execution was needed."
+    }
+  ],
+  "reviewedFiles": [
+    {
+      "path": "scripts\\windows-msix-runtime.ps1",
+      "bytes": 56329,
+      "sha256": "6c49e2c0b70f0b1fca8d6b462cfe64f53025703421101f3e0e5a6df471d21e81",
+      "lfCanonicalBytes": 55473,
+      "lfCanonicalSha256": "2f5b46ba5f6aab0aa9491db69efb16a711778f718126a2c4f8130f148cca020a"
+    },
+    {
+      "path": "scripts\\capture-release-ui.mjs",
+      "bytes": 3193,
+      "sha256": "87e3117739c6196835f4514f13e0e66f7826c97c8c6d16d4f38eb37b40cff951",
+      "lfCanonicalSha256": "87e3117739c6196835f4514f13e0e66f7826c97c8c6d16d4f38eb37b40cff951"
+    },
+    {
+      "path": "scripts\\release-artifact-verification.mjs",
+      "bytes": 71336,
+      "sha256": "d16129825512ef33f0aba38d22e3fa4ff07b4f208ea9ca67e150f092305c73a6",
+      "lfCanonicalSha256": "d16129825512ef33f0aba38d22e3fa4ff07b4f208ea9ca67e150f092305c73a6"
+    },
+    {
+      "path": ".github\\workflows\\windows-exe-candidate.yml",
+      "bytes": 36000,
+      "sha256": "4a799d8b5e7bdb5afff1a387d308f9ba7c26cd312928635ee96d9e9f105e9ccf",
+      "lfCanonicalSha256": "4a799d8b5e7bdb5afff1a387d308f9ba7c26cd312928635ee96d9e9f105e9ccf"
+    },
+    {
+      "path": ".squad\\skills\\full-windows-store-release\\SKILL.md",
+      "bytes": 37850,
+      "sha256": "051b7ad8d7ba270a740499eeb88e4616552cc21a249bda9789e961165aeb6fba",
+      "lfCanonicalSha256": "051b7ad8d7ba270a740499eeb88e4616552cc21a249bda9789e961165aeb6fba"
+    },
+    {
+      "path": "README.md",
+      "bytes": 58889,
+      "sha256": "e2287438cc66cccd8cb7b21f06ecde40b1152a95475d8baa9f34e5a4fb6aa638",
+      "lfCanonicalSha256": "e2287438cc66cccd8cb7b21f06ecde40b1152a95475d8baa9f34e5a4fb6aa638"
+    }
+  ],
+  "authorization": "SOURCE REVIEW APPROVE ONLY. Parent may commit exactly the six reviewed source paths, excluding both Tank process reports and all QA, then return the actual source commit for independent blob/aggregate verification and a dedicated fresh schema-3 full approval child. This report issues no approval for an uncommitted source. Preserve the rejection report and historical approvals/failed-run evidence. A fresh real hosted full packaging/runtime run and independently reviewed exact-hash installed acceptance remain mandatory before final delivery.",
+  "installedAcceptance": "UNEXECUTED",
+  "releaseIntegrity": "NOT VERIFIED",
+  "websitePublication": "NOT REQUESTED / NOT VERIFIED",
+  "storeSubmissionReadiness": "NOT VERIFIED",
+  "qaPolicy": "Current mock inputs, synthetic result output and reviewer logs were gated ignored/untracked under root qa before execution. This is authorized source-review process metadata, not a runtime acceptance report. The existing index is preserved and no QA is staged/tracked.",
+  "limitations": "No installer, Appx deployment, package activation, firewall mutation, scheduled task, real network-denial measurement, signing, packaging, original build, staging, commit, push or publication was performed. Actual WFP enforcement, deployment-service isolation, runner continuity and owned watchdog restoration remain unexecuted. Mock/source approval is neither installed acceptance, final artifact delivery, public trusted signing nor Store certification."
+}

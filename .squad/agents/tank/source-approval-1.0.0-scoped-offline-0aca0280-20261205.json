@@ -1,0 +1,85 @@
+{
+  "kind": "karaoke-release-evidence",
+  "scope": "exact-committed-scoped-offline-final-denial-source-only-candidate-authorization",
+  "reviewer": { "identity": "Tank", "role": "independent-release-reviewer" },
+  "verdict": "APPROVE",
+  "status": "passed",
+  "passed": 3,
+  "total": 3,
+  "createdAt": "2026-12-05T15:38:35.347Z",
+  "sourceCommit": "0aca02801dde532b34cfaca862d12df89e2d099a",
+  "sourceParent": "97be2cd38243e2c373a04702f9df1020f90e98d8",
+  "branch": "main",
+  "packageVersion": "1.0.0",
+  "msixVersion": "1.0.0.0",
+  "target": "full",
+  "source": {
+    "sha256": "e6f067251ceaf179dedf72686af534a70622bbc7c2bad16f773dab4503550ff5",
+    "fileCount": 96
+  },
+  "checks": [
+    {
+      "name": "actual-six-path-source-commit-and-lf-binding",
+      "status": "passed",
+      "observation": "Independently verified actual main HEAD 0aca02801dde532b34cfaca862d12df89e2d099a has sole parent 97be2cd38243e2c373a04702f9df1020f90e98d8 and changes exactly the six approved source/docs paths. Read every actual committed blob and physical checkout; each SHA256 matches the independent current APPROVE process report. Runtime is 55473 committed LF bytes/hash 2f5b46ba5f6aab0aa9491db69efb16a711778f718126a2c4f8130f148cca020a and 56329 physical CRLF bytes/hash 6c49e2c0b70f0b1fca8d6b462cfe64f53025703421101f3e0e5a6df471d21e81. Workflow is separately exact-blob-bound, SHA256 4a799d8b5e7bdb5afff1a387d308f9ba7c26cd312928635ee96d9e9f105e9ccf."
+    },
+    {
+      "name": "canonical-aggregate-and-preserved-release-policies",
+      "status": "passed",
+      "observation": "Production snapshotProtectedCommit and snapshotProtectedSources independently passed and matched: 96 protected files, aggregate e6f067251ceaf179dedf72686af534a70622bbc7c2bad16f773dab4503550ff5. Compared every protected file with the source parent: only README, full-release skill, capture helper, release verifier and MSIX runtime change; all are exactly reviewed inputs. No protected files were added/removed. Package/lock root versions remain 1.0.0 and full Windows installer/MSIX metadata policy passed read-only verification. Native Appx bridge, isolated pre-hash development signing, OPC validation, exact candidate hashing and immutable acceptance/finalization gates remain in place."
+    },
+    {
+      "name": "independent-source-review-and-new-real-run-requirement",
+      "status": "passed",
+      "observation": "Bound only Tank's current four-check APPROVE review: 32 current runtime final-denial mocks, 48 current recorded-denial verifier mocks, native Windows PowerShell 5.1 parser and JavaScript syntax/hygiene passed. Previous scoped-isolation review had 58+10 independent mocks; its rejection is retained unchanged as historical process evidence, never linked as passed approval evidence. Trinity's independent correction requires target-bound restarted-package -138 and exact native-host AccessDenied/WSA10013 at the final interval, unchanged filters, owned watchdog and runner controls, and retained raw evidence; missing or wrong final records fail closed. No locked author repaired the rejected artifact."
+    }
+  ],
+  "committedFiles": [
+    {
+      "path": "scripts/windows-msix-runtime.ps1",
+      "bytes": 55473,
+      "sha256": "2f5b46ba5f6aab0aa9491db69efb16a711778f718126a2c4f8130f148cca020a"
+    },
+    {
+      "path": "scripts/capture-release-ui.mjs",
+      "bytes": 3193,
+      "sha256": "87e3117739c6196835f4514f13e0e66f7826c97c8c6d16d4f38eb37b40cff951"
+    },
+    {
+      "path": "scripts/release-artifact-verification.mjs",
+      "bytes": 71336,
+      "sha256": "d16129825512ef33f0aba38d22e3fa4ff07b4f208ea9ca67e150f092305c73a6"
+    },
+    {
+      "path": ".github/workflows/windows-exe-candidate.yml",
+      "bytes": 36000,
+      "sha256": "4a799d8b5e7bdb5afff1a387d308f9ba7c26cd312928635ee96d9e9f105e9ccf"
+    },
+    {
+      "path": ".squad/skills/full-windows-store-release/SKILL.md",
+      "bytes": 37850,
+      "sha256": "051b7ad8d7ba270a740499eeb88e4616552cc21a249bda9789e961165aeb6fba"
+    },
+    {
+      "path": "README.md",
+      "bytes": 58889,
+      "sha256": "e2287438cc66cccd8cb7b21f06ecde40b1152a95475d8baa9f34e5a4fb6aa638"
+    }
+  ],
+  "priorIndependentReview": {
+    "path": ".squad/agents/tank/source-review-1.0.0-final-denial-precommit-20261205.json",
+    "sha256": "e99061e696260f6964f78171a8fd6db7d2461b8b1ea542c20ee15690b80078c5"
+  },
+  "historicalRejectedReview": {
+    "path": ".squad/agents/tank/source-review-1.0.0-scoped-isolation-precommit-20261205.json",
+    "sha256": "059260fdd7497d6bd11e2ba08fbeb12a2d3b19bc19adad5ee3eda30e7eeb2b39",
+    "verdict": "REJECT",
+    "approvalEvidence": false
+  },
+  "authorization": "Authorize only a genuinely new full 1.0.0 EXE plus 1.0.0.0 MSIX candidate from this exact source through the explicit fresh schema-3 approval and canonical capability/immutable staging on disposable hosted Windows. Require actual paired packaging/signing/structure/readback, native Appx installation/activation, rendered UI, initial/final target-bound offline denials, persistence, coexistence/data isolation, uninstall, independent owned watchdog rollback and certificate cleanup. Actual enforcement and runner continuity must be reviewed from retained real evidence. Only a later independent Tank exact-hash installed-acceptance attestation can authorize final artifacts; reserve the immediate approval child for that eventual acceptance. No prior failed candidate/runtime is accepted for changed source.",
+  "installedAcceptance": "UNEXECUTED",
+  "releaseIntegrity": "NOT VERIFIED",
+  "websitePublication": "NOT REQUESTED / NOT VERIFIED",
+  "storeSubmissionReadiness": "NOT VERIFIED",
+  "limitations": "Source-only candidate authorization based on actual Git/file hashing and production read-only verifiers. No installer, Appx deployment, package activation, firewall mutation, scheduled task, real network probe, packaging/signing/build, push or publication occurred. Prior approvals and failed-run evidence are preserved. Historical REJECT evidence is not a pass. Mock/parser/source approval is not installed acceptance, final delivery, public trusted signing or Store certification. No runtime QA is committed."
+}
