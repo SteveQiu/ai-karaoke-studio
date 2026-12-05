@@ -25,6 +25,95 @@ function Assert-QaPath([string]$Path) {
   $tracked = @(git ls-files -- $relative)
   if ($LASTEXITCODE -ne 0 -or $tracked.Count) { throw "Tracked QA path: $relative" }
 }
+function Invoke-NativeAppx {
+  param(
+    [ValidateSet('Query', 'Install', 'Remove')][string]$Operation,
+    [string]$Value,
+    [switch]$AllUsers
+  )
+  if (![Environment]::Is64BitProcess) { throw 'The Appx bridge requires the native x64 runtime host.' }
+  $nativeHome = Join-Path ([Environment]::GetFolderPath('System')) 'WindowsPowerShell\v1.0'
+  $nativeHost = Join-Path $nativeHome 'powershell.exe'
+  $hostItem = Get-Item -LiteralPath $nativeHost -Force
+  if (!$hostItem.PSIsContainer -and !($hostItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+    $request = @{ operation = $Operation; value = $Value; allUsers = [bool]$AllUsers } | ConvertTo-Json -Compress
+  } else { throw 'Unsafe native Windows PowerShell host.' }
+  if ($Operation -ceq 'Install') { Assert-QaPath $Value }
+  $encodedRequest = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($request))
+  # Appx is a Desktop/.NET Framework module. Keep the .NET Core runtime/ownership checks in the parent.
+  $bridge = @'
+$ErrorActionPreference='Stop';$ProgressPreference='SilentlyContinue'
+[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
+$request=[Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('__REQUEST__')) | ConvertFrom-Json
+$result=[ordered]@{schemaVersion=1;operation=$request.operation;value=$request.value;allUsers=$request.allUsers;success=$false;rows=@()}
+try {
+  if($PSVersionTable.PSEdition -cne 'Desktop' -or $PSVersionTable.PSVersion.Major -ne 5 -or
+     $PSVersionTable.PSVersion.Minor -ne 1 -or ![Environment]::Is64BitProcess) {throw 'Expected native x64 Windows PowerShell 5.1'}
+  Import-Module (Join-Path $PSHOME 'Modules\Appx\Appx.psd1') -ErrorAction Stop -WarningAction Stop
+  switch -CaseSensitive ($request.operation) {
+    'Query' {
+      if($request.value -cnotmatch '\A[A-Za-z0-9.-]{3,50}\z'){throw 'Invalid exact package identity query'}
+      $packages=@(Appx\Get-AppxPackage -Name $request.value -AllUsers:([bool]$request.allUsers) -ErrorAction Stop)
+      $result.rows=@($packages | ForEach-Object {
+        [ordered]@{Name=[string]$_.Name;Publisher=[string]$_.Publisher;Version=$_.Version.ToString()
+          Architecture=$_.Architecture.ToString();PackageFamilyName=[string]$_.PackageFamilyName
+          PackageFullName=[string]$_.PackageFullName;InstallLocation=[string]$_.InstallLocation}
+      })
+    }
+    'Install' {
+      if($request.allUsers -or ![IO.Path]::IsPathRooted($request.value) -or [IO.Path]::GetExtension($request.value) -cne '.msix') {
+        throw 'Only the exact signed MSIX path can be installed'
+      }
+      Appx\Add-AppxPackage -Path $request.value -ErrorAction Stop | Out-Null
+    }
+    'Remove' {
+      if($request.allUsers -or $request.value -cnotmatch '\A[A-Za-z0-9._~-]+\z'){throw 'Invalid owned package full name'}
+      Appx\Remove-AppxPackage -Package $request.value -ErrorAction Stop | Out-Null
+    }
+    default {throw 'Unsupported Appx bridge operation'}
+  }
+  $result.success=$true
+  [Console]::Out.WriteLine(($result | ConvertTo-Json -Depth 5 -Compress))
+} catch {
+  $result.error=$_.Exception.Message;$result.hresult=$_.Exception.HResult
+  [Console]::Out.WriteLine(($result | ConvertTo-Json -Depth 5 -Compress))
+  exit 1
+}
+'@
+  $bridge = $bridge.Replace('__REQUEST__', $encodedRequest)
+  $process = [Diagnostics.Process]::new()
+  $process.StartInfo.FileName = $nativeHost
+  $process.StartInfo.UseShellExecute = $false
+  $process.StartInfo.CreateNoWindow = $true
+  $process.StartInfo.RedirectStandardOutput = $true
+  $process.StartInfo.RedirectStandardError = $true
+  $process.StartInfo.StandardOutputEncoding = [Text.UTF8Encoding]::new($false)
+  $process.StartInfo.StandardErrorEncoding = [Text.UTF8Encoding]::new($false)
+  $process.StartInfo.Environment['PSModulePath'] = Join-Path $nativeHome 'Modules'
+  $process.StartInfo.Arguments = '-NoLogo -NoProfile -NonInteractive -EncodedCommand ' +
+    [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($bridge))
+  try {
+    if (!$process.Start()) { throw 'Native Appx bridge did not start.' }
+    $start = $process.StartTime.ToUniversalTime().Ticks
+    $stdout = $process.StandardOutput.ReadToEndAsync()
+    $stderr = $process.StandardError.ReadToEndAsync()
+    if (!$process.WaitForExit(600000)) {
+      if (!$process.HasExited -and $process.StartTime.ToUniversalTime().Ticks -eq $start) {
+        $process.Kill(); $null = $process.WaitForExit(10000)
+      }
+      throw 'Native Appx operation timed out; runtime observation is incomplete.'
+    }
+    $answer = $stdout.GetAwaiter().GetResult() | ConvertFrom-Json
+    if ($answer.schemaVersion -ne 1 -or $answer.operation -cne $Operation -or $answer.value -cne $Value -or
+        $answer.allUsers -isnot [bool] -or $answer.allUsers -cne [bool]$AllUsers -or
+        $answer.success -isnot [bool] -or $answer.rows -isnot [array] -or
+        ($Operation -cne 'Query' -and $answer.rows.Count)) { throw 'Invalid Appx bridge response binding.' }
+    if ($process.ExitCode -ne 0 -or !$answer.success -or $stderr.GetAwaiter().GetResult()) {
+      throw "Native Appx $Operation failed: $($answer.error) (HRESULT $($answer.hresult))."
+    }
+    foreach ($row in $answer.rows) { $row }
+  } finally { $process.Dispose() }
+}
 function Clear-DevelopmentCertificate([switch]$RequireReceipt) {
   $receipt = Join-Path $pwd 'qa\msix-development-certificate.json'
   Assert-QaPath $receipt
@@ -183,7 +272,7 @@ public static class PackageIdentity {
     try { $publicHash = ([BitConverter]::ToString($sha.ComputeHash($public.RawData))).Replace('-', '').ToLowerInvariant() } finally { $sha.Dispose() }
     if ($publicHash -cne $provenance.verification.msixSigning.certificateSha256 -or $public.Subject -cne $pkg.build.appx.publisher) { throw 'Installed development trust differs from signing provenance.' }
   }
-  if (@(Get-AppxPackage -Name $pkg.build.appx.identityName -AllUsers).Count) { throw 'Pre-existing reserved MSIX registration; ownership is ambiguous.' }
+  if (@(Invoke-NativeAppx -Operation Query -Value $pkg.build.appx.identityName -AllUsers).Count) { throw 'Pre-existing reserved MSIX registration; ownership is ambiguous.' }
   $exeState = Automation $exePipe 'status'
   $exeDiagnostics = Automation $exePipe 'diagnostics'
   if ($exeState.version -cne $pkg.version -or !$exeState.window.visible -or $exeDiagnostics.path -ine "$ExeProfile\logs") { throw 'EXE counterpart is not running in its isolated profile.' }
@@ -207,8 +296,8 @@ public static class PackageIdentity {
     $evidence.observations.offline = @{ positiveControlStatus = 200; blockedProbe = $true; rule = $rule; startedAt = [DateTime]::UtcNow.ToString('o') }
   }
   Measure-Case 'msixInstall' {
-    Add-AppxPackage -Path $msix -ErrorAction Stop
-    $rows = @(Get-AppxPackage -Name $pkg.build.appx.identityName)
+    Invoke-NativeAppx -Operation Install -Value $msix
+    $rows = @(Invoke-NativeAppx -Operation Query -Value $pkg.build.appx.identityName)
     if ($rows.Count -ne 1) { throw 'Expected exactly one installed MSIX.' }
     $script:installed = $rows[0]
     if ($installed.Publisher -cne $pkg.build.appx.publisher -or $installed.Version.ToString() -cne "$($pkg.version).0" -or
@@ -269,8 +358,8 @@ finally {
   try {
     if ($installed) {
       Measure-Case 'msixUninstall' {
-        Remove-AppxPackage -Package $installed.PackageFullName -ErrorAction Stop
-        if (@(Get-AppxPackage -Name $pkg.build.appx.identityName).Count) { throw 'MSIX registration remains after uninstall.' }
+        Invoke-NativeAppx -Operation Remove -Value $installed.PackageFullName
+        if (@(Invoke-NativeAppx -Operation Query -Value $pkg.build.appx.identityName).Count) { throw 'MSIX registration remains after uninstall.' }
         if (!(Automation $exePipe 'status').window.visible) { throw 'MSIX uninstall disturbed EXE counterpart.' }
         if ((Get-Content -LiteralPath $sentinel -Raw) -cne $token) { throw 'Isolated MSIX user data was not retained.' }
       }
