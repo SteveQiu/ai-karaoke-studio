@@ -616,6 +616,11 @@ program/service/package-SID firewall scopes, successful target-bound online prob
 initial and final denial probes, and runner control-plane checks. An independently
 armed watchdog restores owned rule/profile state on timeout; normal cleanup is
 mandatory before upload. Failures remain incomplete.
+Effective rule checks and watchdog cleanup checks flush separate typed
+`isolation-diagnostics.jsonl` and `isolation-watchdog-diagnostics.jsonl` journals
+under the runtime `qa\` directory before asserting/refusing removal. These retain
+raw CLR/CIM field types, values, filter cardinalities, read errors and exact
+differing fields; native values are not guessed or silently normalized.
 These raw observations still require independent Tank acceptance: a green
 workflow is not paired installed acceptance or final delivery.
 

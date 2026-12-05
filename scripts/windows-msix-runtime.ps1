@@ -244,30 +244,123 @@ function Capture-Ui([string]$Output) {
       bytes = (Get-Item $Output).Length; width = $bitmap.Width; height = $bitmap.Height; sampledColors = $colors.Count }
   } finally { $bitmap.Dispose() }
 }
-function Read-ScopedRule([string]$Name) {
-  $rows = @(Get-NetFirewallRule -PolicyStore ActiveStore -Name $Name -ErrorAction SilentlyContinue)
-  if ($rows.Count -ne 1) { throw "Missing/ambiguous effective isolation rule: $Name" }
-  $r = $rows[0]
-  $a = $r | Get-NetFirewallApplicationFilter
-  $s = $r | Get-NetFirewallServiceFilter
-  $p = $r | Get-NetFirewallPortFilter
-  $n = $r | Get-NetFirewallAddressFilter
-  return [ordered]@{ name = $r.Name; group = $r.Group; enabled = $r.Enabled.ToString()
-    direction = $r.Direction.ToString(); action = $r.Action.ToString(); profile = $r.Profile.ToString()
-    program = $a.Program; package = $a.Package; service = $s.Service
-    protocol = $p.Protocol.ToString(); localPort = @($p.LocalPort); remotePort = @($p.RemotePort)
-    localAddress = @($n.LocalAddress); remoteAddress = @($n.RemoteAddress) }
+function ConvertTo-TypedIsolationValue($Value) {
+  if ($null -eq $Value) { return @{ type = $null; value = $null } }
+  $result = [ordered]@{ type = $Value.GetType().FullName; value = $Value }
+  if ($Value -is [array]) {
+    $result.value = @($Value | ForEach-Object { ConvertTo-TypedIsolationValue $_ })
+    $result.count = $Value.Count
+  } elseif ($Value -is [Enum]) {
+    $result.value = $Value.ToString()
+    $result.numericValue = $Value.ToString('d')
+  }
+  return $result
 }
-function Assert-ScopedRule($Target, $Actual) {
-  if ($Actual.name -cne $Target.name -or $Actual.group -cne $isolation.group -or
-      $Actual.enabled -cne 'True' -or $Actual.direction -cne 'Outbound' -or
-      $Actual.action -cne 'Block' -or $Actual.profile -cne 'Any' -or
-      $Actual.program -ine $Target.program -or $Actual.service -ine $Target.service -or
-      $Actual.package -cne $Target.package -or $Actual.protocol -cne 'Any' -or
-      ($Actual.localPort -join ',') -cne 'Any' -or ($Actual.remotePort -join ',') -cne 'Any' -or
-      ($Actual.localAddress -join ',') -cne 'Any' -or ($Actual.remoteAddress -join ',') -cne 'Any' -or
-      ($Target.program -ceq 'Any' -and $Target.service -ceq 'Any' -and $Target.package -ceq 'Any')) {
-    throw "Isolation filter differs from its exact target: $($Target.name)"
+function ConvertTo-IsolationText($Value) {
+  if ($null -ne $Value) { return $Value.ToString() }
+}
+function Get-IsolationExpected($Target, [string]$Group) {
+  return [ordered]@{ name = $Target.name; group = $Group; enabled = 'True'; direction = 'Outbound'
+    action = 'Block'; profile = 'Any'; program = $Target.program; service = $Target.service; package = $Target.package
+    protocol = 'Any'; localPort = @('Any'); remotePort = @('Any'); localAddress = @('Any'); remoteAddress = @('Any') }
+}
+function Get-IsolationDifferences($Expected, $Actual, [switch]$Cleanup) {
+  foreach ($field in $Expected.Keys) {
+    # Keep native comparisons, but never let an empty/mixed array stand in for a scalar scope.
+    if ($Cleanup -and $field -ceq 'enabled') { continue }
+    $wanted = $Expected[$field]; $found = $Actual[$field]
+    $differs = if ($field -cin @('program', 'service', 'package') -and $found -is [array]) { $true }
+      elseif ($field -cin @('program', 'service')) { $found -ine $wanted }
+      elseif ($field -cin @('localPort', 'remotePort', 'localAddress', 'remoteAddress')) {
+        ($found -join ',') -cne ($wanted -join ',')
+      } else { $found -cne $wanted }
+    if ($differs) { $field }
+  }
+  if ($Expected.program -ceq 'Any' -and $Expected.service -ceq 'Any' -and $Expected.package -ceq 'Any') {
+    'unscopedTarget'
+  }
+}
+function Get-TypedIsolationRow($Row, [string[]]$Fields) {
+  $properties = [ordered]@{}
+  $cimTypes = [ordered]@{}
+  foreach ($field in $Fields) {
+    $property = $Row.PSObject.Properties[$field]
+    $properties[$field] = @{ present = ($null -ne $property); actual = (ConvertTo-TypedIsolationValue $property.Value) }
+    if ($Row -is [Microsoft.Management.Infrastructure.CimInstance]) {
+      $cimProperty = $Row.CimInstanceProperties[$field]
+      $cimTypes[$field] = if ($cimProperty) { $cimProperty.CimType.ToString() } else { $null }
+    }
+  }
+  return @{ type = $Row.GetType().FullName; typeNames = @($Row.PSObject.TypeNames)
+    properties = $properties; cimPropertyTypes = $cimTypes }
+}
+function Write-IsolationDiagnostic([string]$Path, $Record) {
+  $bytes = [Text.UTF8Encoding]::new($false).GetBytes(($Record | ConvertTo-Json -Depth 30 -Compress) + "`n")
+  $stream = [IO.FileStream]::new($Path, [IO.FileMode]::Append, [IO.FileAccess]::Write, [IO.FileShare]::Read)
+  try { $stream.Write($bytes, 0, $bytes.Length); $stream.Flush($true) }
+  finally { $stream.Dispose() }
+}
+function Read-IsolationRule($Target, [string]$Group, [string]$PolicyStore, [string]$DiagnosticPath,
+    [string]$Token, [switch]$Cleanup, [ref]$RuleRows) {
+  $expected = Get-IsolationExpected $Target $Group
+  $typedExpected = [ordered]@{}
+  foreach ($field in $expected.Keys) { $typedExpected[$field] = ConvertTo-TypedIsolationValue $expected[$field] }
+  $record = [ordered]@{ schemaVersion = 1; token = $Token; at = [DateTime]::UtcNow.ToString('o')
+    pid = $PID; policyStore = $PolicyStore; stage = $(if ($Cleanup) { 'owned-cleanup' } else { 'effective-assertion' })
+    name = $Target.name; expected = $typedExpected; actual = [ordered]@{}; readErrors = @(); differingFields = @() }
+  $rows = @()
+  try { $rows = @(Get-NetFirewallRule -PolicyStore $PolicyStore -Name $Target.name -ErrorAction Stop) }
+  catch { $record.readErrors += @{ field = 'rule'; error = $_.ToString(); errorType = $_.Exception.GetType().FullName
+      hresult = $_.Exception.HResult; errorId = $_.FullyQualifiedErrorId } }
+  $record.actual.rule = @{ count = $rows.Count; rows = @($rows | ForEach-Object {
+    Get-TypedIsolationRow $_ @('Name', 'Group', 'Enabled', 'Direction', 'Action', 'Profile', 'PolicyStoreSource', 'PolicyStoreSourceType')
+  }) }
+  $sets = @{ application = @(); service = @(); port = @(); address = @() }
+  $commands = @{ application = 'Get-NetFirewallApplicationFilter'; service = 'Get-NetFirewallServiceFilter'
+    port = 'Get-NetFirewallPortFilter'; address = 'Get-NetFirewallAddressFilter' }
+  $fields = @{ application = @('Program', 'Package'); service = @('Service'); port = @('Protocol', 'LocalPort', 'RemotePort')
+    address = @('LocalAddress', 'RemoteAddress') }
+  foreach ($kind in @('application', 'service', 'port', 'address')) {
+    foreach ($row in $rows) {
+      try { $sets[$kind] += @($row | & $commands[$kind] -ErrorAction Stop) }
+      catch { $record.readErrors += @{ field = $kind; error = $_.ToString(); errorType = $_.Exception.GetType().FullName
+          hresult = $_.Exception.HResult; errorId = $_.FullyQualifiedErrorId } }
+    }
+    $record.actual[$kind] = @{ count = $sets[$kind].Count; rows = @($sets[$kind] | ForEach-Object {
+      Get-TypedIsolationRow $_ $fields[$kind]
+    }) }
+  }
+  $actual = [ordered]@{}
+  if ($rows.Count -ne 1) { $record.differingFields += 'rule.count' }
+  foreach ($kind in @('application', 'service', 'port', 'address')) {
+    if ($sets[$kind].Count -ne 1) { $record.differingFields += "$kind.count" }
+  }
+  if (!$record.readErrors.Count -and !$record.differingFields.Count) {
+    $r = $rows[0]; $a = $sets.application[0]; $s = $sets.service[0]; $p = $sets.port[0]; $n = $sets.address[0]
+    $actual = [ordered]@{ name = $r.Name; group = $r.Group; enabled = (ConvertTo-IsolationText $r.Enabled)
+      direction = (ConvertTo-IsolationText $r.Direction); action = (ConvertTo-IsolationText $r.Action); profile = (ConvertTo-IsolationText $r.Profile)
+      program = $a.Program; package = $a.Package; service = $s.Service; protocol = (ConvertTo-IsolationText $p.Protocol)
+      localPort = @($p.LocalPort); remotePort = @($p.RemotePort); localAddress = @($n.LocalAddress); remoteAddress = @($n.RemoteAddress) }
+    $record.differingFields = @(Get-IsolationDifferences $expected $actual)
+  }
+  $record.comparison = @{ enabledChecked = !$Cleanup; programAndServiceCaseInsensitive = $true; normalization = 'none'
+    assertedDifferingFields = @(Get-IsolationDifferences $expected $actual -Cleanup:$Cleanup) }
+  Write-IsolationDiagnostic $DiagnosticPath $record
+  if ($record.readErrors.Count -or @($record.differingFields | Where-Object { $_ -like '*.count' }).Count) {
+    throw "Isolation rule/filter read incomplete: $($Target.name); fields=$($record.differingFields -join ','); errors=$($record.readErrors.Count)"
+  }
+  if ($RuleRows) { $RuleRows.Value = $rows }
+  return $actual
+}
+function Read-ScopedRule([string]$Name) {
+  $target = @($isolation.targets | Where-Object { $_.name -ceq $Name })
+  if ($target.Count -ne 1) { throw "Missing/ambiguous owned isolation target: $Name" }
+  return Read-IsolationRule $target[0] $isolation.group ActiveStore $isolation.diagnostics $isolation.token
+}
+function Assert-ScopedRule($Target, $Actual, [string]$Group = $isolation.group, [switch]$Cleanup) {
+  $differences = @(Get-IsolationDifferences (Get-IsolationExpected $Target $Group) $Actual -Cleanup:$Cleanup)
+  if ($differences.Count) {
+    throw "Isolation filter differs from its exact target: $($Target.name); fields=$($differences -join ',')"
   }
 }
 function Assert-IsolationWatchdog {
@@ -434,10 +527,11 @@ function Start-Isolation {
     state = "$RuntimeRoot\isolation-state.json"; request = "$RuntimeRoot\isolation-stop.json"
     receipt = "$RuntimeRoot\isolation-owner.json"; watcher = "$RuntimeRoot\isolation-watchdog.ps1"
     log = "$RuntimeRoot\isolation-watchdog.json"; profiles = @()
+    diagnostics = "$RuntimeRoot\isolation-diagnostics.jsonl"; watchdogDiagnostics = "$RuntimeRoot\isolation-watchdog-diagnostics.jsonl"
     deadline = [DateTime]::UtcNow.AddMinutes(20).ToString('o')
     repository = $env:GITHUB_REPOSITORY; runId = $env:GITHUB_RUN_ID }
   foreach ($path in @($isolation.state, "$($isolation.state).tmp", $isolation.request, $isolation.receipt,
-      $isolation.watcher, $isolation.log, "$($isolation.log).tmp")) {
+      $isolation.watcher, $isolation.log, "$($isolation.log).tmp", $isolation.diagnostics, $isolation.watchdogDiagnostics)) {
     Assert-QaPath $path
     if (Test-Path -LiteralPath $path) { throw 'Isolation ownership path collision.' }
   }
@@ -502,6 +596,7 @@ param([string]$Receipt)
 $ErrorActionPreference='Stop'
 $owner=Get-Content -LiteralPath $Receipt -Raw | ConvertFrom-Json
 $errors=@();$samples=@();$reason='failed';$restored=$false
+__ISOLATION_DIAGNOSTICS__
 function Write-State($Status) {
   $value=@{token=$owner.token;status=$Status;at=[DateTime]::UtcNow.ToString('o');pid=$PID}
   [IO.File]::WriteAllText("$($owner.state).tmp",($value | ConvertTo-Json -Compress))
@@ -512,29 +607,40 @@ function Restore-Owned {
   foreach($target in $owner.targets) {
     try {
       $rules=@(Get-NetFirewallRule -PolicyStore PersistentStore -Name $target.name -ErrorAction SilentlyContinue)
+      if($rules.Count) {
+        $actual=Read-IsolationRule $target $owner.group PersistentStore $owner.watchdogDiagnostics $owner.token -Cleanup -RuleRows ([ref]$rules)
+        Assert-ScopedRule $target $actual $owner.group -Cleanup
+      }
       foreach($rule in $rules) {
-        $a=$rule | Get-NetFirewallApplicationFilter;$s=$rule | Get-NetFirewallServiceFilter
-        $ports=$rule | Get-NetFirewallPortFilter;$addresses=$rule | Get-NetFirewallAddressFilter
-        if($rule.Group -cne $owner.group -or $a.Program -ine $target.program -or
-           $a.Package -cne $target.package -or $s.Service -ine $target.service -or
-           $rule.Direction.ToString() -cne 'Outbound' -or $rule.Action.ToString() -cne 'Block' -or
-           $rule.Profile.ToString() -cne 'Any' -or $ports.Protocol.ToString() -cne 'Any' -or
-           ($ports.LocalPort -join ',') -cne 'Any' -or ($ports.RemotePort -join ',') -cne 'Any' -or
-           ($addresses.LocalAddress -join ',') -cne 'Any' -or ($addresses.RemoteAddress -join ',') -cne 'Any') {
-          throw 'Owned rule filter changed; refusing unrelated removal'
-        }
         $rule | Remove-NetFirewallRule
       }
-    } catch {$failures+=$_.ToString()}
+    } catch {
+      $failures+=$_.ToString()
+      try {
+        Write-IsolationDiagnostic $owner.watchdogDiagnostics @{schemaVersion=1;token=$owner.token;pid=$PID
+          at=[DateTime]::UtcNow.ToString('o');stage='cleanup-refusal';name=$target.name;error=$failures[-1]}
+      } catch {$failures+=$_.ToString()}
+    }
   }
   foreach($original in $owner.profiles) {
     try {
       $profile=Get-NetFirewallProfile -PolicyStore PersistentStore -Name $original.name
+      Write-IsolationDiagnostic $owner.watchdogDiagnostics @{schemaVersion=1;token=$owner.token;pid=$PID
+        at=[DateTime]::UtcNow.ToString('o');stage='profile-cleanup';name=$original.name
+        expectedEnabled=(ConvertTo-TypedIsolationValue $original.enabled)
+        actual=@{count=@($profile).Count;rows=@($profile | ForEach-Object {Get-TypedIsolationRow $_ @('Name','Enabled')})}
+        differingFields=@(if([string]$profile.Enabled -cne $original.enabled){'enabled'})}
       if($profile.Enabled.ToString() -cne $original.enabled) {
         if($profile.Enabled.ToString() -cne 'True') {throw 'Profile setting changed outside owned enable operation'}
         Set-NetFirewallProfile -Profile $original.name -Enabled $original.enabled
       }
-    } catch {$failures+=$_.ToString()}
+    } catch {
+      $failures+=$_.ToString()
+      try {
+        Write-IsolationDiagnostic $owner.watchdogDiagnostics @{schemaVersion=1;token=$owner.token;pid=$PID
+          at=[DateTime]::UtcNow.ToString('o');stage='profile-cleanup-refusal';name=$original.name;error=$failures[-1]}
+      } catch {$failures+=$_.ToString()}
+    }
   }
   if($failures.Count){throw ($failures -join "`n")}
 }
@@ -598,6 +704,12 @@ finally {
   [IO.File]::Move("$($owner.log).tmp",$owner.log,$true)
 }
 '@
+  $diagnosticFunctions = @('ConvertTo-TypedIsolationValue', 'ConvertTo-IsolationText', 'Get-IsolationExpected', 'Get-IsolationDifferences',
+    'Get-TypedIsolationRow', 'Write-IsolationDiagnostic', 'Read-IsolationRule', 'Assert-ScopedRule')
+  $definitions = @($diagnosticFunctions | ForEach-Object {
+    "function $_ {`n$((Get-Item "Function:\$_").Definition)`n}"
+  }) -join "`n"
+  $watchdog = $watchdog.Replace('__ISOLATION_DIAGNOSTICS__', $definitions)
   $watchdog | Set-Content -LiteralPath $isolation.watcher
   $isolation.watcherSha256 = (Get-FileHash $isolation.watcher).Hash.ToLowerInvariant()
   $isolation.watchHost = (Get-Process -Id $PID).Path
@@ -626,6 +738,7 @@ function Stop-Isolation {
   while (!(Test-Path -LiteralPath $isolation.log) -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 250 }
   if (!(Test-Path -LiteralPath $isolation.log)) { throw 'Independent firewall restoration receipt missing.' }
   $record = Get-Content -LiteralPath $isolation.log -Raw | ConvertFrom-Json
+  if ($evidence.observations.offline) { $evidence.observations.offline.watchdog = $record }
   if ($record.token -cne $isolation.token -or $record.restored -isnot [bool] -or !$record.restored -or
       $record.reason -cne 'requested' -or $record.errors -isnot [array] -or $record.errors.Count -or
       $record.samples -isnot [array] -or !$record.samples.Count -or
