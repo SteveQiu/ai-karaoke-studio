@@ -1,0 +1,51 @@
+{
+  "kind": "karaoke-release-evidence",
+  "scope": "exact-committed-source-only-candidate-authorization",
+  "reviewer": {
+    "identity": "Tank",
+    "role": "independent-release-reviewer"
+  },
+  "verdict": "APPROVE",
+  "status": "passed",
+  "passed": 3,
+  "total": 3,
+  "createdAt": "2026-12-05T07:18:04.114Z",
+  "sourceCommit": "6c1efc637dcc60f663d4c1dbe696c87257ba3f9d",
+  "sourceParent": "3b3c2ff8a03cde13b9565e82f30a40d30815917a",
+  "branch": "main",
+  "packageVersion": "1.0.0",
+  "msixVersion": "1.0.0.0",
+  "target": "full",
+  "source": {
+    "sha256": "339f5c9091c2d41c4526c1413d4a59b9eb1770427824817eea256f49cdc2b58c",
+    "fileCount": 96
+  },
+  "checks": [
+    {
+      "name": "actual-implementation-commit-and-reviewed-byte-binding",
+      "status": "passed",
+      "observation": "Verified main HEAD is the genuine implementation commit 6c1efc637dcc60f663d4c1dbe696c87257ba3f9d, with exactly one parent 3b3c2ff8a03cde13b9565e82f30a40d30815917a and an author distinct from registry-authorized Tank. Its changed-file inventory exactly equals all 18 independently reviewed implementation/documentation paths. Independently read every committed Git blob and matched its SHA256 to the prior review, accounting for canonical LF in the PowerShell Git blob versus reviewed CRLF checkout. All 18 physical checkout hashes and byte counts remain unchanged. No configured user identity was queried or modified."
+    },
+    {
+      "name": "canonical-git-object-index-and-physical-source-agreement",
+      "status": "passed",
+      "observation": "Called the production snapshotProtectedCommit and snapshotProtectedSources verifiers against the actual source commit. Canonical Git-object, index and physical source passed their safe attribute, file-type, path, link and content checks: 96 protected files, aggregate 339f5c9091c2d41c4526c1413d4a59b9eb1770427824817eea256f49cdc2b58c. readPackageMetadata confirms package.json and both lockfile root versions equal 1.0.0. The clean index and implementation worktree contain no additional source changes."
+    },
+    {
+      "name": "fresh-independent-review-and-development-only-authorization",
+      "status": "passed",
+      "observation": "Bound the unchanged independent six-check precommit process review by exact hash. Its 62/62 focused release regressions, 4/4 additional signing-policy cases, 10/10 module syntax checks, PowerShell parsing and 40/40 QA path gates cover precisely these committed implementation bytes. User-authorized reserved identity/publisher and source-bound disposable-development-self-signed MSIX policy remain exact. Canonical source approval authorizes only a new full candidate on the authorized disposable hosted Windows runner, not local custom NSIS/installer execution or final release acceptance."
+    }
+  ],
+  "priorIndependentReview": {
+    "path": ".squad/agents/tank/source-review-1.0.0-precommit-20261204.json",
+    "sha256": "068fb6490dc531cace8429099a7705732a09e0923a0a8ca5763607ff8df44e9a",
+    "scope": "precommit source review, now independently bound to the actual implementation Git blobs"
+  },
+  "authorization": "Authorize only the full 1.0.0 EXE plus genuine 1.0.0.0 MSIX candidate from this exact source through the canonical approval/capability/immutable-staging pipeline on authorized disposable Windows. Development signing must precede candidate hashing/provenance and use the pinned isolated signer and ephemeral nonexportable matching certificate. Require real candidate bytes, exact hashes/provenance, all raw EXE/MSIX runtime measurements, independent Tank installed acceptance and verified certificate/key cleanup. Reserve the immediate child of this source approval for the eventual dedicated exact-hash installed-acceptance attestation. No runtime acceptance, final promotion, website publication or Store submission is authorized by this source review.",
+  "installedAcceptance": "UNEXECUTED",
+  "releaseIntegrity": "NOT VERIFIED",
+  "websitePublication": "NOT REQUESTED / NOT VERIFIED",
+  "storeSubmissionReadiness": "NOT VERIFIED",
+  "limitations": "Source-only candidate authorization. All prior tests were synthetic/read-only/mocked, never real packaging or installation. This committed-source binding executed only production read-only verifiers and Git/file hashing. No local native compiler/stub, signer, installer/uninstaller, MSIX registration/activation, firewall mutation, packaging or publication was performed. Development MSIX trust is disposable-runner-only, not public trusted signing; EXE is not granted signing acceptance. No Store certification or runtime evidence is fabricated."
+}

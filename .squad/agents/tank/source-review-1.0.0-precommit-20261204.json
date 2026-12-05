@@ -1,0 +1,124 @@
+{
+  "kind": "karaoke-release-evidence",
+  "scope": "precommit-source-review-only-awaiting-exact-commit-binding",
+  "reviewer": {
+    "identity": "Tank",
+    "role": "independent-release-reviewer"
+  },
+  "verdict": "APPROVE",
+  "status": "passed",
+  "passed": 6,
+  "total": 6,
+  "createdAt": "2026-12-05T07:15:41.827Z",
+  "baseCommit": "3b3c2ff8a03cde13b9565e82f30a40d30815917a",
+  "sourceCommit": null,
+  "sourceApprovalIssued": false,
+  "packageVersion": "1.0.0",
+  "msixVersion": "1.0.0.0",
+  "target": "full",
+  "metadata": {
+    "identityName": "SteDeveloper.KaraokeStudiofrommp3",
+    "publisher": "CN=41A33F4A-C0EF-4249-830F-F0F0A7EE9122",
+    "publisherDisplayName": "SteDeveloper",
+    "productDisplayName": "Karaoke Studio",
+    "exePublisher": "Karaoke Studio",
+    "msixSigning": "disposable-development-self-signed"
+  },
+  "defects": [],
+  "checks": [
+    {
+      "name": "source-bound-metadata-and-development-signing-policy",
+      "status": "passed",
+      "observation": "Reviewed all 18 changed implementation/documentation paths. Package and both lock root versions are 1.0.0; dependency lock entries are unchanged. Reserved MSIX metadata matches the user instruction, separately from unchanged EXE branding. Development signing is an explicit committed-source opt-in, guarded to the disposable hosted Windows image; no public trusted-signature claim is permitted."
+    },
+    {
+      "name": "isolated-signing-and-exact-final-byte-protocol",
+      "status": "passed",
+      "observation": "Canonical packaging selects the single inventoried x64 SignTool from the same checksum-pinned SDK 10.0.26100.0 archive already required by MakeAppx, with no PATH signer fallback. Signing precedes actual package inspection, final hashing and provenance. Post-sign source/dependency/cache inventories still run. Signing records bind final signed and original unsigned hashes/sizes, matching publisher, public certificate hash/thumbprint, nonexportable key and development-only trust. Candidate read-back and final acceptance retain exact-artifact gates."
+    },
+    {
+      "name": "disposable-runtime-and-owned-cleanup-protocol",
+      "status": "passed",
+      "observation": "Reviewed the complete runtime utility and workflow integration. Actual candidate Add-AppxPackage, installed payload comparison, supported PackageFamilyName!ApplicationId activation, native process package-identity check, rendered DOM/screenshots, positive-control/outbound-block offline measurement, restart persistence, EXE/MSIX simultaneous responses, explicit isolated-profile separation and exact-package uninstall precede completion. Certificate ownership is bound to publisher/run/attempt, trust and certificate/private key are removed, and workflow failure cleanup is present. Raw observations remain incomplete on failure and never issue independent Tank acceptance. Explicit-profile checks do not promise default-profile migration."
+    },
+    {
+      "name": "approval-schema-compatibility-and-artifact-only-finalization",
+      "status": "passed",
+      "observation": "Fresh full candidates require schema-3 msixVersion and schema-2 MSIX provenance; exact envelope keys prevent appxVersion/msixVersion mixing. Historical full APPX records cannot authorize fresh MSIX candidates. EXE-only schema-2 compatibility remains covered. Artifact-only routing requires explicit finalize plus committed acceptance, verifies the dedicated reviewer attestation and exact EXE/MSIX runtime report before promotion, and reverifies final delivery without signing, rebuilding, installation or website publication."
+    },
+    {
+      "name": "independent-focused-source-regressions-and-syntax",
+      "status": "passed",
+      "observation": "Independently executed existing focused suites: 62/62 passed, zero failed/skipped. Added and ran four independent ignored-root-qa policy cases: 4/4 passed, covering every missing hosted-run identity, wrong/duplicate/path-escaped signer selection, final-byte and development-trust record rejection, unsupported signing policy and inline signing PowerShell AST parsing without execution. Node syntax passed for all ten changed/new MJS production modules; runtime and every workflow PowerShell run block parsed. Synthetic fixtures and mocked builder execution are not genuine packaging/runtime evidence."
+    },
+    {
+      "name": "local-only-qa-and-preserved-index",
+      "status": "passed",
+      "observation": "All reviewer QA inputs, generated synthetic fixtures and logs stay ignored/untracked beneath root qa with exact-path gates. No tracked QA or shared-automation dependency on ignored tests was introduced. The new tracked-path production utilities are canonical release signing/package/UI/lifecycle automation, not local test-suite runners. Existing unstaged author/coordinator work and empty index were preserved. This file is explicitly authorized source-review process metadata, not runtime QA."
+    }
+  ],
+  "validation": [
+    {
+      "command": "node --test qa\\full-runtime.test.mjs qa\\paired-runner.test.mjs qa\\msix-packaging.test.mjs qa\\release-resume-check.mjs",
+      "passed": 62,
+      "total": 62,
+      "failed": 0,
+      "skipped": 0,
+      "exitCode": 0,
+      "log": "qa\\tank-full-runtime-review-results.tap"
+    },
+    {
+      "command": "node --test qa\\tank-signing-policy.test.mjs",
+      "passed": 4,
+      "total": 4,
+      "failed": 0,
+      "skipped": 0,
+      "exitCode": 0,
+      "log": "qa\\tank-signing-policy-results.tap"
+    },
+    {
+      "command": "node --check on ten changed/new production MJS modules",
+      "passed": 10,
+      "total": 10,
+      "exitCode": 0
+    },
+    {
+      "command": "git diff --check; git diff --cached --check; exact-path assertQaPath; git ls-files -- '*[qQ][aA]*' qa",
+      "status": "passed"
+    }
+  ],
+  "reviewedFiles": [
+    { "path": ".github\\workflows\\windows-exe-candidate.yml", "bytes": 34629, "sha256": "d50436170b0bc8f6a9dfdfd65afaed9a26c5aae0797041500e92ce625241be03" },
+    { "path": ".squad\\skills\\full-windows-store-release\\SKILL.md", "bytes": 35707, "sha256": "e8863f0d340e535707a0a64bb4913ab84cde9d91aefebee940d0e93f5d516eeb" },
+    { "path": ".squad\\skills\\immutable-release-staging\\SKILL.md", "bytes": 11701, "sha256": "594ea908314871b656a8a8efc9dd17aa1521101e2a5f75c3c2cec5d039f144b8" },
+    { "path": "AGENTS.md", "bytes": 5939, "sha256": "c84d6bda95cfce9ddffb22ac1e19e176a76660f48175761c15c311132571031d" },
+    { "path": "README.md", "bytes": 58756, "sha256": "e3873d766248b5c25098888c455bdc5e6560f419bb2c5c4dca8d4941412ed226" },
+    { "path": "package-lock.json", "bytes": 269732, "sha256": "16e3ac6dc38bfaff196c7124ee3ef65c6c918786f8f802d0926dcbba89c87001" },
+    { "path": "package.json", "bytes": 4355, "sha256": "f1e36584a6fc87e5910c092eadb7c0160adb69b120f7c439af6bbc62b511a466" },
+    { "path": "scripts\\deploy-release.mjs", "bytes": 40073, "sha256": "7c4a5a6da2f1015685bb7d7449288ced8b4be814e67bc424962b7db370dcd37e" },
+    { "path": "scripts\\finalize-release.mjs", "bytes": 11760, "sha256": "9728e8caa8a4ff5a47f5c9bd15d62efc661733cecec91d502c693f494d10002b" },
+    { "path": "scripts\\release-artifact-verification.mjs", "bytes": 66392, "sha256": "fd405920b81fdbc7cdd8401dc155fb36da466aa78e24bc20d506a6432d8512e8" },
+    { "path": "scripts\\release-target-policy.mjs", "bytes": 4627, "sha256": "c5c0a919ba25f3b8a604cb060eeed50acaf0ae6b8f906533389d99b78a5b6c7a" },
+    { "path": "scripts\\release-version.mjs", "bytes": 33009, "sha256": "e52073aabb5434d7728e92e05ad48b84814a695d3c61682126439e2af6f10b45" },
+    { "path": "scripts\\release.mjs", "bytes": 25827, "sha256": "afc526b27898b80edb1b9e287170d6bb49c81be2ff38fb34c6999dfe13ecca2a" },
+    { "path": "scripts\\windows-installer-policy.mjs", "bytes": 12423, "sha256": "63b412819c457de801eda4e8872cbbbf5a359ce9504f631ee680f274047b547e" },
+    { "path": "scripts\\capture-release-ui.mjs", "bytes": 2445, "sha256": "2fd95bc87e6e905ef4f25b3374b80f7ac48b0d01c16375597acb235b8f32c47f" },
+    { "path": "scripts\\windows-msix-runtime.ps1", "bytes": 20486, "sha256": "ffe69b66eb89727389f443ef62d679adf9c03ce3e8129fbd565d2bb573d30a3d", "lfCanonicalSha256": "11037a9ae37c9b2f6b06476729ae880980c6ddc08a9dddeeb7e23f707fd4d613" },
+    { "path": "scripts\\windows-msix-signing.mjs", "bytes": 6757, "sha256": "b143183fb561957b3ece3eb0a815901b3acbae59d0ec53af39cf6ea2027fc45b" },
+    { "path": "scripts\\windows-store-package.mjs", "bytes": 11091, "sha256": "5f711c521061dc93caaad2e409df2a620e2bc990e631f95085f1b193a4a2705c" }
+  ],
+  "hashPolicy": "SHA256 and byte counts are exact physical reviewed bytes. All listed files are LF-canonical already except the PowerShell file, whose separately recorded LF-canonical hash anticipates its committed Git blob. Recheck the actual source commit and full protected Git-object aggregate before issuing any envelope.",
+  "authorization": "SOURCE REVIEW APPROVE ONLY. Do not package from this uncommitted worktree or use this precommit report as a source-approval envelope. Parent must commit only the reviewed implementation, then return its actual hash to Tank. Reserve this process report for the subsequent dedicated reviewer approval child; Tank must verify the committed bytes and independently derive the source aggregate before issuing fresh schema-3 approval with proper author/committer/trailers.",
+  "remainingGates": [
+    "Actual implementation commit and dedicated fresh schema-3 full source-approval child.",
+    "Real authorized hosted canonical SDK/NSIS execution and exact EXE plus development-signed MSIX candidate bytes/provenance.",
+    "Independent Tank review of genuine bound rendered/raw runtime evidence for every EXE/MSIX check and certificate cleanup; raw observations-complete is not acceptance.",
+    "Dedicated exact-hash installed-acceptance attestation child and restoration of its original ignored runtime report.",
+    "Acceptance-gated artifacts-only finalization and independent final-directory EXE/MSIX hash/size/signing-status verification."
+  ],
+  "releaseIntegrity": "NOT VERIFIED",
+  "installedAcceptance": "UNEXECUTED",
+  "websitePublication": "NOT REQUESTED / NOT VERIFIED",
+  "storeSubmissionReadiness": "NOT VERIFIED",
+  "limitations": "No installer, uninstaller, SDK signing/MakeAppx, custom NSIS compiler/stub, MSIX registration, application activation, firewall mutation, packaging, publication, commit, stage or push was executed by this review. No runtime acceptance was fabricated. Real hosted platform success remains unexecuted. Development-signed MSIX is not publicly trusted; EXE remains unsigned; no Store submission/certification claim."
+}
