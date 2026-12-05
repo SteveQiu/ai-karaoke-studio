@@ -1,0 +1,67 @@
+{
+  "kind": "karaoke-release-evidence",
+  "scope": "exact-committed-disabled-package-roundtrip-source-only-diagnostic-candidate-authorization",
+  "reviewer": { "identity": "Tank", "role": "independent-release-reviewer" },
+  "verdict": "APPROVE",
+  "status": "passed",
+  "passed": 3,
+  "total": 3,
+  "createdAt": "2026-12-05T16:54:30.656Z",
+  "sourceCommit": "9455a2bae9e3046143ff7dd4e6400d64f08aefeb",
+  "sourceParent": "b983b4883fbaeed2f68a99348c88aef70efa865f",
+  "branch": "main",
+  "packageVersion": "1.0.0",
+  "msixVersion": "1.0.0.0",
+  "target": "full",
+  "source": {
+    "sha256": "6bdf2c6ca88077b2041f5922d673657f449c6dd9a9ba6ed807be9e9bede67b85",
+    "fileCount": 96
+  },
+  "checks": [
+    {
+      "name": "actual-reviewed-two-path-commit-and-lf-binding",
+      "status": "passed",
+      "observation": "Independently verified actual main HEAD 9455a2bae9e3046143ff7dd4e6400d64f08aefeb has sole parent b983b4883fbaeed2f68a99348c88aef70efa865f and changes only README.md and scripts/windows-msix-runtime.ps1. Actual runtime blob is 66570 LF bytes/hash 4e1fa255df4675d5d9a63fdf32a1c4660a8d67b405871f3e449b01f29bf1f8e3, physical checkout 67601 CRLF bytes/hash f87ab6f344198a446464730e87415210ef2b788bd63c9751dc6e47fca7d18735. README blob/checkout is 60767 bytes/hash c2136eb3590045a11f751b41b72149ecc07f7b83e2ee4d37daf434526f93ed32. Every representation matches the unchanged independent precommit process report."
+    },
+    {
+      "name": "canonical-protected-aggregate-and-preserved-release-policy",
+      "status": "passed",
+      "observation": "Production snapshotProtectedCommit and snapshotProtectedSources passed and matched: 96 protected files, aggregate 6bdf2c6ca88077b2041f5922d673657f449c6dd9a9ba6ed807be9e9bede67b85. Compared every protected file against the source parent: only the two reviewed paths changed, with no protected additions/deletions. Package/lock root versions remain 1.0.0 and full Windows installer/MSIX metadata policy passed read-only verification. Workflow, exact artifact/source/final acceptance verifier, initial/final denial controls, native Appx bridge, isolated pre-hash signing and certificate cleanup are unchanged from the reviewed baseline."
+    },
+    {
+      "name": "independent-disabled-roundtrip-review-and-preserved-disclosure",
+      "status": "passed",
+      "observation": "Bound Tank's current three technical source-review checks: 52 independently executed mocks/AST cases per PowerShell host, complete typed both-store omitted/explicit-SID diagnostic orchestration before refusals, strict Package presence/CIM/scalar/SID checks, disabled exact-owned removal/refusals and unchanged mandatory gate bodies. Author reports and historical typed-null fixture were preserved. Current Microsoft scalar String/SID and optional/default None statements were independently read without claiming nullable wildcard equivalence. The disclosed prohibited status broadcast is retained as a process violation, not certified as no-contact compliance or incorporated technical review."
+    }
+  ],
+  "committedFiles": [
+    {
+      "path": "scripts/windows-msix-runtime.ps1",
+      "bytes": 66570,
+      "sha256": "4e1fa255df4675d5d9a63fdf32a1c4660a8d67b405871f3e449b01f29bf1f8e3"
+    },
+    {
+      "path": "README.md",
+      "bytes": 60767,
+      "sha256": "c2136eb3590045a11f751b41b72149ecc07f7b83e2ee4d37daf434526f93ed32"
+    }
+  ],
+  "priorIndependentReview": {
+    "path": ".squad/agents/tank/source-review-1.0.0-package-scope-roundtrip-precommit-20261205.json",
+    "sha256": "aaf387e24a6d5b32f05291f4b1fc7c04b327c55b76a77e9a1cd38e2f27237be2"
+  },
+  "independenceDisclosure": {
+    "status": "disclosed-process-violation-not-a-no-contact-pass",
+    "lockedActorContactOccurred": true,
+    "basis": "Author and coordinator disclose a stopped prohibited status broadcast, acknowledgments only and no incorporated locked-author source/advice. Tank used actual source, primary documentation and own local mocks, did not contact locked authors and did not treat acknowledgments as review or technical input.",
+    "limitation": "This technical source approval neither erases the contact violation nor independently audits every private conversation."
+  },
+  "authorization": "Authorize a fresh genuine full diagnostic candidate from this exact source through the explicit schema-3 approval and canonical disposable Windows workflow, for actual disabled exact-owned omitted-Package and explicit manifest-SID roundtrip evidence only. Retain both creation/readback receipts in PersistentStore and ActiveStore, all typed journals and independent cleanup receipts even on failure. Native equivalence/comparison acceptance and installed acceptance remain blocked; no null-to-Any mapping is authorized. Disabled roundtrips are not offline-denial proof. No final artifact promotion/delivery is authorized. All eventual initial/final denials, runner continuity, exact owned rollback and independent committed exact-hash installed acceptance remain mandatory. Preserve previous approvals/rejections, raw evidence and the contact disclosure; reserve the immediate approval child for eventual separately reviewed acceptance.",
+  "observedNativeEquivalenceEstablished": false,
+  "nativeComparisonAcceptance": "BLOCKED",
+  "installedAcceptance": "UNEXECUTED",
+  "releaseIntegrity": "NOT VERIFIED",
+  "websitePublication": "NOT REQUESTED / NOT VERIFIED",
+  "storeSubmissionReadiness": "NOT VERIFIED",
+  "limitations": "Source-only disabled-roundtrip diagnostic candidate authorization based on actual Git/file hashing and production read-only verification. No actual disabled rule, NetSecurity/Appx/certificate mutation, package activation, SYSTEM task, real denial, installer/uninstaller, signing/packaging/build, push or publication occurred. Mock/source approval is not native semantic equivalence, installed acceptance, final delivery, public trusted signing or Store certification. No runtime QA is committed."
+}

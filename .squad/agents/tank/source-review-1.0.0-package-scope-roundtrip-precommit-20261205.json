@@ -1,0 +1,95 @@
+{
+  "kind": "karaoke-release-evidence",
+  "scope": "precommit-independent-disabled-package-scope-roundtrip-source-review-only",
+  "reviewer": { "identity": "Tank", "role": "independent-release-reviewer" },
+  "verdict": "APPROVE",
+  "status": "passed",
+  "passed": 3,
+  "total": 3,
+  "createdAt": "2026-12-05T16:51:45.722Z",
+  "baseCommit": "b983b4883fbaeed2f68a99348c88aef70efa865f",
+  "sourceCommit": null,
+  "sourceApprovalIssued": false,
+  "packageVersion": "1.0.0",
+  "msixVersion": "1.0.0.0",
+  "target": "full",
+  "revisionOwner": "Morpheus",
+  "priorFailureRun": "47540957738",
+  "defects": [],
+  "checks": [
+    {
+      "name": "both-disabled-roundtrips-before-operational-assertions",
+      "status": "passed",
+      "observation": "Reviewed the complete two-path revision. Two unique owner-token rules derived from the existing exact native PowerShell path and manifest-derived SID are inventoried before the independent SYSTEM watchdog is armed. Both use Enabled=False, never count as denial proof, and are created/read before any profile enable or operational isolation creation. Omitted-Package and explicit-SID creation intent, arguments, host version, typed PersistentStore and ActiveStore results and blocked/exact-readback summary are durably journaled. All four readbacks are collected before comparison refusals; the first creation failure is journaled and does not prevent the second creation/read attempt. Complete current native readback remains unexecuted."
+    },
+    {
+      "name": "strict-package-metadata-and-owned-cleanup-preservation",
+      "status": "passed",
+      "observation": "Readback now additionally requires a present application Package property, CIM String type, and scalar CLR string or null before projecting native values. The exact comparison still rejects null versus Any and every null/empty/wrong/missing/array value for requested SID; no wildcard normalization is added. Disabled contract scope expects False for readback. Removal re-reads complete owned filters, requires exact name/group/program/service/package scope, and removes only the diagnosed rule objects; it verifies both stores for absence on the exact-readback branch. The SYSTEM watchdog inventories all planned probe targets independently of created flags and retains strict refusal/failed-restoration semantics on mismatch. Initial/final native/package denial, native Appx, runner control, watchdog liveness and Stop-Isolation definitions remain byte-identical to baseline; provenance/signing/certificate paths are unchanged in the reviewed diff."
+    },
+    {
+      "name": "independent-both-host-mocks-documents-and-hygiene",
+      "status": "passed",
+      "observation": "Independently executed 52 focused cases on PowerShell 7.7.0 and 52 on Windows PowerShell 5.1.26100.10068. Tests parse parent and generated watchdog AST, compare mandatory unchanged gate bodies, read the actual historical typed-null fixture without changing it, reject incorrect SID/null/empty/missing/array/CIM-type and rule/filter cardinality/query results, test both-store mismatches, owned removal refusals, disabled-rule semantics, four pre-refusal roundtrips and creation-failure continuation. Only the QA output prefix was redirected in memory to separate reviewer files; author reports/journals were not overwritten and no execution-policy setting was changed. Independently read current Microsoft Package scalar String/SID and optional String/default None documentation; neither establishes a null-to-Any provider mapping. README remains explicitly diagnostic/blocked. Whitespace and exact QA ignore/untracked gates passed."
+    }
+  ],
+  "independenceDisclosure": {
+    "status": "disclosed-process-violation-not-a-no-contact-pass",
+    "lockedActorContactOccurred": true,
+    "basis": "Author handoff expressly retracts the false no-contact claim and discloses a scope=siblings status broadcast to locked actors. Coordinator reports broadcasts stopped, locked actors provided acknowledgments only, and no locked-source changes or replies/advice were incorporated. These acknowledgments are not treated as review or technical input.",
+    "reviewerAction": "Reviewed the actual source and current primary documentation independently, executed own local mocks, contacted no locked author and incorporated no acknowledgment/advice. Source authorship eligibility is assessed on the disclosed coordinator/author account; the contact-policy violation is preserved, not erased or marked passed.",
+    "sourceAuthorship": "Morpheus revision; coordinator discloses no source authored by locked actors",
+    "limitation": "This record is not an independent audit of every private peer conversation and does not certify a no-contact policy pass."
+  },
+  "validation": [
+    {
+      "command": "pwsh -NoLogo -NoProfile -NonInteractive -Command running qa\\morpheus-package-scope-tests.ps1 in memory with only qa\\tank-package-scope- output-prefix redirection, -Label ps7",
+      "passed": 52,
+      "total": 52,
+      "exitCode": 0,
+      "log": "qa\\tank-package-scope-ps7.log",
+      "localReport": "qa\\tank-package-scope-ps7.json"
+    },
+    {
+      "command": "Absolute Windows PowerShell 5.1 -NoLogo -NoProfile -NonInteractive -Command running the same in-memory QA script/output-prefix redirection, -Label ps51",
+      "passed": 52,
+      "total": 52,
+      "exitCode": 0,
+      "log": "qa\\tank-package-scope-ps51.log",
+      "localReport": "qa\\tank-package-scope-ps51.json",
+      "scope": "Mocked NetSecurity only; no ExecutionPolicy override or native mutation"
+    },
+    {
+      "command": "git diff --check; git diff --cached --check; exact QA input/fixture/journal/report/log ignore and untracked checks",
+      "status": "passed"
+    }
+  ],
+  "reviewedFiles": [
+    {
+      "path": "scripts\\windows-msix-runtime.ps1",
+      "bytes": 67601,
+      "sha256": "f87ab6f344198a446464730e87415210ef2b788bd63c9751dc6e47fca7d18735",
+      "lfCanonicalBytes": 66570,
+      "lfCanonicalSha256": "4e1fa255df4675d5d9a63fdf32a1c4660a8d67b405871f3e449b01f29bf1f8e3"
+    },
+    {
+      "path": "README.md",
+      "bytes": 60767,
+      "sha256": "c2136eb3590045a11f751b41b72149ecc07f7b83e2ee4d37daf434526f93ed32",
+      "lfCanonicalBytes": 60767,
+      "lfCanonicalSha256": "c2136eb3590045a11f751b41b72149ecc07f7b83e2ee4d37daf434526f93ed32"
+    }
+  ],
+  "primaryDocumentsRead": [
+    "https://learn.microsoft.com/en-us/windows/win32/fwp/wmi/wfascimprov/msft-netapplicationfilter",
+    "https://learn.microsoft.com/en-us/powershell/module/netsecurity/new-netfirewallrule?view=windowsserver2025-ps#-package"
+  ],
+  "authorization": "SOURCE REVIEW APPROVE FOR A NEW GENUINE DIAGNOSTIC FULL CANDIDATE RUN ONLY. Parent may commit exactly the two reviewed source/docs paths, excluding this report and all QA, then return the actual hash for independent committed-blob/aggregate verification and a dedicated fresh schema-3 full approval child. This record issues no approval for uncommitted source and no no-contact policy pass. Preserve the disclosed coordination incident and all previous approvals/rejections/real evidence. Next disposable run must retain both disabled roundtrip receipts in both stores, aggregate blocked status and independent cleanup evidence. Current null-versus-Any comparison remains deliberately blocked; disabled rule metadata is not network-denial proof. Literal Any is an internal representation, not the user's outcome requirement; a future separately reviewed omitted/default-None intent model still requires authoritative/measured semantics, exact SID preservation, actual initial/final denials and exact-owned cleanup.",
+  "observedNativeEquivalenceEstablished": false,
+  "installedAcceptance": "UNEXECUTED",
+  "releaseIntegrity": "NOT VERIFIED",
+  "websitePublication": "NOT REQUESTED / NOT VERIFIED",
+  "storeSubmissionReadiness": "NOT VERIFIED",
+  "qaPolicy": "Eleven exact QA script/handoff/historical fixture and separate reviewer report/journal/log paths were gated ignored and untracked before execution. This is authorized Tank source-review process metadata, not installed acceptance. Author QA outputs and historical runtime evidence were preserved. No QA was staged/tracked and the existing index remained empty.",
+  "limitations": "No real disabled roundtrip, NetSecurity/Appx/certificate mutation, package activation, SYSTEM task, real denial, installer/uninstaller, signing/packaging/build, stage/commit/push or publication was performed. Local CIM mocks and local PowerShell 5.1 are not the hosted provider contract. Intentional blocked comparison/refused rollback may recur in the diagnostic run; neither is a pass or delivery. Independent exact-hash installed acceptance remains mandatory before final EXE/MSIX delivery."
+}

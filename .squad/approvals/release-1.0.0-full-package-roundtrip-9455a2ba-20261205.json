@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 3,
+  "kind": "karaoke-release-approval",
+  "reviewer": { "identity": "Tank", "role": "independent-release-reviewer" },
+  "verdict": "APPROVE",
+  "packageVersion": "1.0.0",
+  "msixVersion": "1.0.0.0",
+  "target": "full",
+  "branch": "main",
+  "targetCommit": "9455a2bae9e3046143ff7dd4e6400d64f08aefeb",
+  "source": {
+    "sha256": "6bdf2c6ca88077b2041f5922d673657f449c6dd9a9ba6ed807be9e9bede67b85",
+    "fileCount": 96
+  },
+  "evidence": [
+    {
+      "name": "independent-morpheus-disabled-package-roundtrip-review",
+      "path": ".squad/agents/tank/source-review-1.0.0-package-scope-roundtrip-precommit-20261205.json",
+      "sha256": "aaf387e24a6d5b32f05291f4b1fc7c04b327c55b76a77e9a1cd38e2f27237be2",
+      "status": "passed",
+      "passed": 3,
+      "total": 3,
+      "createdAt": "2026-12-05T16:51:45.722Z"
+    },
+    {
+      "name": "actual-roundtrip-source-binding-and-preserved-disclosure",
+      "path": ".squad/agents/tank/source-approval-1.0.0-package-roundtrip-9455a2ba-20261205.json",
+      "sha256": "67c5ef569b1bcdc52f4271eb38321b2c9d20d1090bddcfc6cb771e1f348c2d65",
+      "status": "passed",
+      "passed": 3,
+      "total": 3,
+      "createdAt": "2026-12-05T16:54:30.656Z"
+    }
+  ],
+  "createdAt": "2026-12-05T16:55:17.807Z",
+  "expiresAt": "2026-12-06T16:55:17.807Z"
+}
