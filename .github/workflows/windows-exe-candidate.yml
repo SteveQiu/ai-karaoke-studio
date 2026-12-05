@@ -445,7 +445,7 @@ jobs:
                 $evidence.msixInstalledAcceptance = 'measured-not-independently-approved'
                 $evidence.observations.msix = $msixReport
                 foreach ($name in 'msixInstall', 'msixRenderedUi', 'msixOffline', 'msixRestartPersistence',
-                    'msixUninstall', 'exeMsixCoexistence', 'separateDataLocations', 'developmentCertificateCleanup') {
+                    'msixUninstall', 'exeMsixCoexistence', 'separateDataLocations', 'developmentCertificateCleanup', 'msixIsolationCleanup') {
                   if ($msixReport.checks.$name -cne 'measured') { throw "Missing MSIX installed observation: $name" }
                   $evidence.checks[$name] = 'measured'
                 }
@@ -479,7 +479,7 @@ jobs:
             $required = @('binding', 'silentInstall', 'arpAndBundleware', 'payloadParity', 'renderedUi', 'quietUninstall', 'uninstallArpAndRetention')
             if ($env:RELEASE_TARGET -ceq 'full') {
               $required += @('msixInstalledRuntime', 'msixInstall', 'msixRenderedUi', 'msixOffline',
-                'msixRestartPersistence', 'msixUninstall', 'exeMsixCoexistence', 'separateDataLocations', 'developmentCertificateCleanup')
+                'msixRestartPersistence', 'msixUninstall', 'exeMsixCoexistence', 'separateDataLocations', 'developmentCertificateCleanup', 'msixIsolationCleanup')
             }
             if (!$evidence.errors.Count -and !@($required | Where-Object { $evidence.checks[$_] -cne 'measured' }).Count) { $evidence.status = 'observations-complete' }
             $evidence.completedAt = [DateTime]::UtcNow.ToString('o')

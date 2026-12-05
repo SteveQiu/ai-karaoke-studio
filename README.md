@@ -611,9 +611,11 @@ Store-upload artifact, not a publicly trusted or generally sideload-ready packag
 Full runtime measurements cover MSIX installation and installed payload parity,
 real Windows package identity via supported activation, rendered screenshots/DOM,
 restart persistence, simultaneous EXE/MSIX operation with separate isolated data,
-uninstall and certificate cleanup. Offline installation runs under a temporary
-outbound-block firewall rule with successful online and failed blocked probes;
-the rule/profile state is restored before upload. Failures remain incomplete.
+uninstall and certificate cleanup. Offline measurements require exact
+program/service/package-SID firewall scopes, successful target-bound online probes,
+initial and final denial probes, and runner control-plane checks. An independently
+armed watchdog restores owned rule/profile state on timeout; normal cleanup is
+mandatory before upload. Failures remain incomplete.
 These raw observations still require independent Tank acceptance: a green
 workflow is not paired installed acceptance or final delivery.
 

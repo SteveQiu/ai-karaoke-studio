@@ -394,7 +394,8 @@ exact artifact hashes, stage ASAR, and target checks are still required.
 For MSIX full releases, the raw report additionally binds exact `msixSha256` and
 `msixBytes`, with passed `checks.msixInstall`, `checks.msixRenderedUi`,
 `checks.msixOffline`, `checks.msixRestartPersistence`, `checks.msixUninstall`,
-`checks.exeMsixCoexistence`, and `checks.separateDataLocations`. The committed
+`checks.exeMsixCoexistence`, `checks.separateDataLocations`, and
+`checks.msixIsolationCleanup`. The committed
 attestation remains schema 1 with its exact artifact inventory; it is not the
 schema-3 source-approval envelope. Historical APPX/EXE acceptance is not new MSIX
 acceptance. EXE and MSIX are separate installations/data locations, not an automatic
@@ -408,6 +409,32 @@ activation, screenshots/DOM, firewall-measured offline installation, restart,
 coexistence, separate isolated profiles and uninstall. Development-signed
 acceptance additionally declares `msixSigningMode` and passed
 `checks.developmentCertificateCleanup`; all original exact-artifact checks remain.
+The scoped offline measurement must additionally pass `checks.msixIsolationCleanup`.
+It blocks the exact native Appx host, deployment-service program/service pairs,
+candidate and installed executable inventory, and derived package SID, never the
+runner or a blanket outbound policy. Native-host and actual package network probes
+require positive controls and explicit firewall-denial results, with effective-filter
+readback and concurrent GitHub API/runner TLS transport observations. A separately
+scheduled SYSTEM watchdog restores only owned rules and original profile enable
+settings on stop, parent exit, failure or timeout. Its restoration receipt is mandatory.
+Deployment services are verified by effective filters, not injected traffic;
+GitHub API requests plus established runner TLS connections are transport evidence,
+not captured heartbeat packets. The installed app's bounded online positive-control
+window occurs only after the offline install and is not counted as offline runtime.
+It uses a separate profile; the first offline activation must start with an empty
+runtime profile, never caches/settings primed by the online control.
+After the offline restart, before marking offline measured, repeat the actual
+packaged-app CDP probe (`success: false`, `netError: -138`) and exact native
+Windows PowerShell 5.1 installation-host TCP probe (`connected: false`,
+`socketError: "AccessDenied"`, `nativeErrorCode: 10013`). Retain these final
+observations in `observations.msix.observations.offline.finalDenial` of Tank's raw
+acceptance report, including probe times, restarted process identity, exact artifact/
+source binding and unchanged pre/post filters matching the first offline activation.
+Filter readback alone cannot prove the restarted process is denied. Finalization
+rejects missing, stale, successful, generic-failure or wrongly bound final results.
+Missing probes, changed targets, watchdog errors/timeouts, stale control-plane
+observations or absent restoration evidence fail closed. Tank must independently
+review actual disposable-runner evidence; local mocks are not runtime acceptance.
 Without validated disposable Windows acceptance,
 stop at candidate; final promotion and publication stay blocked. Require
 rendered guest UI proof, exact candidate hashes, all installed checks, and Tank's

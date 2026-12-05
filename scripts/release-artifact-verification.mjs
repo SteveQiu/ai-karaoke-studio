@@ -1380,14 +1380,77 @@ export function assertInstalledAcceptanceReport(report, { provenance, exe, msix,
   if (provenancePackageFormat(provenance) === 'msix'
     && (!msix || report.msixSha256 !== msix.sha256 || report.msixBytes !== msix.bytes
       || ['msixInstall', 'msixRenderedUi', 'msixOffline', 'msixRestartPersistence',
-        'msixUninstall', 'exeMsixCoexistence', 'separateDataLocations']
+        'msixUninstall', 'exeMsixCoexistence', 'separateDataLocations', 'msixIsolationCleanup']
         .some(check => report.checks?.[check] !== 'passed'))) {
-    throw new ArtifactVerificationError('MSIX requires separate exact-hash disposable Windows install/UI/offline/persistence/uninstall and EXE coexistence/data acceptance.')
+    throw new ArtifactVerificationError('MSIX requires separate exact-hash disposable Windows install/UI/offline/persistence/uninstall, isolation cleanup and EXE coexistence/data acceptance.')
+  }
+  if (provenancePackageFormat(provenance) === 'msix') {
+    assertFinalMsixDenial(report.observations?.msix, { provenance, msix })
   }
   if (provenance.verification?.msixSigning?.mode === DEVELOPMENT_MSIX_SIGNING
     && (report.msixSigningMode !== DEVELOPMENT_MSIX_SIGNING
       || report.checks?.developmentCertificateCleanup !== 'passed')) {
     throw new ArtifactVerificationError('Development-signed MSIX acceptance must identify its exact signing mode and prove disposable certificate/private-key cleanup.')
+  }
+}
+
+function assertFinalMsixDenial(runtime, { provenance, msix }) {
+  const offline = runtime?.observations?.offline
+  const final = offline?.finalDenial
+  const app = final?.appNegative
+  const host = final?.installHostNegative
+  const process = final?.restartedProcess
+  const positiveHost = offline?.installHostPositive
+  const sameProgram = (left, right) => typeof left === 'string' && typeof right === 'string'
+    && left.toLowerCase() === right.toLowerCase()
+  const bindingMatches = binding => binding?.msixSha256 === msix.sha256 && binding?.msixBytes === msix.bytes
+    && binding?.sourceCommit === provenance.source.head && binding?.sourceApprovalSha256 === provenance.approval.sha256
+    && binding?.packageVersion === provenance.packageVersion
+  const identityMatches = value => value && Number.isSafeInteger(value.pid) && value.pid > 0
+    && Number.isInteger(value.startTicks) && value.startTicks > 0
+    && value.pid === process?.pid && value.startTicks === process?.startTicks
+    && value.program === process?.program && value.packageFullName === process?.packageFullName
+  const filters = final?.beforeFilters
+  const start = Date.parse(final?.startedAt)
+  const end = Date.parse(final?.completedAt)
+  const inFinalInterval = value => Number.isFinite(Date.parse(value))
+    && Date.parse(value) >= start && Date.parse(value) <= end
+  // .NET UTC ticks exceed JS safe integers; allow only millisecond rounding at interval boundaries.
+  const nativeStartedAt = (host?.startTicks - 621355968000000000) / 10000
+  const denyFilter = rule => rule.group === final?.group && rule.enabled === 'True'
+    && rule.direction === 'Outbound' && rule.action === 'Block' && rule.profile === 'Any'
+    && rule.protocol === 'Any' && ['localPort', 'remotePort', 'localAddress', 'remoteAddress']
+      .every(key => Array.isArray(rule[key]) && rule[key].length === 1 && rule[key][0] === 'Any')
+  if (runtime?.kind !== 'karaoke-msix-runtime-observations' || runtime.status !== 'observations-complete'
+    || !Array.isArray(runtime.errors) || runtime.errors.length || !bindingMatches(runtime.binding)
+    || !bindingMatches(final?.binding)
+    || ['msixOffline', 'msixRestartPersistence', 'msixIsolationCleanup'].some(key => runtime.checks?.[key] !== 'measured')
+    || !Number.isFinite(start) || !Number.isFinite(end) || end < start
+    || start < Date.parse(offline?.appIsolationStartedAt) || end > Date.parse(runtime.completedAt)
+    || !Number.isFinite(Date.parse(offline?.appIsolationStartedAt)) || !Number.isFinite(Date.parse(runtime.completedAt))
+    || !inFinalInterval(app?.measuredAt) || !inFinalInterval(host?.measuredAt)
+    || Date.parse(host?.measuredAt) < Date.parse(app?.measuredAt)
+    || !identityMatches(app) || typeof app?.program !== 'string' || !app.program
+    || app.packageFullName !== runtime.observations?.installed?.packageFullName
+    || app.startTicks <= (offline?.appNegative?.startTicks ?? Infinity)
+    || app.result?.resource?.success !== false || app.result?.resource?.netError !== -138
+    || !sameProgram(host?.program, positiveHost?.program) || !/\\WindowsPowerShell\\v1\.0\\powershell\.exe$/i.test(host?.program ?? '')
+    || !/^5\.1\./.test(host?.powerShellVersion ?? '')
+    || !Number.isSafeInteger(host?.pid) || host.pid <= 0 || !Number.isInteger(host?.startTicks) || host.startTicks <= 0
+    || nativeStartedAt < start - 1 || nativeStartedAt > end + 1
+    || host.connected !== false || host.socketError !== 'AccessDenied' || host.nativeErrorCode !== 10013
+    || host.programSha256 !== positiveHost?.programSha256 || !/^[0-9a-f]{64}$/.test(host.programSha256 ?? '')
+    || host.address !== positiveHost?.address || typeof host.address !== 'string' || !/^[0-9.]+$/.test(host.address)
+    || host.port !== 443 || positiveHost?.port !== 443 || positiveHost?.connected !== true
+    || typeof final?.group !== 'string' || !final.group || !Array.isArray(filters) || !filters.length
+    || !filters.every(denyFilter)
+    || !isDeepStrictEqual(filters, final?.afterFilters) || !isDeepStrictEqual(filters, offline?.appFilters)
+    || !isDeepStrictEqual(filters, offline?.finalFilters)
+    || !filters.some(rule => sameProgram(rule.program, host.program) && rule.service === 'Any' && rule.package === 'Any')
+    || !filters.some(rule => sameProgram(rule.program, app.program) && rule.service === 'Any' && rule.package === 'Any')
+    || typeof offline?.packageSid !== 'string' || !/^S-1-15-2-/.test(offline.packageSid)
+    || !filters.some(rule => rule.program === 'Any' && rule.service === 'Any' && rule.package === offline.packageSid)) {
+    throw new ArtifactVerificationError('MSIX acceptance requires recorded final restarted-package -138 and native install-host AccessDenied/WSA10013 under unchanged exact isolation filters.')
   }
 }
 

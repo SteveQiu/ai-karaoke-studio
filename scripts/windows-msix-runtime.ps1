@@ -95,6 +95,11 @@ try {
   try {
     if (!$process.Start()) { throw 'Native Appx bridge did not start.' }
     $start = $process.StartTime.ToUniversalTime().Ticks
+    if ($evidence) {
+      if (!$evidence.observations.nativeAppxProcesses) { $evidence.observations.nativeAppxProcesses = @() }
+      $evidence.observations.nativeAppxProcesses += @{ operation = $Operation; pid = $process.Id
+        startTicks = $start; program = $nativeHost; programSha256 = (Get-FileHash $nativeHost).Hash.ToLowerInvariant() }
+    }
     $stdout = $process.StandardOutput.ReadToEndAsync()
     $stderr = $process.StandardError.ReadToEndAsync()
     if (!$process.WaitForExit(600000)) {
@@ -146,11 +151,14 @@ $CandidatePath = [IO.Path]::GetFullPath($CandidatePath)
 $RuntimeRoot = [IO.Path]::GetFullPath($RuntimeRoot)
 $ExeProfile = [IO.Path]::GetFullPath($ExeProfile)
 $profile = Join-Path $RuntimeRoot 'profile'
+$positiveProfile = Join-Path $RuntimeRoot 'network-positive-profile'
 $reportPath = Join-Path $RuntimeRoot 'observations.json'
 $sentinel = Join-Path $profile 'msix-retention-sentinel.txt'
 $capture = Join-Path $RuntimeRoot 'rendered.png'
 $restartCapture = Join-Path $RuntimeRoot 'restart-rendered.png'
 $paths = @($CandidatePath, $RuntimeRoot, $ExeProfile, $profile, $reportPath, $sentinel, $capture, $restartCapture,
+  $positiveProfile, "$positiveProfile\DevToolsActivePort", "$positiveProfile\settings.json",
+  "$positiveProfile\logs", "$positiveProfile\logs\karaoke-studio.log",
   "$profile\DevToolsActivePort", "$profile\settings.json", "$profile\logs", "$profile\logs\karaoke-studio.log",
   "$RuntimeRoot\stdout.log", "$RuntimeRoot\stderr.log", "$RuntimeRoot\restart-stdout.log", "$RuntimeRoot\restart-stderr.log")
 foreach ($path in $paths) { Assert-QaPath $path }
@@ -236,8 +244,409 @@ function Capture-Ui([string]$Output) {
       bytes = (Get-Item $Output).Length; width = $bitmap.Width; height = $bitmap.Height; sampledColors = $colors.Count }
   } finally { $bitmap.Dispose() }
 }
-$rule = "karaoke-msix-offline-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
-$firewallBefore = $null; $ruleCreated = $false; $installed = $null; $app = $null
+function Read-ScopedRule([string]$Name) {
+  $rows = @(Get-NetFirewallRule -PolicyStore ActiveStore -Name $Name -ErrorAction SilentlyContinue)
+  if ($rows.Count -ne 1) { throw "Missing/ambiguous effective isolation rule: $Name" }
+  $r = $rows[0]
+  $a = $r | Get-NetFirewallApplicationFilter
+  $s = $r | Get-NetFirewallServiceFilter
+  $p = $r | Get-NetFirewallPortFilter
+  $n = $r | Get-NetFirewallAddressFilter
+  return [ordered]@{ name = $r.Name; group = $r.Group; enabled = $r.Enabled.ToString()
+    direction = $r.Direction.ToString(); action = $r.Action.ToString(); profile = $r.Profile.ToString()
+    program = $a.Program; package = $a.Package; service = $s.Service
+    protocol = $p.Protocol.ToString(); localPort = @($p.LocalPort); remotePort = @($p.RemotePort)
+    localAddress = @($n.LocalAddress); remoteAddress = @($n.RemoteAddress) }
+}
+function Assert-ScopedRule($Target, $Actual) {
+  if ($Actual.name -cne $Target.name -or $Actual.group -cne $isolation.group -or
+      $Actual.enabled -cne 'True' -or $Actual.direction -cne 'Outbound' -or
+      $Actual.action -cne 'Block' -or $Actual.profile -cne 'Any' -or
+      $Actual.program -ine $Target.program -or $Actual.service -ine $Target.service -or
+      $Actual.package -cne $Target.package -or $Actual.protocol -cne 'Any' -or
+      ($Actual.localPort -join ',') -cne 'Any' -or ($Actual.remotePort -join ',') -cne 'Any' -or
+      ($Actual.localAddress -join ',') -cne 'Any' -or ($Actual.remoteAddress -join ',') -cne 'Any' -or
+      ($Target.program -ceq 'Any' -and $Target.service -ceq 'Any' -and $Target.package -ceq 'Any')) {
+    throw "Isolation filter differs from its exact target: $($Target.name)"
+  }
+}
+function Assert-IsolationWatchdog {
+  if (!$script:isolation) { throw 'Isolation watchdog is not armed.' }
+  $watch = Get-Content -LiteralPath $isolation.state -Raw | ConvertFrom-Json
+  $age = ([DateTime]::UtcNow - ([DateTimeOffset]$watch.at).UtcDateTime).TotalSeconds
+  if ($watch.token -cne $isolation.token -or $watch.status -cne 'armed' -or
+      $age -gt 45 -or $age -lt -5) {
+    throw 'Isolation watchdog expired/failed/stale; offline evidence is incomplete.'
+  }
+}
+function Assert-Isolation {
+  Assert-IsolationWatchdog
+  if (@(Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object { $_.Enabled.ToString() -cne 'True' }).Count) {
+    throw 'Effective firewall profile is disabled.'
+  }
+  $filters = @($isolation.targets | Where-Object { $_.created } | ForEach-Object {
+    $actual = Read-ScopedRule $_.name
+    Assert-ScopedRule $_ $actual
+    $actual
+  })
+  foreach ($r in @(Get-NetFirewallRule -PolicyStore ActiveStore -Enabled True -Direction Outbound -Action Block)) {
+    $a = $r | Get-NetFirewallApplicationFilter; $s = $r | Get-NetFirewallServiceFilter
+    if ($a.Program -ceq 'Any' -and $a.Package -ceq 'Any' -and $s.Service -ceq 'Any') {
+      throw "Unscoped outbound block exists: $($r.Name)"
+    }
+  }
+  return $filters
+}
+function Measure-ControlPlane {
+  $channels = @()
+  foreach ($identity in $isolation.runners) {
+    $process = Get-Process -Id $identity.pid -ErrorAction Stop
+    if ($process.Path -ine $identity.path -or $process.StartTime.ToUniversalTime().Ticks -ne $identity.startTicks) {
+      throw 'Runner process identity changed.'
+    }
+    $connections = @(Get-NetTCPConnection -OwningProcess $identity.pid -State Established -ErrorAction SilentlyContinue |
+      Where-Object { $_.RemotePort -eq 443 })
+    foreach ($c in $connections) {
+      $channels += @{ pid = $identity.pid; path = $identity.path; remoteAddress = $c.RemoteAddress
+        remotePort = $c.RemotePort; state = $c.State.ToString() }
+    }
+  }
+  if (!$channels.Count) { throw 'No live owned runner TLS control-plane transport.' }
+  $uri = "https://api.github.com/repos/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
+  $response = Invoke-WebRequest -Uri $uri -Headers @{ 'User-Agent' = 'karaoke-disposable-isolation' } -TimeoutSec 10
+  $run = $response.Content | ConvertFrom-Json
+  if ($response.StatusCode -ne 200 -or [string]$run.id -cne $env:GITHUB_RUN_ID -or $run.status -cne 'in_progress') {
+    throw 'Active GitHub control-plane request/readback failed.'
+  }
+  return @{ at = [DateTime]::UtcNow.ToString('o'); request = $uri; status = 200; runStatus = $run.status
+    probeProgram = (Get-Process -Id $PID).Path; runnerTransports = $channels }
+}
+function Probe-InstallHost([string]$Address) {
+  $hostPath = Join-Path ([Environment]::GetFolderPath('System')) 'WindowsPowerShell\v1.0\powershell.exe'
+  if ($Address -cnotmatch '\A[0-9.]+\z') { throw 'Expected pinned IPv4 probe destination.' }
+  $command = @'
+$ErrorActionPreference='Stop'
+$client=[Net.Sockets.TcpClient]::new([Net.Sockets.AddressFamily]::InterNetwork)
+$result=[ordered]@{pid=$PID;program=(Get-Process -Id $PID).Path;address='__ADDRESS__';port=443;connected=$false;socketError=$null;nativeErrorCode=$null}
+$result.startTicks=(Get-Process -Id $PID).StartTime.ToUniversalTime().Ticks
+$result.powerShellVersion=$PSVersionTable.PSVersion.ToString()
+$result.programSha256=(Get-FileHash -LiteralPath $result.program).Hash.ToLowerInvariant()
+try {
+  $task=$client.ConnectAsync([Net.IPAddress]::Parse($result.address),443)
+  if(!$task.Wait(8000)){throw 'Exact install-host probe timed out'}
+  $result.connected=$client.Connected
+} catch {
+  $error=$_.Exception
+  while($error.InnerException){$error=$error.InnerException}
+  if($error -isnot [Net.Sockets.SocketException]){throw}
+  $result.socketError=$error.SocketErrorCode.ToString()
+  $result.nativeErrorCode=$error.NativeErrorCode
+} finally {$client.Dispose()}
+$result.measuredAt=[DateTime]::UtcNow.ToString('o')
+$result | ConvertTo-Json -Compress
+'@
+  $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command.Replace('__ADDRESS__', $Address)))
+  $answer = & $hostPath -NoLogo -NoProfile -NonInteractive -EncodedCommand $encoded
+  if ($LASTEXITCODE -ne 0) { throw 'Exact install-host network probe failed/incomplete.' }
+  $result = $answer | ConvertFrom-Json
+  if ($result.program -ine $hostPath -or $result.powerShellVersion -cnotmatch '\A5\.1\.' -or
+      $result.address -cne $Address -or $result.port -ne 443 -or
+      $result.connected -isnot [bool] -or !$result.pid -or !$result.startTicks -or
+      $result.programSha256 -cne (Get-FileHash $hostPath).Hash.ToLowerInvariant()) { throw 'Install-host probe binding failed.' }
+  return $result
+}
+function Probe-PackagedApp {
+  if (!$app -or $app.HasExited -or $app.StartTime.ToUniversalTime().Ticks -ne $appStart -or
+      $app.Path -ine $installedExecutable) { throw 'Packaged network probe process identity changed.' }
+  $answer = node scripts\capture-release-ui.mjs $profile --network-probe
+  if ($LASTEXITCODE -ne 0) { throw 'Exact packaged-app network probe failed/incomplete.' }
+  return @{ measuredAt = [DateTime]::UtcNow.ToString('o'); pid = $app.Id; startTicks = $appStart; program = $app.Path
+    packageFullName = $installed.PackageFullName; result = ($answer | ConvertFrom-Json) }
+}
+function Measure-FinalIsolation([string]$Address) {
+  $offline = $evidence.observations.offline
+  $final = @{ startedAt = [DateTime]::UtcNow.ToString('o'); group = $isolation.group
+    binding = $evidence.binding; restartedProcess = @{ pid = $app.Id; startTicks = $appStart
+      program = $app.Path; packageFullName = $installed.PackageFullName } }
+  $offline.finalDenial = $final
+  $final.beforeFilters = @(Assert-Isolation)
+  if (($offline.appFilters | ConvertTo-Json -Depth 12 -Compress) -cne
+      ($final.beforeFilters | ConvertTo-Json -Depth 12 -Compress)) { throw 'Isolation rules changed across packaged restart.' }
+  $final.appNegative = Probe-PackagedApp
+  $negative = $final.appNegative
+  if ($negative.result.resource.success -isnot [bool] -or $negative.result.resource.success -cne $false -or
+      ($negative.result.resource.netError -isnot [int] -and $negative.result.resource.netError -isnot [long]) -or
+      $negative.result.resource.netError -cne -138 -or
+      $negative.pid -ne $app.Id -or $negative.startTicks -ne $appStart -or
+      $negative.program -ine $installedExecutable -or $negative.packageFullName -cne $installed.PackageFullName -or
+      $negative.startTicks -eq $offline.appNegative.startTicks) {
+    throw 'Final restarted packaged-app ERR_NETWORK_ACCESS_DENIED not measured/bound.'
+  }
+  $final.installHostNegative = Probe-InstallHost $Address
+  $hostNegative = $final.installHostNegative
+  if ($hostNegative.connected -isnot [bool] -or $hostNegative.connected -cne $false -or
+      $hostNegative.powerShellVersion -cnotmatch '\A5\.1\.' -or $hostNegative.socketError -cne 'AccessDenied' -or
+      ($hostNegative.nativeErrorCode -isnot [int] -and $hostNegative.nativeErrorCode -isnot [long]) -or
+      $hostNegative.nativeErrorCode -cne 10013 -or
+      $hostNegative.program -ine $offline.installHostPositive.program -or
+      $hostNegative.programSha256 -cne $offline.installHostPositive.programSha256 -or
+      $hostNegative.address -cne $Address -or $hostNegative.port -ne 443 -or
+      !$hostNegative.pid -or !$hostNegative.startTicks) {
+    throw 'Final exact native install-host AccessDenied/WSA10013 not measured/bound.'
+  }
+  if ($app.HasExited -or $app.StartTime.ToUniversalTime().Ticks -ne $appStart -or
+      $app.Path -ine $installedExecutable) { throw 'Final packaged process changed during denial probes.' }
+  $final.afterFilters = @(Assert-Isolation)
+  if (($final.beforeFilters | ConvertTo-Json -Depth 12 -Compress) -cne
+      ($final.afterFilters | ConvertTo-Json -Depth 12 -Compress)) { throw 'Isolation rules changed during final denial probes.' }
+  $offline.finalFilters = $final.afterFilters
+  $offline.controlPlane += Measure-ControlPlane
+  $final.completedAt = [DateTime]::UtcNow.ToString('o')
+}
+function Add-IsolationRules([string]$Phase) {
+  $null = Assert-Isolation
+  foreach ($target in @($isolation.targets | Where-Object { $_.phase -ceq $Phase })) {
+    Assert-IsolationWatchdog
+    $args = @{ Name = $target.name; DisplayName = $target.name; Group = $isolation.group; PolicyStore = 'PersistentStore'
+      Enabled = 'True'; Direction = 'Outbound'; Action = 'Block'; Profile = 'Any'; Protocol = 'Any'; RemoteAddress = 'Any' }
+    if ($target.program -cne 'Any') { $args.Program = $target.program }
+    if ($target.service -cne 'Any') { $args.Service = $target.service }
+    if ($target.package -cne 'Any') { $args.Package = $target.package }
+    New-NetFirewallRule @args | Out-Null
+    $target.created = $true
+    Assert-ScopedRule $target (Read-ScopedRule $target.name)
+    Assert-IsolationWatchdog
+  }
+  $null = Assert-Isolation
+}
+function Remove-AppProbeRules {
+  foreach ($target in @($isolation.targets | Where-Object { $_.phase -ceq 'app' })) {
+    Assert-ScopedRule $target (Read-ScopedRule $target.name)
+    Remove-NetFirewallRule -PolicyStore PersistentStore -Name $target.name
+    $target.created = $false
+  }
+  $null = Assert-Isolation
+}
+function Start-Isolation {
+  $prefix = "karaoke-msix-offline-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT-$([Guid]::NewGuid().ToString('N'))"
+  $script:isolation = @{ token = $prefix; group = $prefix; task = $prefix; targets = @(); runners = @()
+    root = $pwd.Path; parentPid = $PID; parentStartTicks = (Get-Process -Id $PID).StartTime.ToUniversalTime().Ticks
+    state = "$RuntimeRoot\isolation-state.json"; request = "$RuntimeRoot\isolation-stop.json"
+    receipt = "$RuntimeRoot\isolation-owner.json"; watcher = "$RuntimeRoot\isolation-watchdog.ps1"
+    log = "$RuntimeRoot\isolation-watchdog.json"; profiles = @()
+    deadline = [DateTime]::UtcNow.AddMinutes(20).ToString('o')
+    repository = $env:GITHUB_REPOSITORY; runId = $env:GITHUB_RUN_ID }
+  foreach ($path in @($isolation.state, "$($isolation.state).tmp", $isolation.request, $isolation.receipt,
+      $isolation.watcher, $isolation.log, "$($isolation.log).tmp")) {
+    Assert-QaPath $path
+    if (Test-Path -LiteralPath $path) { throw 'Isolation ownership path collision.' }
+  }
+  $isolation.runners = @(Get-Process | Where-Object { $_.ProcessName -cin @('Runner.Listener', 'Runner.Worker') } |
+    ForEach-Object { @{ pid = $_.Id; startTicks = $_.StartTime.ToUniversalTime().Ticks; path = $_.Path } })
+  if (!$isolation.runners.Count) { throw 'No exact GitHub runner process inventory.' }
+  $isolation.profiles = @(Get-NetFirewallProfile -PolicyStore PersistentStore | ForEach-Object {
+    @{ name = $_.Name; enabled = $_.Enabled.ToString() }
+  })
+  if ($isolation.profiles.Count -ne 3) { throw 'Incomplete original firewall profile inventory.' }
+  $hostPath = Join-Path ([Environment]::GetFolderPath('System')) 'WindowsPowerShell\v1.0\powershell.exe'
+  $isolation.targets += @{ phase = 'install'; program = $hostPath; service = 'Any'; package = 'Any' }
+  foreach ($serviceName in 'AppXSvc', 'ClipSVC', 'InstallService', 'AppReadiness', 'StateRepository', 'BITS', 'DoSvc', 'wuauserv') {
+    $service = Get-CimInstance Win32_Service -Filter "Name='$serviceName'"
+    if (!$service -or $service.PathName -notmatch '\A"?([^"]+?\.exe)"?(?:\s|\z)') { throw "Deployment service executable unavailable: $serviceName" }
+    $program = [Environment]::ExpandEnvironmentVariables($Matches[1])
+    if ($program.StartsWith('\SystemRoot\', [StringComparison]::OrdinalIgnoreCase)) {
+      $program = Join-Path $env:SystemRoot $program.Substring(12)
+    }
+    if (!(Test-Path -LiteralPath $program -PathType Leaf)) { throw "Missing deployment service program: $program" }
+    $isolation.targets += @{ phase = 'install'; program = [IO.Path]::GetFullPath($program); service = $service.Name; package = 'Any'
+      observedServicePid = $service.ProcessId; observedServiceState = $service.State; observedStartMode = $service.StartMode }
+  }
+  $zip = [IO.Compression.ZipFile]::OpenRead($msix)
+  try {
+    $manifestEntry = $zip.GetEntry('AppxManifest.xml')
+    if (!$manifestEntry) { throw 'MSIX manifest missing.' }
+    $reader = [IO.StreamReader]::new($manifestEntry.Open())
+    try { [xml]$manifest = $reader.ReadToEnd() } finally { $reader.Dispose() }
+    $identity = $manifest.Package.Identity
+    if ($identity.Name -cne $pkg.build.appx.identityName -or $identity.Publisher -cne $pkg.build.appx.publisher -or
+        $identity.Version -cne "$($pkg.version).0" -or $identity.ProcessorArchitecture -cne 'x64') {
+      throw 'Offline target manifest identity differs.'
+    }
+    $family = [PackageIdentity]::Family($identity.Name, $identity.Publisher)
+    $sid = [PackageIdentity]::Sid($family)
+    $publisherId = $family.Substring($identity.Name.Length + 1)
+    $fullName = "$($identity.Name)_$($identity.Version)_x64_$([string]$identity.ResourceId)_$publisherId"
+    $isolation.expectedFamily = $family; $isolation.expectedFullName = $fullName; $isolation.packageSid = $sid
+    $isolation.installLocation = Join-Path $env:ProgramFiles "WindowsApps\$fullName"
+    $executables = @($zip.Entries | Where-Object { $_.FullName.StartsWith('app/', [StringComparison]::Ordinal) -and $_.FullName -match '(?i)\.(exe|com)$' })
+    if (!$executables.Count) { throw 'No exact packaged executable targets.' }
+    foreach ($entry in $executables) {
+      $relative = [Uri]::UnescapeDataString($entry.FullName).Replace('/', '\')
+      if ($relative.Contains('..') -or $relative.Contains(':') -or $relative.StartsWith('\')) { throw 'Unsafe packaged executable path.' }
+      $isolation.targets += @{ phase = 'app'; program = Join-Path $isolation.installLocation $relative; service = 'Any'; package = 'Any' }
+      $candidate = Join-Path "$CandidatePath\win-unpacked" $relative.Substring(4)
+      if (!(Test-Path -LiteralPath $candidate -PathType Leaf)) { throw 'Candidate executable inventory differs.' }
+      $isolation.targets += @{ phase = 'install'; program = $candidate; service = 'Any'; package = 'Any' }
+    }
+    $isolation.targets += @{ phase = 'app'; program = 'Any'; service = 'Any'; package = $sid }
+  } finally { $zip.Dispose() }
+  for ($i = 0; $i -lt $isolation.targets.Count; $i++) {
+    $target = $isolation.targets[$i]; $target.name = "$prefix-$i"; $target.created = $false
+    if (@($isolation.runners | Where-Object { $_.path -ieq $target.program }).Count -or
+        $target.program -ieq (Get-Process -Id $PID).Path) { throw 'Isolation target overlaps runner/control-plane host.' }
+    if (Get-NetFirewallRule -Name $target.name -ErrorAction SilentlyContinue) { throw 'Isolation rule ownership collision.' }
+  }
+  if (Get-ScheduledTask -TaskPath '\' -TaskName $isolation.task -ErrorAction SilentlyContinue) { throw 'Watchdog task ownership collision.' }
+  $watchdog = @'
+param([string]$Receipt)
+$ErrorActionPreference='Stop'
+$owner=Get-Content -LiteralPath $Receipt -Raw | ConvertFrom-Json
+$errors=@();$samples=@();$reason='failed';$restored=$false
+function Write-State($Status) {
+  $value=@{token=$owner.token;status=$Status;at=[DateTime]::UtcNow.ToString('o');pid=$PID}
+  [IO.File]::WriteAllText("$($owner.state).tmp",($value | ConvertTo-Json -Compress))
+  [IO.File]::Move("$($owner.state).tmp",$owner.state,$true)
+}
+function Restore-Owned {
+  $failures=@()
+  foreach($target in $owner.targets) {
+    try {
+      $rules=@(Get-NetFirewallRule -PolicyStore PersistentStore -Name $target.name -ErrorAction SilentlyContinue)
+      foreach($rule in $rules) {
+        $a=$rule | Get-NetFirewallApplicationFilter;$s=$rule | Get-NetFirewallServiceFilter
+        $ports=$rule | Get-NetFirewallPortFilter;$addresses=$rule | Get-NetFirewallAddressFilter
+        if($rule.Group -cne $owner.group -or $a.Program -ine $target.program -or
+           $a.Package -cne $target.package -or $s.Service -ine $target.service -or
+           $rule.Direction.ToString() -cne 'Outbound' -or $rule.Action.ToString() -cne 'Block' -or
+           $rule.Profile.ToString() -cne 'Any' -or $ports.Protocol.ToString() -cne 'Any' -or
+           ($ports.LocalPort -join ',') -cne 'Any' -or ($ports.RemotePort -join ',') -cne 'Any' -or
+           ($addresses.LocalAddress -join ',') -cne 'Any' -or ($addresses.RemoteAddress -join ',') -cne 'Any') {
+          throw 'Owned rule filter changed; refusing unrelated removal'
+        }
+        $rule | Remove-NetFirewallRule
+      }
+    } catch {$failures+=$_.ToString()}
+  }
+  foreach($original in $owner.profiles) {
+    try {
+      $profile=Get-NetFirewallProfile -PolicyStore PersistentStore -Name $original.name
+      if($profile.Enabled.ToString() -cne $original.enabled) {
+        if($profile.Enabled.ToString() -cne 'True') {throw 'Profile setting changed outside owned enable operation'}
+        Set-NetFirewallProfile -Profile $original.name -Enabled $original.enabled
+      }
+    } catch {$failures+=$_.ToString()}
+  }
+  if($failures.Count){throw ($failures -join "`n")}
+}
+try {
+  if((Get-FileHash -LiteralPath $owner.watcher).Hash.ToLowerInvariant() -cne $owner.watcherSha256){throw 'Watchdog source binding differs'}
+  while($true) {
+    if(Test-Path -LiteralPath $owner.request) {
+      $request=Get-Content -LiteralPath $owner.request -Raw | ConvertFrom-Json
+      if($request.token -cne $owner.token){throw 'Watchdog stop ownership differs'}
+      $reason='requested';break
+    }
+    $parent=Get-Process -Id $owner.parentPid -ErrorAction SilentlyContinue
+    if(!$parent -or $parent.StartTime.ToUniversalTime().Ticks -ne $owner.parentStartTicks){$reason='parent-exited';break}
+    if([DateTime]::UtcNow -ge ([DateTimeOffset]$owner.deadline).UtcDateTime){$reason='timeout';break}
+    $channels=@()
+    foreach($runner in $owner.runners) {
+      $p=Get-Process -Id $runner.pid -ErrorAction Stop
+      if($p.Path -ine $runner.path -or $p.StartTime.ToUniversalTime().Ticks -ne $runner.startTicks){throw 'Runner ownership changed'}
+      $channels+=@(Get-NetTCPConnection -OwningProcess $runner.pid -State Established -ErrorAction SilentlyContinue | Where-Object {$_.RemotePort -eq 443} |
+        ForEach-Object {@{pid=$runner.pid;remoteAddress=$_.RemoteAddress;remotePort=$_.RemotePort}})
+    }
+    if(!$channels.Count){throw 'Runner TLS transport lost'}
+    $uri="https://api.github.com/repos/$($owner.repository)/actions/runs/$($owner.runId)"
+    $response=Invoke-WebRequest -Uri $uri -Headers @{'User-Agent'='karaoke-disposable-watchdog'} -TimeoutSec 10
+    $run=$response.Content | ConvertFrom-Json
+    if($response.StatusCode -ne 200 -or [string]$run.id -cne $owner.runId -or $run.status -cne 'in_progress'){throw 'GitHub control-plane readback failed'}
+    $samples+=@{at=[DateTime]::UtcNow.ToString('o');status=200;runStatus=$run.status;runnerTransports=$channels}
+    Write-State 'armed'
+    Start-Sleep -Seconds 10
+  }
+} catch {$errors+=$_.ToString();$reason='failed'}
+finally {
+  try {Write-State 'cleaning'} catch {$errors+=$_.ToString()}
+  # Keep reaping only planned exact owned rules after a timeout, including a late in-flight creation.
+  $settle=([DateTimeOffset]$owner.deadline).UtcDateTime.AddMinutes(11)
+  do {
+    try {Restore-Owned} catch {$errors+=$_.ToString()}
+    $parent=Get-Process -Id $owner.parentPid -ErrorAction SilentlyContinue
+    $stop=Test-Path -LiteralPath $owner.request
+    if($reason -ceq 'requested' -or $stop -or !$parent -or
+       $parent.StartTime.ToUniversalTime().Ticks -ne $owner.parentStartTicks){break}
+    Start-Sleep -Seconds 1
+  } until([DateTime]::UtcNow -ge $settle)
+  try {
+    Restore-Owned
+    foreach($target in $owner.targets) {if(Get-NetFirewallRule -Name $target.name -ErrorAction SilentlyContinue){throw 'Owned rule remains'}}
+    foreach($original in $owner.profiles) {
+      if((Get-NetFirewallProfile -PolicyStore PersistentStore -Name $original.name).Enabled.ToString() -cne $original.enabled){throw 'Original profile setting not restored'}
+    }
+    $restored=$true
+  } catch {$errors+=$_.ToString()}
+  try {
+    $task=Get-ScheduledTask -TaskPath '\' -TaskName $owner.task -ErrorAction Stop
+    if($task.Actions.Count -ne 1 -or $task.Actions[0].Execute -ine $owner.watchHost -or
+       $task.Actions[0].Arguments -cne $owner.watchArguments){throw 'Watchdog task action ownership changed'}
+    Unregister-ScheduledTask -TaskPath '\' -TaskName $owner.task -Confirm:$false
+  } catch {$errors+=$_.ToString()}
+  try {Write-State 'finished'} catch {$errors+=$_.ToString()}
+  $record=@{token=$owner.token;reason=$reason;restored=$restored;errors=$errors;samples=$samples;completedAt=[DateTime]::UtcNow.ToString('o')}
+  [IO.File]::WriteAllText("$($owner.log).tmp",($record | ConvertTo-Json -Depth 12))
+  [IO.File]::Move("$($owner.log).tmp",$owner.log,$true)
+}
+'@
+  $watchdog | Set-Content -LiteralPath $isolation.watcher
+  $isolation.watcherSha256 = (Get-FileHash $isolation.watcher).Hash.ToLowerInvariant()
+  $isolation.watchHost = (Get-Process -Id $PID).Path
+  $isolation.watchArguments = "-NoLogo -NoProfile -NonInteractive -File `"$($isolation.watcher)`" -Receipt `"$($isolation.receipt)`""
+  $isolation | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath $isolation.receipt
+  $action = New-ScheduledTaskAction -Execute $isolation.watchHost -Argument $isolation.watchArguments
+  $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 35) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+  Register-ScheduledTask -TaskPath '\' -TaskName $isolation.task -Action $action -Settings $settings -User 'SYSTEM' -RunLevel Highest | Out-Null
+  $isolation.taskCreated = $true
+  Start-ScheduledTask -TaskPath '\' -TaskName $isolation.task
+  $deadline = [DateTime]::UtcNow.AddSeconds(30)
+  while (!(Test-Path -LiteralPath $isolation.state) -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 200 }
+  if (!(Test-Path -LiteralPath $isolation.state)) { throw 'Separate watchdog did not arm; no firewall mutation allowed.' }
+  $watch = Get-Content -LiteralPath $isolation.state -Raw | ConvertFrom-Json
+  if ($watch.token -cne $isolation.token -or $watch.status -cne 'armed' -or !$watch.pid -or $watch.pid -eq $PID) { throw 'Independent watchdog readiness failed.' }
+  foreach ($original in $isolation.profiles) {
+    if ($original.enabled -cne 'True') { Set-NetFirewallProfile -Profile $original.name -Enabled True }
+  }
+  $null = Assert-Isolation
+  return $isolation
+}
+function Stop-Isolation {
+  if (!$script:isolation -or !$isolation.taskCreated) { return }
+  @{ token = $isolation.token } | ConvertTo-Json -Compress | Set-Content -LiteralPath $isolation.request
+  $deadline = [DateTime]::UtcNow.AddSeconds(45)
+  while (!(Test-Path -LiteralPath $isolation.log) -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 250 }
+  if (!(Test-Path -LiteralPath $isolation.log)) { throw 'Independent firewall restoration receipt missing.' }
+  $record = Get-Content -LiteralPath $isolation.log -Raw | ConvertFrom-Json
+  if ($record.token -cne $isolation.token -or $record.restored -isnot [bool] -or !$record.restored -or
+      $record.reason -cne 'requested' -or $record.errors -isnot [array] -or $record.errors.Count -or
+      $record.samples -isnot [array] -or !$record.samples.Count -or
+      @($record.samples | Where-Object { $_.status -ne 200 -or $_.runStatus -cne 'in_progress' -or !$_.runnerTransports.Count }).Count) {
+    throw 'Isolation watchdog failed/timed out or restoration incomplete.'
+  }
+  foreach ($target in $isolation.targets) {
+    if (Get-NetFirewallRule -Name $target.name -ErrorAction SilentlyContinue) { throw 'Owned isolation rule remains.' }
+  }
+  foreach ($original in $isolation.profiles) {
+    if ((Get-NetFirewallProfile -PolicyStore PersistentStore -Name $original.name).Enabled.ToString() -cne $original.enabled) {
+      throw 'Original firewall profile setting differs.'
+    }
+  }
+  if (Get-ScheduledTask -TaskPath '\' -TaskName $isolation.task -ErrorAction SilentlyContinue) { throw 'Owned watchdog task remains.' }
+  if ($evidence.observations.offline) {
+    $evidence.observations.offline.watchdog = $record
+    $evidence.observations.offline.endedAt = [DateTime]::UtcNow.ToString('o')
+  }
+}
+$isolation = $null; $installed = $null; $app = $null
 try {
   Add-Type -AssemblyName System.Drawing
   Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -249,6 +658,31 @@ interface IActivation {
 }
 public static class PackageIdentity {
   [DllImport("kernel32.dll", CharSet=CharSet.Unicode)] public static extern int GetPackageFullName(IntPtr process, ref uint length, StringBuilder name);
+  [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)]
+  struct Id {
+    public uint reserved, architecture; public ulong version;
+    [MarshalAs(UnmanagedType.LPWStr)] public string name, publisher, resourceId, publisherId;
+  }
+  [DllImport("kernel32.dll", CharSet=CharSet.Unicode)] static extern int PackageFamilyNameFromId(ref Id id, ref uint length, StringBuilder family);
+  [DllImport("userenv.dll", CharSet=CharSet.Unicode)] static extern int DeriveAppContainerSidFromAppContainerName(string name, out IntPtr sid);
+  [DllImport("advapi32.dll", CharSet=CharSet.Unicode, SetLastError=true)] static extern bool ConvertSidToStringSid(IntPtr sid, out IntPtr text);
+  [DllImport("advapi32.dll")] static extern IntPtr FreeSid(IntPtr sid);
+  [DllImport("kernel32.dll")] static extern IntPtr LocalFree(IntPtr memory);
+  public static string Family(string name, string publisher) {
+    Id id = new Id {reserved=0, name=name, publisher=publisher, architecture=9, version=0, resourceId="", publisherId=null}; uint length=0;
+    if (PackageFamilyNameFromId(ref id, ref length, null)!=122 || length==0) throw new Exception("Package family length unavailable");
+    var result=new StringBuilder((int)length);
+    if (PackageFamilyNameFromId(ref id, ref length, result)!=0) throw new Exception("Package family derivation failed");
+    return result.ToString();
+  }
+  public static string Sid(string family) {
+    IntPtr sid=IntPtr.Zero, text=IntPtr.Zero;
+    try {
+      Marshal.ThrowExceptionForHR(DeriveAppContainerSidFromAppContainerName(family, out sid));
+      if (!ConvertSidToStringSid(sid, out text)) throw new System.ComponentModel.Win32Exception();
+      return Marshal.PtrToStringUni(text);
+    } finally { if(text!=IntPtr.Zero) LocalFree(text); if(sid!=IntPtr.Zero) FreeSid(sid); }
+  }
   public static Process Activate(string id, string args) {
     object manager = Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("45ba127d-10a8-46ea-8ab7-56ea9078943c")));
     try { uint pid; int hr = ((IActivation)manager).ActivateApplication(id, args, 0, out pid);
@@ -282,26 +716,35 @@ public static class PackageIdentity {
     try { $probe.Connect(100) } catch [TimeoutException] { }
     if ($probe.IsConnected) { throw 'Pre-existing default MSIX automation pipe; ownership is ambiguous.' }
   } finally { $probe.Dispose() }
-  Measure-Case 'msixOffline' {
-    $baseline = Invoke-WebRequest -Uri 'https://www.microsoft.com/' -TimeoutSec 15
-    if ($baseline.StatusCode -ne 200) { throw 'Offline positive-control baseline failed.' }
-    if (Get-NetFirewallRule -Name $rule -ErrorAction SilentlyContinue) { throw 'Offline firewall ownership collision.' }
-    $firewallBefore = @(Get-NetFirewallProfile | Select-Object Name, Enabled)
-    Set-NetFirewallProfile -Profile Domain, Private, Public -Enabled True
-    New-NetFirewallRule -Name $rule -DisplayName $rule -Direction Outbound -Action Block -Profile Any -Protocol Any -RemoteAddress Any | Out-Null
-    $ruleCreated = $true
-    $blocked = $false
-    try { $null = Invoke-WebRequest -Uri 'https://www.microsoft.com/' -TimeoutSec 8 } catch { $blocked = $true }
-    if (!$blocked -or (Get-NetFirewallRule -Name $rule).Enabled.ToString() -cne 'True') { throw 'Outbound network block not measured.' }
-    $evidence.observations.offline = @{ positiveControlStatus = 200; blockedProbe = $true; rule = $rule; startedAt = [DateTime]::UtcNow.ToString('o') }
-  }
+  $evidence.checks.msixOffline = 'failed'
+  $address = @(Resolve-DnsName api.github.com -Type A -ErrorAction Stop | Where-Object { $_.IPAddress })[0].IPAddress
+  $hostPositive = Probe-InstallHost $address
+  if (!$hostPositive.connected -or $hostPositive.socketError) { throw 'Exact native install-host positive control failed.' }
+  $null = Start-Isolation
+  $evidence.observations.offline = @{ mode = 'exact-target-firewall'; startedAt = [DateTime]::UtcNow.ToString('o')
+    installHostPositive = $hostPositive; serviceProbeMode = 'effective executable-and-service filters, not injected service traffic'
+    runnerProofMode = 'active GitHub API request plus owned established runner TLS transports; not heartbeat packet capture'
+    owner = $isolation.receipt; packageSid = $isolation.packageSid; targets = $isolation.targets; controlPlane = @() }
+  Add-IsolationRules 'install'
+  Add-IsolationRules 'app'
+  $hostNegative = Probe-InstallHost $address
+  if ($hostNegative.connected -or $hostNegative.socketError -cne 'AccessDenied' -or
+      $hostNegative.programSha256 -cne $hostPositive.programSha256) { throw 'Exact native install-host firewall denial not measured.' }
+  $evidence.observations.offline.installHostNegative = $hostNegative
+  $evidence.observations.offline.installFilters = @(Assert-Isolation)
+  $evidence.observations.offline.controlPlane += Measure-ControlPlane
   Measure-Case 'msixInstall' {
     Invoke-NativeAppx -Operation Install -Value $msix
+    $null = Assert-Isolation
+    $evidence.observations.offline.installCompletedAt = [DateTime]::UtcNow.ToString('o')
+    $evidence.observations.offline.controlPlane += Measure-ControlPlane
     $rows = @(Invoke-NativeAppx -Operation Query -Value $pkg.build.appx.identityName)
     if ($rows.Count -ne 1) { throw 'Expected exactly one installed MSIX.' }
     $script:installed = $rows[0]
     if ($installed.Publisher -cne $pkg.build.appx.publisher -or $installed.Version.ToString() -cne "$($pkg.version).0" -or
         $installed.Architecture.ToString() -cne 'X64') { throw 'Installed identity/version/publisher/architecture differs.' }
+    if ($installed.PackageFamilyName -cne $isolation.expectedFamily -or $installed.PackageFullName -cne $isolation.expectedFullName -or
+        $installed.InstallLocation -ine $isolation.installLocation) { throw 'Installed package differs from precomputed exact isolation targets.' }
     $script:installedExecutable = Join-Path $installed.InstallLocation "app\$($pkg.build.productName).exe"
     $evidence.observations.installed = @{ name = $installed.Name; publisher = $installed.Publisher
       version = $installed.Version.ToString(); packageFullName = $installed.PackageFullName; architecture = $installed.Architecture.ToString() }
@@ -321,8 +764,33 @@ public static class PackageIdentity {
     if (!$payloadCount) { throw 'Installed MSIX payload inventory is empty.' }
     $evidence.observations.payloadFilesMatched = $payloadCount
   }
+  Remove-AppProbeRules
+  $evidence.observations.offline.appPositiveWindowStartedAt = [DateTime]::UtcNow.ToString('o')
+  $offlineProfile = $profile
+  try {
+    $profile = $positiveProfile
+    New-Item -ItemType Directory -Path $positiveProfile | Out-Null
+    $null = Start-App
+    $positive = Probe-PackagedApp
+    if ($positive.result.resource.success -cne $true -or $positive.result.resource.httpStatusCode -ne 200) {
+      throw 'Actual installed packaged-app online positive control failed.'
+    }
+    $evidence.observations.offline.appPositive = $positive
+    $evidence.observations.offline.appPositiveProfile = $positiveProfile
+    Stop-App
+  } finally { $profile = $offlineProfile }
+  if (@(Get-ChildItem -LiteralPath $profile -Force).Count) { throw 'Online positive control primed the offline runtime profile.' }
+  Add-IsolationRules 'app'
+  $evidence.observations.offline.appIsolationStartedAt = [DateTime]::UtcNow.ToString('o')
   Measure-Case 'msixRenderedUi' {
     $evidence.observations.appStatus = Start-App
+    $negative = Probe-PackagedApp
+    if ($negative.result.resource.success -cne $false -or $negative.result.resource.netError -ne -138) {
+      throw 'Actual installed packaged-app ERR_NETWORK_ACCESS_DENIED not measured.'
+    }
+    $evidence.observations.offline.appNegative = $negative
+    $evidence.observations.offline.appFilters = @(Assert-Isolation)
+    $evidence.observations.offline.controlPlane += Measure-ControlPlane
     $evidence.observations.rendered = Capture-Ui $capture
     $diagnostics = Automation $msixPipe 'diagnostics'
     if ($diagnostics.rendererErrorCount -ne 0 -or $diagnostics.path -ine "$profile\logs" -or
@@ -343,6 +811,7 @@ public static class PackageIdentity {
     $evidence.observations.dataLocations = @{ exe = [IO.Path]::GetRelativePath($pwd.Path, $ExeProfile); msix = [IO.Path]::GetRelativePath($pwd.Path, $profile) }
   }
   Measure-Case 'msixRestartPersistence' {
+    $null = Assert-Isolation
     Stop-App
     $settingsHash = (Get-FileHash "$profile\settings.json").Hash
     Remove-Item -LiteralPath "$profile\DevToolsActivePort" -ErrorAction SilentlyContinue
@@ -351,7 +820,9 @@ public static class PackageIdentity {
     if ((Get-FileHash "$profile\settings.json").Hash -cne $settingsHash -or
         (Get-Content -LiteralPath $sentinel -Raw) -cne $token) { throw 'MSIX persisted state did not survive restart.' }
     if ((Automation $msixPipe 'diagnostics').rendererErrorCount -ne 0) { throw 'MSIX restart renderer error.' }
+    Measure-FinalIsolation $address
   }
+  $evidence.checks.msixOffline = 'measured'
 } catch { $evidence.errors += $_.ToString() }
 finally {
   try { Stop-App } catch { $evidence.errors += $_.ToString() }
@@ -366,10 +837,9 @@ finally {
     }
   } catch { $evidence.errors += $_.ToString() }
   try {
-    if ($ruleCreated) { Remove-NetFirewallRule -Name $rule }
-    if ($firewallBefore) { foreach ($item in $firewallBefore) { Set-NetFirewallProfile -Profile $item.Name -Enabled $item.Enabled } }
-    if ($ruleCreated -and (Get-NetFirewallRule -Name $rule -ErrorAction SilentlyContinue)) { throw 'Offline rule cleanup failed.' }
-    if ($evidence.observations.offline) { $evidence.observations.offline.endedAt = [DateTime]::UtcNow.ToString('o') }
+    Measure-Case 'msixIsolationCleanup' { Stop-Isolation }
+  } catch { $evidence.errors += $_.ToString() }
+  try {
     if ((Get-FileHash $msix).Hash.ToLowerInvariant() -cne $evidence.binding.msixSha256 -or (Get-Item $msix).Length -ne $evidence.binding.msixBytes) { throw 'Candidate MSIX mutated during runtime acceptance.' }
     Measure-Case 'developmentCertificateCleanup' { Clear-DevelopmentCertificate -RequireReceipt }
   } catch { $evidence.errors += $_.ToString() }
@@ -378,7 +848,7 @@ finally {
     try { Assert-QaPath $path } catch { $evidence.errors += $_.ToString() }
   }
   $required = @('binding', 'msixInstall', 'msixRenderedUi', 'msixOffline', 'msixRestartPersistence',
-    'msixUninstall', 'exeMsixCoexistence', 'separateDataLocations', 'developmentCertificateCleanup')
+    'msixUninstall', 'exeMsixCoexistence', 'separateDataLocations', 'developmentCertificateCleanup', 'msixIsolationCleanup')
   if (!$evidence.errors.Count -and !@($required | Where-Object { $evidence.checks[$_] -cne 'measured' }).Count) { $evidence.status = 'observations-complete' }
   $evidence.completedAt = [DateTime]::UtcNow.ToString('o')
   $evidence | ConvertTo-Json -Depth 30 | Set-Content -LiteralPath $reportPath
