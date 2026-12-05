@@ -1,0 +1,85 @@
+{
+  "kind": "karaoke-release-evidence",
+  "scope": "precommit-independent-typed-isolation-diagnostics-source-review-only",
+  "reviewer": { "identity": "Tank", "role": "independent-release-reviewer" },
+  "verdict": "APPROVE",
+  "status": "passed",
+  "passed": 3,
+  "total": 3,
+  "createdAt": "2026-12-05T16:11:29.807Z",
+  "baseCommit": "e19ef3508f72d915e01607df8c4046a74ca4db2d",
+  "sourceCommit": null,
+  "sourceApprovalIssued": false,
+  "packageVersion": "1.0.0",
+  "msixVersion": "1.0.0.0",
+  "target": "full",
+  "revisionOwner": "Cypher",
+  "priorFailureRun": "47537617121",
+  "defects": [],
+  "checks": [
+    {
+      "name": "durable-typed-effective-and-owned-cleanup-diagnostics",
+      "status": "passed",
+      "observation": "Reviewed the complete two-path revision. Parent and SYSTEM watchdog independently append separate UTF8 JSONL journals, Flush(true), and dispose the owned stream before assertions or removal. Records bind owner token, time, PID, policy store and stage; retain typed expected and actual CLR/CIM properties, presence, enum numeric/text values, raw arrays/scalars, rule/filter row counts, query errors and exact differing fields. Exactly one rule and each application/service/port/address filter are required. The generated hashed watchdog embeds production diagnostic function definitions, not ignored QA imports. Diagnostic paths are separately root-QA-gated and collision checked. Failed restoration receipts are retained in observations before rejection. README accurately documents the two journals and unresolved native semantics."
+    },
+    {
+      "name": "strict-comparison-and-mandatory-runtime-gate-preservation",
+      "status": "passed",
+      "observation": "No guessed native normalization or Any substitution is introduced. Existing program/service case-insensitive and native exact-text comparisons are retained. Empty or mixed collection-valued program/service/package scopes now reject a reproduced baseline assertion bypass. Cleanup re-reads and diagnoses the owned rule, validates the same returned rule object before removal, records rule/profile refusals, and continues independent cleanup attempts after failures. Cleanup's prior enabled-field omission is unchanged and explicit in diagnostics; effective isolation still requires True. Independently compared AST-extracted native Appx bridge, initial/final network probes, final -138/WSA10013 measurement gate, runner control-plane checks, certificate cleanup and watchdog liveness gate with actual baseline HEAD: unchanged. No blanket/default outbound mutation or acceptance bypass is introduced."
+    },
+    {
+      "name": "independent-both-host-mocks-parser-and-hygiene",
+      "status": "passed",
+      "observation": "Independently executed the actual focused regression runner on PowerShell 7.7.0 and Windows PowerShell 5.1.26100.10068: 63/63 cases passed on each host. Parent and production-generated watchdog AST parsed; all NetSecurity calls were explicit mocks. Covered durable named/type-preserving field tamper evidence, missing/duplicate rule/filter and missing property, query failures, numeric protocol 256 rejection without normalization, case equivalence, empty/mixed scope rejection, exact cleanup ordering/refusals, profile restoration/refusals and diagnostic-write failure before removal. No actual NetSecurity/Appx/SYSTEM task or network probe ran. Diff whitespace and exact QA ignore/untracked checks passed; index stayed empty. Historical failed runtime files were not modified."
+    }
+  ],
+  "validation": [
+    {
+      "command": "pwsh -NoLogo -NoProfile -NonInteractive -File qa\\cypher-isolation-regression.ps1 -ReportPath qa\\tank-isolation-diagnostics-ps7.json",
+      "passed": 63,
+      "total": 63,
+      "exitCode": 0,
+      "log": "qa\\tank-isolation-diagnostics-ps7.log",
+      "localReport": "qa\\tank-isolation-diagnostics-ps7.json",
+      "localReportSha256": "185b19f18ba6989ded8f1f2f9de56c6bd0da3fe4d2068f4f74ad9caa0db6f0e5"
+    },
+    {
+      "command": "Windows PowerShell 5.1 -NoLogo -NoProfile -NonInteractive -Command invoking the same root-qa script through ScriptBlock.Create, -ReportPath qa\\tank-isolation-diagnostics-native.json",
+      "passed": 63,
+      "total": 63,
+      "exitCode": 0,
+      "log": "qa\\tank-isolation-diagnostics-native.log",
+      "localReport": "qa\\tank-isolation-diagnostics-native.json",
+      "localReportSha256": "ab9e010b46dd7f71d3f7382eb781dac9a52c556e3ffc36f0c0c070fa249daae4",
+      "scope": "In-memory approved mock runner; no execution-policy setting changed and no native isolation executed"
+    },
+    {
+      "command": "git diff --check; git diff --cached --check; exact input/journal/result/log ignore and untracked gates",
+      "status": "passed"
+    }
+  ],
+  "reviewedFiles": [
+    {
+      "path": "scripts\\windows-msix-runtime.ps1",
+      "bytes": 63387,
+      "sha256": "5f8e1ca2b0f5eeb36641a06d39e2358d674efde632812821f82a5fc1a55a89b1",
+      "lfCanonicalBytes": 62418,
+      "lfCanonicalSha256": "eeddfe95b20fc87e8520ff2ef7373dca8f237039d983ed1193e016f9226d4e08"
+    },
+    {
+      "path": "README.md",
+      "bytes": 59273,
+      "sha256": "95762f7027fec7daa30c159211f758685c93f197b93449793e84528e89d279d6",
+      "lfCanonicalBytes": 59273,
+      "lfCanonicalSha256": "95762f7027fec7daa30c159211f758685c93f197b93449793e84528e89d279d6"
+    }
+  ],
+  "authorization": "SOURCE REVIEW APPROVE FOR A NEW GENUINE DIAGNOSTIC FULL CANDIDATE RUN ONLY. Parent may commit exactly the two reviewed source/docs paths, excluding this report and all QA, then return the actual source hash for independent committed-blob/aggregate verification and a dedicated fresh schema-3 full approval child. This precommit record issues no approval for uncommitted source. Preserve run47537617121 and prior approvals/rejections. Next real disposable Windows run must retain both journals and establish the actual suffix-0 field mismatch from typed native values before any normalization revision. Normalization is deliberately unresolved; this diagnostic patch does not establish successful isolation or delivery.",
+  "observedNativeRootCauseEstablished": false,
+  "installedAcceptance": "UNEXECUTED",
+  "releaseIntegrity": "NOT VERIFIED",
+  "websitePublication": "NOT REQUESTED / NOT VERIFIED",
+  "storeSubmissionReadiness": "NOT VERIFIED",
+  "qaPolicy": "Exact mock script/handoff/journal inputs and reviewer outputs were gated ignored and untracked under root qa before execution. This is authorized Tank source-review process metadata, not a runtime acceptance report. No QA was staged or tracked and the existing index was preserved.",
+  "limitations": "Actual Windows runner native filter semantics remain unknown; local in-memory CIM fixtures and local PowerShell 5.1 version are not the failed runner's representation. No installer, actual firewall/certificate/Appx mutation, package activation, SYSTEM task, real denial probe, signing, packaging/build, stage, commit, push or publication was performed. All initial/final actual denials, runner continuity, exact owned rollback and independent exact-hash installed acceptance remain mandatory. No locked-out author was consulted and no synthetic runtime evidence is approved."
+}

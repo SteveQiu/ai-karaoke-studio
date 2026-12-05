@@ -1,0 +1,60 @@
+{
+  "kind": "karaoke-release-evidence",
+  "scope": "exact-committed-typed-isolation-diagnostics-source-only-candidate-authorization",
+  "reviewer": { "identity": "Tank", "role": "independent-release-reviewer" },
+  "verdict": "APPROVE",
+  "status": "passed",
+  "passed": 3,
+  "total": 3,
+  "createdAt": "2026-12-05T16:13:29.982Z",
+  "sourceCommit": "af4d37c45452a96a5ded4a38349e066f90686665",
+  "sourceParent": "e19ef3508f72d915e01607df8c4046a74ca4db2d",
+  "branch": "main",
+  "packageVersion": "1.0.0",
+  "msixVersion": "1.0.0.0",
+  "target": "full",
+  "source": {
+    "sha256": "98a4b79a893cd9aaddfa350d1724b1f572e525daef4eb20b685e46824b638e4c",
+    "fileCount": 96
+  },
+  "checks": [
+    {
+      "name": "actual-reviewed-two-path-commit-and-canonical-lf-binding",
+      "status": "passed",
+      "observation": "Independently verified actual main HEAD af4d37c45452a96a5ded4a38349e066f90686665 has sole parent e19ef3508f72d915e01607df8c4046a74ca4db2d and changes only README.md and scripts/windows-msix-runtime.ps1. Actual committed runtime blob is 62418 LF bytes/hash eeddfe95b20fc87e8520ff2ef7373dca8f237039d983ed1193e016f9226d4e08; physical checkout is 63387 CRLF bytes/hash 5f8e1ca2b0f5eeb36641a06d39e2358d674efde632812821f82a5fc1a55a89b1. README actual blob/checkout is 59273 bytes/hash 95762f7027fec7daa30c159211f758685c93f197b93449793e84528e89d279d6. Each matches the unchanged independent precommit process report."
+    },
+    {
+      "name": "full-protected-aggregate-and-preserved-metadata-policies",
+      "status": "passed",
+      "observation": "Production snapshotProtectedCommit and snapshotProtectedSources passed and matched: 96 protected files, aggregate 98a4b79a893cd9aaddfa350d1724b1f572e525daef4eb20b685e46824b638e4c. Independently compared every protected file with the source parent: only the two reviewed paths changed, with no protected additions/deletions. Package/lock root versions remain 1.0.0 and full Windows installer/MSIX metadata policy passed read-only verification. Workflow, release/final acceptance verifier, package metadata and prior native Appx/pre-hash isolated signing/initial-final denial gates remain byte-identical to the reviewed baseline."
+    },
+    {
+      "name": "independent-typed-diagnostic-review-and-unresolved-native-cause",
+      "status": "passed",
+      "observation": "Bound only Tank's current three-check APPROVE process review. Independently passed 63 mocked/AST cases on each of PowerShell 7.7.0 and Windows PowerShell 5.1.26100.10068. Production-generated watchdog, typed durable readbacks, named mismatch/query/cardinality evidence, empty-array rejection, owned cleanup/refusals and mandatory unchanged gate bodies were verified. No native normalization was guessed; run47537617121's actual effective mismatch remains unknown. Historical reports, approvals/rejections and failed runtime evidence are preserved and are not installed acceptance."
+    }
+  ],
+  "committedFiles": [
+    {
+      "path": "scripts/windows-msix-runtime.ps1",
+      "bytes": 62418,
+      "sha256": "eeddfe95b20fc87e8520ff2ef7373dca8f237039d983ed1193e016f9226d4e08"
+    },
+    {
+      "path": "README.md",
+      "bytes": 59273,
+      "sha256": "95762f7027fec7daa30c159211f758685c93f197b93449793e84528e89d279d6"
+    }
+  ],
+  "priorIndependentReview": {
+    "path": ".squad/agents/tank/source-review-1.0.0-typed-isolation-diagnostics-precommit-20261205.json",
+    "sha256": "8ec055bc435ce03f88f46fc18040983e4f0e0cbc6bc39460580e7ef6d102bc3c"
+  },
+  "authorization": "Authorize only a fresh genuinely built full 1.0.0 EXE plus 1.0.0.0 MSIX diagnostic candidate from this exact source through the explicit fresh schema-3 approval and canonical disposable Windows workflow. Retain both typed isolation journals, all owner/watchdog/raw observations and exact candidate evidence even on failure. Establish the actual native mismatch from typed values before any normalization revision. All initial/final target-bound denials, runner continuity, exact owned rollback, installation/UI/persistence/coexistence/data/uninstall and certificate cleanup remain mandatory. Source approval cannot authorize final delivery; only later independent committed Tank exact-hash installed acceptance may do so. Reserve the immediate approval child for that eventual acceptance. No prior failed candidate/runtime is accepted for this changed source.",
+  "observedNativeRootCauseEstablished": false,
+  "installedAcceptance": "UNEXECUTED",
+  "releaseIntegrity": "NOT VERIFIED",
+  "websitePublication": "NOT REQUESTED / NOT VERIFIED",
+  "storeSubmissionReadiness": "NOT VERIFIED",
+  "limitations": "Source-only diagnostic candidate authorization based on actual Git/file hashing and production read-only policy verification. No actual Appx/firewall/certificate mutation, package activation, SYSTEM task, real denial probe, installer/uninstaller, packaging/signing/build, push or publication occurred. Native mismatch remains deliberately unresolved. Mock/parser/source approval is not installed acceptance, final delivery, public trusted signing or Store certification. No runtime QA is committed."
+}
