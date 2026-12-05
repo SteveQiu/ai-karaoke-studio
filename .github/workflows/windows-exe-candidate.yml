@@ -1,4 +1,4 @@
-name: Windows EXE candidate (NOT publishable)
+name: Windows EXE / MSIX candidate (NOT publishable)
 
 on:
   workflow_dispatch:
@@ -11,6 +11,14 @@ on:
         description: 'Committed envelope path: .squad\approvals\<name>.json'
         required: true
         type: string
+      target:
+        description: Approval-bound target; full builds actual NSIS EXE then MSIX
+        required: true
+        default: full
+        type: choice
+        options:
+          - full
+          - exe
 
 permissions:
   contents: read
@@ -30,6 +38,7 @@ jobs:
     env:
       APPROVAL_COMMIT: ${{ inputs.approval_commit }}
       APPROVAL_PATH: ${{ inputs.approval_path }}
+      RELEASE_TARGET: ${{ inputs.target }}
     steps:
       - name: Validate explicit inputs before checkout
         run: |
@@ -40,6 +49,7 @@ jobs:
               $env:APPROVAL_PATH.Contains('..')) {
             throw 'approval_path must name one JSON envelope directly under .squad\approvals\.'
           }
+          if ($env:RELEASE_TARGET -cnotin @('full', 'exe')) { throw 'target must be full or exe.' }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: SteveQiu/ai-karaoke-studio
@@ -60,6 +70,16 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Cannot bind the approval checkout to main.' }
           $head = git rev-parse HEAD
           if ($LASTEXITCODE -ne 0 -or $head -cne $env:APPROVAL_COMMIT) { throw 'Approval HEAD mismatch.' }
+          $approval = Get-Content -LiteralPath $env:APPROVAL_PATH -Raw | ConvertFrom-Json
+          $target = if ($approval.target) { $approval.target } else { 'full' }
+          if ($target -cne $env:RELEASE_TARGET) { throw 'Requested target differs from committed approval.' }
+          $workflow = '.github/workflows/windows-exe-candidate.yml'
+          $reviewedWorkflow = git rev-parse "$($approval.targetCommit):$workflow"
+          if ($LASTEXITCODE -ne 0) { throw 'Approved source has no candidate workflow.' }
+          $executingWorkflow = git rev-parse "${env:GITHUB_WORKFLOW_SHA}:$workflow"
+          if ($LASTEXITCODE -ne 0 -or $executingWorkflow -cne $reviewedWorkflow) {
+            throw 'Executing workflow differs from approved source; dispatch the reviewed workflow ref.'
+          }
           git check-ignore -v -- 'qa\.bootstrap-npm-cache'
           if ($LASTEXITCODE -ne 0) { throw 'Bootstrap cache is not ignored.' }
           $tracked = @(git ls-files -- 'qa\.bootstrap-npm-cache')
@@ -67,7 +87,7 @@ jobs:
           # Only orchestration uses this tree; the canonical packager installs its own immutable tree.
           npm ci --ignore-scripts --no-audit --no-fund
           if ($LASTEXITCODE -ne 0) { throw 'Orchestration dependency bootstrap failed.' }
-      - name: Build approval-gated EXE candidate without installation or publication
+      - name: Build approval-gated selected candidate without installation or publication
         id: candidate
         run: |
           $diagnostic = 'qa\dependency-snapshot-delta.log'
@@ -80,7 +100,7 @@ jobs:
             throw 'Dependency diagnostic path is tracked or already exists.'
           }
           "diagnostic=$diagnostic" >> $env:GITHUB_OUTPUT
-          npm run release -- "--approval=$env:APPROVAL_PATH" --target=exe 2>&1 | ForEach-Object {
+          npm run release -- "--approval=$env:APPROVAL_PATH" "--target=$env:RELEASE_TARGET" 2>&1 | ForEach-Object {
             $line = "$_"
             Write-Output $line
             if ($line.StartsWith('DEPENDENCY_SNAPSHOT_DELTA ', [StringComparison]::Ordinal)) {
@@ -96,6 +116,8 @@ jobs:
             throw 'Expected exactly one canonical candidate directory.'
           }
           $stage = $stages[0]
+          $relativeStage = [IO.Path]::GetRelativePath($pwd.Path, $stage.FullName)
+          "path=$relativeStage" >> $env:GITHUB_OUTPUT
           $paths = @($stage) + @(Get-ChildItem -LiteralPath $stage.FullName -Recurse -Force)
           $relativePaths = @($paths | ForEach-Object { [IO.Path]::GetRelativePath($pwd.Path, $_.FullName) })
           $ignored = @($relativePaths | git -c core.quotePath=false check-ignore -v --stdin)
@@ -107,20 +129,24 @@ jobs:
           if ($LASTEXITCODE -ne 0 -or $tracked.Count) { throw 'Candidate output is tracked.' }
           $report = Get-Content -LiteralPath (Join-Path $stage.FullName 'provenance.json') -Raw | ConvertFrom-Json
           $approval = Get-Content -LiteralPath $env:APPROVAL_PATH -Raw | ConvertFrom-Json
+          $expectedCount = if ($env:RELEASE_TARGET -ceq 'full') { 2 } else { 1 }
+          $expectedFormat = if ($env:RELEASE_TARGET -ceq 'full') { 'msix' } else { $null }
           if ($report.verdict -cne 'CANDIDATE' -or $report.publishable -cne $false -or
-              $report.target -cne 'exe' -or $report.installerAcceptance.status -cne 'unexecuted' -or
+              $report.target -cne $env:RELEASE_TARGET -or $report.schemaVersion -ne 2 -or
+              $report.storePackageFormat -cne $expectedFormat -or $report.installerAcceptance.status -cne 'unexecuted' -or
               $report.source.approvalCommit -cne $env:APPROVAL_COMMIT -or
-              $report.source.head -cne $approval.targetCommit -or @($report.artifacts).Count -ne 1) {
-            throw 'Candidate provenance does not match the explicitly approved EXE source.'
+              $report.source.head -cne $approval.targetCommit -or @($report.artifacts).Count -ne $expectedCount) {
+            throw 'Candidate provenance does not match the explicitly approved source and package format.'
           }
+          $env:CANDIDATE_VERIFY_PATH = $relativeStage
+          node --input-type=module -e "import { verifyCandidateRelease } from './scripts/release-artifact-verification.mjs'; const r = await verifyCandidateRelease({ root: process.cwd(), releaseDir: process.env.CANDIDATE_VERIFY_PATH }); console.log(JSON.stringify({ verdict: 'CANDIDATE', target: r.provenance.target, artifacts: r.artifacts }));"
+          if ($LASTEXITCODE -ne 0) { throw 'Read-back verification of exact candidate bytes/ASAR/MSIX failed.' }
           $changes = @(git status --porcelain=v1 --untracked-files=all)
           if ($LASTEXITCODE -ne 0 -or $changes.Count) { throw 'Build changed the approval checkout.' }
-          $relativeStage = [IO.Path]::GetRelativePath($pwd.Path, $stage.FullName)
-          "path=$relativeStage" >> $env:GITHUB_OUTPUT
           Write-Output "CANDIDATE ONLY: $relativeStage. Installer acceptance and publication remain blocked."
-      - name: Measure exact candidate in disposable Windows (raw evidence, NOT approval)
+      - name: Measure exact EXE and MSIX in disposable Windows (raw evidence, NOT Tank acceptance)
         id: runtime
-        timeout-minutes: 15
+        timeout-minutes: 30
         env:
           CANDIDATE_PATH: ${{ steps.candidate.outputs.path }}
         run: |
@@ -157,6 +183,8 @@ jobs:
           $evidence = [ordered]@{
             kind = 'karaoke-installer-runtime-observations'; schemaVersion = 1; status = 'incomplete'
             createdAt = [DateTime]::UtcNow.ToString('o'); independentApproval = $false
+            scope = 'selected-target-runtime'; target = $env:RELEASE_TARGET
+            msixInstalledAcceptance = 'unexecuted'
             environment = @{ kind = 'disposable-windows'; runner = $env:RUNNER_ENVIRONMENT; image = $env:ImageVersion
               runId = $env:GITHUB_RUN_ID; runAttempt = $env:GITHUB_RUN_ATTEMPT; workflowSha = $env:GITHUB_WORKFLOW_SHA }
             limitations = @('Process/visible-window polling is bounded (~500ms plus enumeration); transient activity can escape sampling.',
@@ -307,8 +335,19 @@ jobs:
                   $provenance.source.approvalCommit -cne $env:APPROVAL_COMMIT -or
                   $provenance.source.head -cne $approval.targetCommit -or
                   $provenance.approval.sha256 -cne (Get-FileHash $env:APPROVAL_PATH).Hash.ToLowerInvariant() -or
-                  @($provenance.artifacts).Count -ne 1 -or $provenance.artifacts[0].sha256 -cne $hash -or
-                  $provenance.artifacts[0].bytes -ne $bytes) { throw 'Exact candidate/source/version binding failed.' }
+                  $provenance.target -cne $env:RELEASE_TARGET) { throw 'Exact candidate/source/version binding failed.' }
+              $recordedExe = @($provenance.artifacts | Where-Object { [IO.Path]::GetFileName($_.path) -ceq [IO.Path]::GetFileName($exe) })
+              if ($recordedExe.Count -ne 1 -or $recordedExe[0].sha256 -cne $hash -or
+                  $recordedExe[0].bytes -ne $bytes) { throw 'Exact EXE hash/length binding failed.' }
+              if ($env:RELEASE_TARGET -ceq 'full') {
+                $msix = Join-Path $env:CANDIDATE_PATH "Karaoke Studio-Setup-$($package.version).msix"
+                $evidence.binding.msixSha256 = (Get-FileHash $msix).Hash.ToLowerInvariant()
+                $evidence.binding.msixBytes = (Get-Item $msix).Length
+                $recordedMsix = @($provenance.artifacts | Where-Object { [IO.Path]::GetFileName($_.path) -ceq [IO.Path]::GetFileName($msix) })
+                if ($recordedMsix.Count -ne 1 -or $recordedMsix[0].sha256 -cne $evidence.binding.msixSha256 -or
+                    $recordedMsix[0].bytes -ne $evidence.binding.msixBytes) { throw 'Exact MSIX hash/length binding failed.' }
+                $evidence.msixSigningMode = $provenance.verification.msixSigning.mode
+              }
             }
             $before = Read-Arp; $evidence.observations.arpBefore = $before
             if (@($before.Values | Where-Object { $_.DisplayName -like '*Karaoke Studio*' }).Count) { throw 'Pre-existing application registration.' }
@@ -382,6 +421,23 @@ jobs:
                   (Select-String "$profile\logs\karaoke-studio.log" -Pattern ' ERROR ' -Quiet)) { throw 'Startup error or userData isolation not proven.' }
               $evidence.observations.appStatus = $state
             }
+            if ($env:RELEASE_TARGET -ceq 'full') {
+              Measure-Case 'msixInstalledRuntime' {
+                $msixRoot = Join-Path $root 'msix'
+                & .\scripts\windows-msix-runtime.ps1 -CandidatePath $env:CANDIDATE_PATH -RuntimeRoot $msixRoot -ExeProfile $profile
+                $msixReport = Get-Content (Join-Path $msixRoot 'observations.json') -Raw | ConvertFrom-Json
+                if ($msixReport.status -cne 'observations-complete' -or
+                    $msixReport.binding.msixSha256 -cne $evidence.binding.msixSha256 -or
+                    $msixReport.binding.msixBytes -ne $evidence.binding.msixBytes) { throw 'Full MSIX runtime observation binding failed.' }
+                $evidence.msixInstalledAcceptance = 'measured-not-independently-approved'
+                $evidence.observations.msix = $msixReport
+                foreach ($name in 'msixInstall', 'msixRenderedUi', 'msixOffline', 'msixRestartPersistence',
+                    'msixUninstall', 'exeMsixCoexistence', 'separateDataLocations', 'developmentCertificateCleanup') {
+                  if ($msixReport.checks.$name -cne 'measured') { throw "Missing MSIX installed observation: $name" }
+                  $evidence.checks[$name] = 'measured'
+                }
+              }
+            }
           } catch { $evidence.errors += $_.ToString() }
           finally {
             try {
@@ -408,16 +464,26 @@ jobs:
               try { Assert-QaPath $path } catch { $evidence.errors += $_.ToString() }
             }
             $required = @('binding', 'silentInstall', 'arpAndBundleware', 'payloadParity', 'renderedUi', 'quietUninstall', 'uninstallArpAndRetention')
+            if ($env:RELEASE_TARGET -ceq 'full') {
+              $required += @('msixInstalledRuntime', 'msixInstall', 'msixRenderedUi', 'msixOffline',
+                'msixRestartPersistence', 'msixUninstall', 'exeMsixCoexistence', 'separateDataLocations', 'developmentCertificateCleanup')
+            }
             if (!$evidence.errors.Count -and !@($required | Where-Object { $evidence.checks[$_] -cne 'measured' }).Count) { $evidence.status = 'observations-complete' }
             $evidence.completedAt = [DateTime]::UtcNow.ToString('o')
             $evidence | ConvertTo-Json -Depth 30 | Set-Content $result
           }
           if ($evidence.status -cne 'observations-complete') { throw 'Runtime measurements failed/incomplete; inspect raw observations. Candidate is NOT publishable.' }
+      - name: Remove disposable MSIX certificate and nonexportable key even on failure
+        if: always()
+        run: |
+          if (Test-Path -LiteralPath 'qa\msix-development-certificate.json') {
+            & .\scripts\windows-msix-runtime.ps1 -CleanupOnly
+          }
       - name: Retain bounded dependency snapshot diagnostics even on build failure
         if: always() && steps.candidate.outputs.diagnostic != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: windows-exe-dependency-delta-${{ github.run_id }}
+          name: windows-${{ inputs.target }}-dependency-delta-${{ github.run_id }}
           path: ${{ steps.candidate.outputs.diagnostic }}
           if-no-files-found: ignore
           retention-days: 1
@@ -425,19 +491,19 @@ jobs:
         if: always() && steps.candidate.outputs.path != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: windows-exe-CANDIDATE-${{ inputs.approval_commit }}-${{ github.run_id }}
+          name: windows-${{ inputs.target }}-CANDIDATE-${{ inputs.approval_commit }}-${{ github.run_id }}
           path: ${{ steps.candidate.outputs.path }}
           include-hidden-files: true
           if-no-files-found: error
           compression-level: 0
-          retention-days: 1
+          retention-days: 7
       - name: Retain raw runtime observations even on failure (NOT Tank acceptance)
         if: always() && steps.runtime.outputs.path != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: windows-exe-RAW-runtime-${{ inputs.approval_commit }}-${{ github.run_id }}
+          name: windows-${{ inputs.target }}-RAW-runtime-${{ inputs.approval_commit }}-${{ github.run_id }}
           path: ${{ steps.runtime.outputs.path }}
           include-hidden-files: true
           if-no-files-found: error
           compression-level: 0
-          retention-days: 1
+          retention-days: 7

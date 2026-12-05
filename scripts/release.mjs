@@ -13,8 +13,10 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { verifyWindowsInstallerPolicy } from './windows-installer-policy.mjs'
 import {
-  assertQaPath, PENDING_INSTALLER_ACCEPTANCE, releaseTarget, releaseTargets,
+  assertFreshPackagingApproval, assertQaPath, PENDING_INSTALLER_ACCEPTANCE, releaseTarget, releaseTargets,
 } from './release-target-policy.mjs'
+import { msixProducer, storeBuilderArguments, verifyActualMsix } from './windows-store-package.mjs'
+import { DEVELOPMENT_MSIX_SIGNING, developmentSigningProducer, signDevelopmentMsix } from './windows-msix-signing.mjs'
 import {
   assertSecretScansClean,
   scanAsar,
@@ -157,76 +159,6 @@ function verifyAutomationModule(module) {
   }
 }
 
-function xmlAttribute(xml, element, attribute) {
-  const match = xml.match(new RegExp(`<${element}\\b[^>]*\\b${attribute}=(?:\"([^\"]*)\"|'([^']*)')`, 'i'))
-  return match?.[1] ?? match?.[2]
-}
-
-async function verifyAppxManifest(appxRoot) {
-  const manifestPath = path.join(appxRoot, 'AppxManifest.xml')
-  let manifest
-  try {
-    manifest = await readFile(manifestPath, 'utf8')
-  } catch (error) {
-    if (error.code === 'ENOENT') throw new Error('APPX is missing AppxManifest.xml.')
-    throw error
-  }
-  const expectedVersion = `${packageJson.version}.0`
-  const expectedIdentity = packageJson.build?.appx?.identityName
-  const expectedApplicationId = packageJson.build?.appx?.applicationId
-  const identity = {
-    name: xmlAttribute(manifest, 'Identity', 'Name'),
-    publisher: xmlAttribute(manifest, 'Identity', 'Publisher'),
-    version: xmlAttribute(manifest, 'Identity', 'Version'),
-    processorArchitecture: xmlAttribute(manifest, 'Identity', 'ProcessorArchitecture'),
-  }
-  const application = {
-    id: xmlAttribute(manifest, 'Application', 'Id'),
-    executable: xmlAttribute(manifest, 'Application', 'Executable'),
-    entryPoint: xmlAttribute(manifest, 'Application', 'EntryPoint'),
-  }
-  if (identity.name !== expectedIdentity) {
-    throw new Error(`APPX identity ${identity.name} does not match package metadata ${expectedIdentity}.`)
-  }
-  if (identity.version !== expectedVersion) {
-    throw new Error(`APPX version ${identity.version} does not match package version ${expectedVersion}.`)
-  }
-  if (identity.processorArchitecture !== 'x64') {
-    throw new Error(`APPX architecture ${identity.processorArchitecture} is not x64.`)
-  }
-  if (application.id !== expectedApplicationId
-    || application.executable !== `app\\${packageJson.build.productName}.exe`
-    || application.entryPoint !== 'Windows.FullTrustApplication') {
-    throw new Error('APPX application identity or executable entry is inconsistent.')
-  }
-  if (!/<DeviceCapability\b[^>]*\bName=(?:"microphone"|'microphone')[^>]*\/?>/i.test(manifest)) {
-    throw new Error('APPX manifest is missing the microphone device capability.')
-  }
-  const requiredAssets = [
-    'assets/StoreLogo.png',
-    'assets/Square150x150Logo.png',
-    'assets/Square44x44Logo.png',
-    'assets/Wide310x150Logo.png',
-  ]
-  const missingAssets = []
-  for (const entry of requiredAssets) {
-    try {
-      await stat(path.join(appxRoot, ...entry.split('/')))
-    } catch (error) {
-      if (error.code !== 'ENOENT') throw error
-      missingAssets.push(entry)
-    }
-  }
-  if (missingAssets.length) throw new Error(`APPX is missing assets: ${missingAssets.join(', ')}.`)
-  return {
-    identity,
-    application,
-    microphoneCapability: true,
-    requiredAssets,
-    partnerCenterIdentityConfigured: identity.publisher !== 'CN=ms',
-  }
-}
-
 async function verifyAsar(asar, asarPath, expected, label) {
   const listed = new Set(asar.listPackage(asarPath).map((value) => value.replaceAll('\\', '/')))
   for (const relative of Object.keys(expected)) {
@@ -280,8 +212,8 @@ async function verifyPackagedDemucs(appDir, label, env) {
   }
 }
 
-async function extractAppx(appxPath, env) {
-  const extractionDir = path.join(releaseDir, '.appx-runtime-verification')
+async function extractMsix(msixPath, env) {
+  const extractionDir = path.join(releaseDir, '.msix-runtime-verification')
   await assertQaPath(root, extractionDir)
   await rm(extractionDir, { recursive: true, force: true })
   const escapePowerShell = (value) => value.replaceAll("'", "''")
@@ -290,7 +222,7 @@ async function extractAppx(appxPath, env) {
     '-NonInteractive',
     '-Command',
     `Add-Type -AssemblyName System.IO.Compression.FileSystem; `
-      + `[IO.Compression.ZipFile]::ExtractToDirectory('${escapePowerShell(appxPath)}',`
+      + `[IO.Compression.ZipFile]::ExtractToDirectory('${escapePowerShell(msixPath)}',`
       + `'${escapePowerShell(extractionDir)}')`,
   ], sourceDir, env)
   async function decodeEntryNames(directory) {
@@ -311,7 +243,7 @@ async function extractAppx(appxPath, env) {
     }
   }
   await countEntries(extractionDir)
-  if (!entries) throw new Error('APPX archive readability verification failed.')
+  if (!entries) throw new Error('MSIX archive readability verification failed.')
   return { extractionDir, entries }
 }
 
@@ -377,6 +309,7 @@ async function main() {
     expectedTarget: target,
   })
   const approval = approvalResult.approval
+  assertFreshPackagingApproval(approval, target)
   let canonicalStage
   let isolatedDependencies
   let asar
@@ -434,6 +367,7 @@ async function main() {
         builder,
         '--win',
         target,
+        ...(target === 'appx' ? storeBuilderArguments() : []),
         '--x64',
         '--publish',
         'never',
@@ -446,6 +380,7 @@ async function main() {
     const dependencyCacheSnapshot = await snapshotIsolatedDependencies(
       isolatedDependencies.cacheRoot,
     )
+    const storeProducer = target === 'full' ? msixProducer(dependencyCacheSnapshot) : undefined
     await lockIsolatedDependencies(undefined, isolatedDependencies.cacheRoot)
     await buildFromIsolatedDependencies()
     const stagedAfterBuild = await snapshotCanonicalStage(
@@ -490,22 +425,33 @@ async function main() {
   const nsisSecretScans = await scanStagingTree(asar, unpackedApp, 'NSIS staging')
   const nsisStagingDemucsRuntime = await verifyPackagedDemucs(unpackedApp, 'nsis-staging', isolatedDependencies.env)
   const exePath = path.join(releaseDir, `Karaoke Studio-Setup-${packageJson.version}.exe`)
-  let appxStagingDemucsRuntime
-  let appxStagingSecretScans = []
+  let msixStagingDemucsRuntime
+  let msixStagingSecretScans = []
+  let msixSigning
 
   if (target === 'full') {
     await run(process.execPath, [
       builder,
       '--win',
       'appx',
+      ...storeBuilderArguments(),
       '--x64',
       '--publish',
       'never',
       '--config.directories.output',
       releaseDir,
     ], sourceDir, isolatedDependencies.env)
-    appxStagingDemucsRuntime = await verifyPackagedDemucs(unpackedApp, 'appx-staging', isolatedDependencies.env)
-    appxStagingSecretScans = await scanStagingTree(asar, unpackedApp, 'APPX staging')
+    msixStagingDemucsRuntime = await verifyPackagedDemucs(unpackedApp, 'msix-staging', isolatedDependencies.env)
+    msixStagingSecretScans = await scanStagingTree(asar, unpackedApp, 'MSIX staging')
+    if (stagedPackageJson.karaokeRelease?.msixSigning === DEVELOPMENT_MSIX_SIGNING) {
+      msixSigning = await signDevelopmentMsix({
+        root, sourceDir,
+        file: path.join(releaseDir, `Karaoke Studio-Setup-${packageJson.version}.msix`),
+        publisher: stagedPackageJson.build.appx.publisher,
+        producer: developmentSigningProducer(dependencyCacheSnapshot),
+        env: isolatedDependencies.env,
+      })
+    }
   }
 
     const stagedAfterPackaging = await snapshotCanonicalStage(
@@ -532,30 +478,38 @@ async function main() {
       throw new Error('Live protected source changed while packaging; artifacts were rejected.')
     }
 
-  let appxStagingVerification
-  const appxPath = path.join(releaseDir, `Karaoke Studio-Setup-${packageJson.version}.appx`)
-  let appxEntries
-  let appxManifest
-  let appxVerification
-  let appxExtractedDemucsRuntime
-  let appxPayloadSecretScans = []
+  let msixStagingVerification
+  const msixPath = path.join(releaseDir, `Karaoke Studio-Setup-${packageJson.version}.msix`)
+  let msixEntries
+  let msixManifest
+  let msixVerification
+  let msixExtractedDemucsRuntime
+  let msixPayloadSecretScans = []
   if (target === 'full') {
-    appxStagingVerification = await verifyAsar(asar, unpackedAsar, expected, 'APPX staging app.asar')
-    const extracted = await extractAppx(appxPath, isolatedDependencies.env)
+    const actual = await verifyActualMsix(msixPath, stagedPackageJson, packageJson.version, isolatedDependencies.env)
+    msixManifest = {
+      identity: {
+        name: actual.name, publisher: actual.publisher, version: actual.version,
+        processorArchitecture: actual.processorArchitecture,
+      },
+      microphoneCapability: actual.microphoneCapability,
+      actual,
+    }
+    msixStagingVerification = await verifyAsar(asar, unpackedAsar, expected, 'MSIX staging app.asar')
+    const extracted = await extractMsix(msixPath, isolatedDependencies.env)
     const extractionDir = extracted.extractionDir
-    appxEntries = extracted.entries
+    msixEntries = extracted.entries
     try {
-      appxManifest = await verifyAppxManifest(extractionDir)
-      const appxAsarPath = path.join(extractionDir, 'app', 'resources', 'app.asar')
-      appxVerification = await verifyAsar(asar, appxAsarPath, expected, 'APPX app.asar')
-      appxPayloadSecretScans = await scanStagingTree(
+      const msixAsarPath = path.join(extractionDir, 'app', 'resources', 'app.asar')
+      msixVerification = await verifyAsar(asar, msixAsarPath, expected, 'MSIX app.asar')
+      msixPayloadSecretScans = await scanStagingTree(
         asar,
         path.join(extractionDir, 'app'),
-        'APPX payload',
+        'MSIX payload',
       )
-      appxExtractedDemucsRuntime = await verifyPackagedDemucs(
+      msixExtractedDemucsRuntime = await verifyPackagedDemucs(
         path.join(extractionDir, 'app'),
-        'appx-extracted',
+        'msix-extracted',
         isolatedDependencies.env,
       )
     } finally {
@@ -564,7 +518,7 @@ async function main() {
   }
 
   const artifacts = []
-  for (const artifactPath of target === 'exe' ? [exePath] : [exePath, appxPath]) {
+  for (const artifactPath of target === 'exe' ? [exePath] : [exePath, msixPath]) {
     const info = await stat(artifactPath)
     artifacts.push({
       path: promotedReleasePath(artifactPath),
@@ -585,13 +539,16 @@ async function main() {
   await writeFile(hashPath, `${artifacts.map((item) => `${item.sha256}  ${path.basename(item.path)}`).join('\n')}\n`)
 
   const report = {
+    schemaVersion: 2,
+    storePackageFormat: target === 'full' ? 'msix' : null,
     verdict: 'CANDIDATE',
     target,
     publishable: false,
     installerAcceptance: { ...PENDING_INSTALLER_ACCEPTANCE },
     startedAt,
     completedAt: new Date().toISOString(),
-    commands: targets.map((value) => `electron-builder --win ${value} --x64 --publish never`),
+    commands: targets.map((value) => `electron-builder --win ${value} ${value === 'appx'
+      ? `${storeBuilderArguments().join(' ')} ` : ''}--x64 --publish never`),
     packageVersion: packageJson.version,
     runtime: { node: process.version, platform: process.platform, arch: process.arch },
     approval: approvalPath ? {
@@ -643,26 +600,28 @@ async function main() {
       },
       packagedAutomationDefault: 'disabled',
       packagedAutomationOptInFlag: '--enable-private-automation',
-      appxManifest,
+      msixProducer: storeProducer,
+      msixSigning,
+      msixManifest,
       archiveReadability: {
-        appxZip: target === 'full',
-        appxEntries,
+        msixZip: target === 'full',
+        msixEntries,
         nsisAsar: true,
-        appxAsar: target === 'full',
+        msixAsar: target === 'full',
       },
       nsisVerification,
       nsisStagingDemucsRuntime,
-      appxStagingVerification,
-      appxStagingDemucsRuntime,
-      appxExtractedDemucsRuntime,
-      appxVerification,
+      msixStagingVerification,
+      msixStagingDemucsRuntime,
+      msixExtractedDemucsRuntime,
+      msixVerification,
       secretScans: {
         verdict: 'APPROVE',
         findings: 0,
         scans: [
           ...nsisSecretScans,
-          ...appxStagingSecretScans,
-          ...appxPayloadSecretScans,
+          ...msixStagingSecretScans,
+          ...msixPayloadSecretScans,
         ],
       },
     },

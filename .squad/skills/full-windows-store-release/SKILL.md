@@ -1,6 +1,6 @@
 ---
 name: "full-windows-store-release"
-description: "CANONICAL MANDATORY DEFAULT process for complete branded Windows NSIS and Microsoft Store APPX releases"
+description: "CANONICAL MANDATORY DEFAULT process for complete branded Windows NSIS EXE and Microsoft Store MSIX releases"
 domain: "release"
 confidence: "high"
 source: "proven by the official 0.3.1 Windows release on 2026-09-18"
@@ -8,7 +8,7 @@ canonical: true
 default_for:
   - "any user-facing change intended for distribution"
   - "update, release, package, ship, publish, or Store-submit requests"
-  - "Windows NSIS or APPX artifact production"
+  - "Windows NSIS or MSIX artifact production"
 ---
 
 # Full Windows Store Release
@@ -29,7 +29,8 @@ independent Tank review before an implementation commit may be followed by appro
 
 ## 1. Approval and Safety Gates
 
-Do not package until Tank has issued a fresh schema-2 `karaoke-release-approval` in a
+Do not package until Tank has issued a fresh `karaoke-release-approval` (schema 3
+for full EXE + MSIX; schema 2 or 3 for explicit EXE-only) in a
 dedicated approval commit whose sole parent is the reviewed source target. The approval
 commit may change only `.squad/approvals/`, `.squad/agents/tank/`, and
 `.squad/decisions/inbox/`; packaged source must be content-identical to its parent.
@@ -38,6 +39,16 @@ author must exactly match Tank's configured name/email. The committer must exact
 either Tank or the configured project maintainer. Require structurally parsed, unique
 exact `Reviewed-by` and `Reviewer-Role` trailers and reject lookalike, prefixed,
 suffixed, case-varied, duplicate, or conflicting trailer keys/values.
+
+Schema 3 replaces the schema-2 `appxVersion` field with `msixVersion`; do not
+include both or otherwise change the exact approval-envelope fields. Full approval
+binds `msixVersion: "MAJOR.MINOR.PATCH.0"`. EXE-only must explicitly bind
+`target: "exe"` and a null `msixVersion` (schema 3) or `appxVersion` (schema 2).
+Omitted `target` still means full, not EXE-only. Historical schema-2 full approvals,
+APPX attestations, and unversioned APPX provenance remain historical evidence;
+they cannot authorize a fresh full candidate or be relabeled as MSIX approval.
+Existing final APPX evidence retains its legacy verification rules, without rewriting
+accepted records or same-version artifacts.
 
 Source approval and its process attestations must be exact regular-file blobs from
 the approval commit, clean, tracked, nonignored, canonically cased and contained in
@@ -67,16 +78,25 @@ Before changing anything:
    evidence, expose signing credentials, or publish during local packaging.
 5. Stop on missing approval, failed checks,
    conflict markers in `scripts\release.mjs`, `README.md`, or this skill, or source
-   mutation. Full/APPX submission requires Partner Center identity; explicitly approved
+   mutation. Full MSIX packaging/submission requires Partner Center identity; explicitly approved
    EXE-only packaging does not. Neither candidate is submission approval.
    Do not weaken a gate.
+6. This is a shared Windows workstation: never execute NSIS, installer/uninstaller
+   binaries, custom compilers/stubs, or mutate the live installed application for QA.
+   Read-only inspection is allowed. Actual packaging involving those tools requires
+   fresh approval and an authorized disposable runner; installed acceptance is a
+   separate independent disposable-Windows operation, never part of local packaging.
 
 ## 2. Versioning
 
 Use semantic `MAJOR.MINOR.PATCH`. Completion does not select or write a version.
 `approval.packageVersion` must already equal the committed `package.json` version and
-both root `package-lock.json` version fields. APPX must emit that version as
-`MAJOR.MINOR.PATCH.0` for the full target; EXE-only approval has `appxVersion: null`.
+both root `package-lock.json` version fields. MSIX must emit that version as
+`MAJOR.MINOR.PATCH.0` for the full target, bound by schema-3 `msixVersion`;
+EXE-only approval has the schema-appropriate null version field described above.
+Store MSIX versions require a nonzero major, components in `0..65535`, and revision
+zero. Historical `0.4.3` is not silently bumped or made Store-valid by changing format;
+a suitable version requires separately reviewed source and fresh approval.
 The optional approval `target` defaults to `full`; EXE-only requires explicit `exe`.
 The approved version must be greater than every previously
 approved Store package. Never overwrite an approved same-version artifact with different
@@ -110,7 +130,7 @@ and then deploy in one process.
 
 The only package entry is approval-gated, including plain `npm run release`.
 `npm run dist` and `npm run dist:store` use that same entry. Do not invoke low-level
-packaging directly. Explicit full candidate (NSIS then APPX):
+packaging directly. Explicit full candidate (NSIS EXE then MSIX):
 
 ```powershell
 Set-Location C:\git\ai-karaoke-studio
@@ -123,22 +143,78 @@ EXE-only candidate:
 npm run release -- --approval=.squad\approvals\<fresh-exe-approval>.json --target=exe
 ```
 
-Both commands require fresh schema-2
-approval of an already versioned source commit. Unknown flags, and any
+Both commands require fresh approval of an already versioned source commit, using
+the target-specific schema/version fields in section 1. Unknown flags, and any
 mix of version mutation with `--approval`, `--target`, `--build`, `--zip`, `--install`, or
 `--dry-run` fail before any write. Target accepts only `full` or `exe`, once, with
 explicit approval. Omitting target uses the committed approval's bound target;
-legacy approvals without target remain full. EXE-only envelope binds `target: "exe"` and `appxVersion: null`;
-legacy envelopes without `target` remain full-only. Packaging with `--zip` rejects.
+approvals without target remain full-only and must use schema 3 for fresh packaging.
+An EXE-only envelope explicitly binds `target: "exe"` and its null version field.
+Packaging with `--zip` rejects.
 `--install` always fails closed: no directory switch isolates the per-user registry.
 Candidates stay at `qa\.release-staging-<token>\`; exit 9 is candidate completion,
 not release APPROVE, final promotion, or publication.
+
+For actual packaging on disposable Windows, dispatch the tracked
+`.github\workflows\windows-exe-candidate.yml` with `approval_commit`,
+`approval_path`, and `target: full` (or explicit `exe`). Its executing workflow
+blob must match the approved target's workflow blob. The hosted Windows runner
+uses the canonical command and revalidates exact candidate bytes, ASAR and MSIX
+structure before retaining the complete candidate and raw EXE observations for
+seven days. No ignored local QA helper is required. Full runtime observation uses
+the tracked production MSIX measurement utility; Tank's independent installed
+acceptance remains a separate hard gate.
+
+The full artifacts are `Karaoke Studio-Setup-<version>.exe` and
+`Karaoke Studio-Setup-<version>.msix`. The pinned electron-builder 26.15.3 target
+is still named `appx`: its literal `build.appx.artifactName` is
+`${productName}-Setup-${version}.msix`, passed directly to Microsoft
+MakeAppx `pack /f <mapping> /p <output>.msix`. This is actual packaging, not an
+APPX rename or a nonexistent `--win msix` target. Only that target receives
+`--config.toolsets.winCodeSign 1.1.0`, selecting the checksum-pinned Windows SDK
+10.0.26100.0 kit in the owned isolated builder cache. Keep semantic validation
+enabled, the standard manifest, and `build.appx.minVersion: "10.0.17763.0"`.
+Do not substitute a system/PATH SDK or inherited tool override. NSIS packaging and
+the website's EXE delivery path remain unchanged.
+
+Configure existing `build.appx.identityName` and `build.appx.publisher` from the exact
+reserved Partner Center values; keep the approved application/display metadata and
+only `runFullTrust` and `microphone` capabilities. Historical `KaraokeStudio` and a
+missing publisher (builder fallback `CN=ms`) block full packaging. Do not invent
+identity values or treat branding as proof of Partner Center association.
+
+The user has authorized version `1.0.0`, identity
+`SteDeveloper.KaraokeStudiofrommp3`, publisher
+`CN=41A33F4A-C0EF-4249-830F-F0F0A7EE9122`, and publisher display
+`SteDeveloper`. Preserve product display `Karaoke Studio` and EXE ARP branding.
+Configuration is not certification.
+
+Reviewed opt-in `karaokeRelease.msixSigning:
+"disposable-development-self-signed"` signs the actual MSIX **before** hashing/
+provenance using the inventoried x64 SignTool from the same pinned SDK archive.
+It requires the authorized disposable hosted runner, creates a matching
+nonexportable short-lived certificate, and trusts only its public certificate on
+that VM. Provenance binds signer identity, certificate/public hash, mode and the
+final signed artifact hash/size. Original EXE signing is unchanged.
+No private key export or upload is permitted. Runtime installs exactly these
+candidate bytes, and cleanup removes the exact cert/trust/key. Final accepted
+MSIX stays development-signed, not publicly trusted; Store publishing re-signing
+and certification remain separate. Do not mutate a candidate after provenance or
+accept different test-copy hashes under the exact-artifact contract.
+
 After actual independent installed acceptance is committed in the required dedicated
 attestation child commit, the public entry can finalize and publish those exact bytes:
 
 ```powershell
 npm run release -- --finalize=qa\.release-staging-<token> --acceptance=.squad/agents/tank/<attestation>.json
 ```
+
+For artifact delivery without website publication, append `--artifacts-only`
+to that explicit finalization command. It requires the same committed Tank
+installed acceptance and exact raw evidence, promotes to `release\<version>\`,
+reverifies the final, and prints exact package sizes/hashes. It never publishes,
+signs, installs, or submits to the Store. This flag is refused without explicit
+`--finalize` plus `--acceptance`; it cannot turn candidates into final delivery.
 
 Finalization reuses every existing source, artifact and attestation verifier, preserves
 the candidate, and promotes a separate owned copy only after acceptance validates.
@@ -174,10 +250,19 @@ Local `npm run web` streams
 the current published pin from the project's trusted Pages origin when the alias is
 absent locally; it must never substitute an unaccepted candidate.
 No signing or Store submission is implied. See README for credentials and retry details.
-MSIX/APPX submission stays blocked until Partner Center identity replaces
-`KaraokeStudio` / `CN=ms` and a fresh signed package exists. Assess EXE/MSI submission
+Website delivery remains EXE-only; do not add an unsigned MSIX public-download or
+sideload-installability claim. MSIX submission stays blocked until the reserved
+Partner Center identity replaces placeholders, a fresh correctly identified package
+has independent acceptance, and the applicable listing/certification checks pass.
+Microsoft signs/re-signs MSIX during Store publishing after certification; purchasing
+a CA certificate is not required for that route. Unsigned upload candidates are not
+signed/sideload-ready distributions or Store certification. Distribution outside the
+Store still requires appropriate package signing. Assess EXE/MSI submission
 against its own signing, installer, delivery, and listing requirements rather than
-treating APPX identity fields as an EXE registration check.
+treating MSIX identity fields as an EXE registration check: the Store does not re-sign
+EXE/MSI installers, which retain their trusted-signature requirements.
+See [Microsoft MakeAppx](https://learn.microsoft.com/en-us/windows/msix/package/create-app-package-with-makeappx-tool)
+and [MSIX package/signing requirements](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/app-package-requirements).
 
 The public entry must delegate packaging to the canonical deploy workflow with the same
 approval path. It must not reimplement a second packager and must not import a capability
@@ -218,13 +303,13 @@ packager, module-resolution, package-binary, or cache input.
 Canonical files, paths, types, hashes, and aggregate are verified before and after build
 and packaging; any staging mutation rejects before promotion, and the owned source stage
 is specifically cleaned in `finally`. The workflow verifies default-disabled
-automation, builds NSIS (then APPX for full) from the same final build with
+automation, builds NSIS (then MSIX through the `appx` target for full) from the same final build with
 `--publish never`, checks staging Demucs, and writes candidate provenance and hashes.
 All fresh builds, priming, extraction, fixtures, and evidence remain under root `qa`
 with ignore/untracked preflight. It never runs an installer/uninstaller.
 
 At every phase boundary—source materialization, dependency installation, cache priming,
-compile, NSIS package, APPX package, verification, and promotion—verify the bytes
+compile, NSIS package, MSIX package, verification, and promotion—verify the bytes
 actually consumed by the next command, not merely the live worktree or a before/after
 proxy. Recheck canonical path, regular-file type, exact case, containment, reparse/
 symlink status, detectable hardlink identity, file inventory, and aggregate hashes.
@@ -240,13 +325,19 @@ the reviewed commit when that attacker model matters.
 
 Candidate provenance is at `qa\.release-staging-<token>\provenance.json`.
 Require `verdict: CANDIDATE`, `publishable: false`, selected `target`, and
+new provenance `schemaVersion: 2` with `storePackageFormat: "msix"` for full or
+`null` for EXE-only. Unversioned provenance means historical APPX/full or EXE-only,
+never MSIX. Unknown schema/format combinations and approval/provenance/artifact-format
+mismatches fail closed. Require
 `installerAcceptance` recording `status: unexecuted` with false silentInstall,
 renderedUi, arp, and uninstall checks. Static/staging runtime checks are not installed
 acceptance. The following structural gates apply to the selected targets:
 
 - The expected package version and source approval.
 - The approval path/hash and all approval gates passed.
-- One final build; full order `nsis`, then `appx`; EXE-only order `nsis`.
+- One final build; builder-target order `nsis`, then `appx` producing MSIX for full;
+  EXE-only order `nsis`. Provenance `targetsBuiltSequentially` records those builder
+  target names, not an invented `msix` builder target.
 - Zero canonical-stage and live-source `missing`, `extra`, and `mismatched` entries.
 - Canonical staging commit/hash/file count match the approved target source; the full
   staged Git-tree aggregate is recorded and cleanup is asserted.
@@ -255,18 +346,28 @@ acceptance. The following structural gates apply to the selected targets:
   and cache counts/aggregates, staged tool paths/hashes, ACL/read-only protection, and a
   successful post-package inventory check.
 - Main `dist-electron/main.js`, preload `dist-electron/preload.cjs`, automation
-  `dist-electron/automation.js`, and every renderer output match in NSIS staging, APPX
-  staging, and APPX payload ASARs when full; NSIS staging only when EXE-only.
+  `dist-electron/automation.js`, and every renderer output match in NSIS staging, MSIX
+  staging, and MSIX payload ASARs when full; NSIS staging only when EXE-only.
 - Automation is disabled by default and enabled only by
   `--enable-private-automation`.
-- NSIS ASAR is readable and staged Demucs passes; full additionally requires APPX ZIP,
+- NSIS ASAR is readable and staged Demucs passes; full additionally requires MSIX ZIP,
   ASAR and extracted/staged Demucs checks. Installed acceptance is independent.
 - The fail-closed package secret scan reports `verdict: APPROVE`, zero findings, and
-  covers the complete NSIS staging tree, APPX staging tree, extracted APPX payload,
+  covers the complete NSIS staging tree, MSIX staging tree, extracted MSIX payload,
   each packed ASAR listing/content, and every `app.asar.unpacked` directory.
-- For full, APPX identity name, application ID, executable, x64 architecture, and
+- For full, actual MSIX identity name, publisher, application ID, executable, x64 architecture, and
   `MAJOR.MINOR.PATCH.0` version match package metadata.
 - For full, StoreLogo, Square150x150Logo, Square44x44Logo, and Wide310x150Logo exist.
+- Full verification also checks manifest namespace, display metadata, desktop target,
+  minimum Windows version, exact required capabilities, content types, every mapped
+  64-KiB SHA-256 payload block, and block-map coverage. Malformed/duplicate entries,
+  tampering, or identity/version/architecture mismatches reject.
+- New full provenance records `verification.msixManifest`, `msixProducer`,
+  `archiveReadability.msixZip` / `msixAsar`, and MSIX staging/extracted runtime
+  results. The producer binds MakeAppx, builder target `appx`, toolset `1.1.0`,
+  the reviewed SDK archive checksum, and resolved isolated x64 tool path/size/hash.
+  Both the pinned archive and producer must exist in the inventoried cache; a legacy
+  NSIS SDK copy cannot substitute for the modern MSIX producer.
 
 Final verification/promotion requires `APPROVE`, `publishable: true`, and
 `installerAcceptance: { status: "passed", path, sha256 }`. The referenced new
@@ -278,7 +379,7 @@ exact reviewer trailers. Schema version 1, kind
 packageVersion, target, sourceCommit, sourceApprovalCommit, sourceApprovalSha256,
 and fresh createdAt after packaging and not before the runtime report. Its `artifacts`
 array contains every verified candidate's exact `{ name, sha256, bytes }`, sorted
-by name (EXE plus APPX for full). Its `evidence: { path, sha256, bytes }` binds the
+by name (EXE plus MSIX for new full releases). Its `evidence: { path, sha256, bytes }` binds the
 exact raw runtime report in ignored/untracked root `qa/`. Check canonical physical
 case, regular file, containment, no reparse/symlink/hardlink, and committed safe
 Git attributes with no local override; hash raw bytes without normalization.
@@ -290,26 +391,43 @@ installerSha256/installerBytes, createdAt after packaging (fresh within seven da
 environment `{ kind: "disposable-windows", isolatedFromLiveAccount: true }`, and
 passed checks `silentInstall`, `renderedUi`, `arp`, `uninstall`. Approval validation,
 exact artifact hashes, stage ASAR, and target checks are still required.
-Packaging does not synthesize this report, finalize candidates, or provide an installer
-runner. Without validated disposable Windows, stop at candidate; publication stays
-blocked. A separately authorized GitHub-hosted Windows acceptance job is feasible
-in principle (fresh hosted VM), but no current workflow implements it. Require
+For MSIX full releases, the raw report additionally binds exact `msixSha256` and
+`msixBytes`, with passed `checks.msixInstall`, `checks.msixRenderedUi`,
+`checks.msixOffline`, `checks.msixRestartPersistence`, `checks.msixUninstall`,
+`checks.exeMsixCoexistence`, and `checks.separateDataLocations`. The committed
+attestation remains schema 1 with its exact artifact inventory; it is not the
+schema-3 source-approval envelope. Historical APPX/EXE acceptance is not new MSIX
+acceptance. EXE and MSIX are separate installations/data locations, not an automatic
+upgrade or data migration; prove coexistence and separation on fresh disposable
+Windows before distribution. Do not fabricate records or install an unsigned MSIX
+on this shared workstation to fill missing acceptance.
+Packaging does not synthesize this report or finalize candidates. The candidate
+workflow provides raw disposable-Windows EXE and MSIX observations, not Tank
+acceptance. MSIX measurements cover exact installed payload, real package-identity
+activation, screenshots/DOM, firewall-measured offline installation, restart,
+coexistence, separate isolated profiles and uninstall. Development-signed
+acceptance additionally declares `msixSigningMode` and passed
+`checks.developmentCertificateCleanup`; all original exact-artifact checks remain.
+Without validated disposable Windows acceptance,
+stop at candidate; final promotion and publication stay blocked. Require
 rendered guest UI proof, exact candidate hashes, all installed checks, and Tank's
 independent attestation; a headless launch or successful job alone is insufficient.
 
-Then independently recompute candidate hashes (APPX only for full):
+Then independently recompute candidate hashes (MSIX only for full):
 
 ```powershell
 Get-FileHash "qa\.release-staging-<token>\Karaoke Studio-Setup-<version>.exe" -Algorithm SHA256
-Get-FileHash "qa\.release-staging-<token>\Karaoke Studio-Setup-<version>.appx" -Algorithm SHA256
+Get-FileHash "qa\.release-staging-<token>\Karaoke Studio-Setup-<version>.msix" -Algorithm SHA256
 Get-AuthenticodeSignature "qa\.release-staging-<token>\Karaoke Studio-Setup-<version>.exe"
-Get-AuthenticodeSignature "qa\.release-staging-<token>\Karaoke Studio-Setup-<version>.appx"
+Get-AuthenticodeSignature "qa\.release-staging-<token>\Karaoke Studio-Setup-<version>.msix"
 ```
 
-Both hashes must exactly match `release\SHA256SUMS.txt` and provenance. Unsigned local
-artifacts are acceptable only as credentials-free candidates for Partner Center when
-the Store will sign them; never claim they are signed. `Identity Publisher='CN=ms'` or
-any identity not matching the app's reserved Partner Center identity is a submission
+Both hashes must exactly match that candidate's `SHA256SUMS.txt` and provenance
+(after final promotion, `release\<version>\SHA256SUMS.txt`). Record actual signing
+status separately. Unsigned MSIX may be a credentials-free Store upload candidate,
+not a signed/sideload-ready distribution; unsigned EXE is not Store EXE/MSI-ready.
+Never claim the Store signs the EXE. `Identity Publisher='CN=ms'`, missing publisher,
+or any identity not matching the app's reserved Partner Center identity is a full-packaging/submission
 blocker requiring association/configuration and a fresh full release.
 
 Package ignore rules are not a security boundary: Git ignores do not control
@@ -336,8 +454,9 @@ inventory still have their pre-release hashes, sizes, and timestamps. Release ou
 
 ## 6. Packaged QA Handoff
 
-The official candidate workflow proves package structure and staged Demucs, not installed
-feature. Hand the exact new EXE/APPX hashes to QA for any required installed/package
+The candidate packaging phase proves package structure and staged Demucs; raw
+installed lifecycle/UI measurements do not establish complete installed feature
+acceptance. Hand the exact new EXE/MSIX hashes to QA for any required installed/package
 feature suite. QA must use an isolated install/profile, confirm zero renderer errors and
 default-off automation, and bind its report to these hashes. Do not substitute
 source-built QA for packaged QA where the release plan requires installed behavior.
@@ -372,9 +491,10 @@ launch the packaged app with automation alone and require `qa-configure` to reje
 | Source comparison differs | Inspect listed missing/extra/mismatched files; reject artifacts |
 | Main/preload/renderer stale | Confirm clean build outputs and ASAR paths |
 | Staged Demucs fails | Inspect unpack rules and the candidate's root-qa runtime-evidence |
-| APPX unreadable/missing assets | Repair electron-builder APPX configuration |
+| MSIX unreadable/missing assets or invalid blocks | Repair approved builder/manifest/tool configuration; never rename APPX or skip validation |
 | Manifest version differs | Synchronize package versions and bump monotonically |
 | Publisher is `CN=ms` | Obtain Partner Center reserved identity; configure and rebuild |
+| Full approval is schema 2 or MSIX major is zero | Obtain separately reviewed schema-3/versioned source approval; never reinterpret old evidence or auto-bump |
 | Hash mismatch | Delete the entire release directory only by rerunning the official workflow |
 | Package secret finding | Reject and replace all candidate artifacts; exclude at packaging scope, rotate/revoke any potentially live credential externally, then rerun the full workflow |
 | Signature absent | Record unsigned status; never improvise credentials |
@@ -397,7 +517,7 @@ candidate with an isolated profile and safe low player volume:
   no recording, sample persistence, sample IPC, or network-output path.
 - Confirm the permission handlers remain fail-closed and allow only trusted top-level
   audio requests from `karaoke://app`.
-- Confirm APPX declares `microphone` and `runFullTrust`, with no unrelated added
+- Confirm MSIX declares `microphone` and `runFullTrust`, with no unrelated added
   capability.
 
 Record only technical measurements and aggregate results. Never record device names or
@@ -407,7 +527,7 @@ microphone-to-output round-trip claim.
 ## 9. Cleanup and Completion
 
 The workflow removes its lock and owned source stage in `finally`, and removes owned
-APPX extraction. It never installs or uninstalls. If interrupted, remove only verified
+MSIX extraction. It never installs or uninstalls. If interrupted, remove only verified
 stale release scratch after confirming no release PID is active. Never remove QA evidence.
 
 Final completion requires the selected versioned artifacts, independent exact-hash

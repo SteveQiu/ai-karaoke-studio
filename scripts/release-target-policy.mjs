@@ -20,10 +20,43 @@ export function assertApprovalTarget(approval, target = 'full') {
 
 export function assertApprovalVersions(approval, version, target = 'full') {
   assertApprovalTarget(approval, target)
+  const storeVersion = approval.schemaVersion === 3 ? approval.msixVersion : approval.appxVersion
   if (approval.packageVersion !== version
-    || (target === 'full' ? approval.appxVersion !== `${version}.0` : approval.appxVersion !== null)) {
+    || (target === 'full' ? storeVersion !== `${version}.0` : storeVersion !== null)) {
     throw new Error('Approval version does not match package metadata and selected target.')
   }
+}
+
+export function approvalPackageFormat(approval) {
+  if (![2, 3].includes(approval.schemaVersion)) throw new Error('Unsupported release approval schema.')
+  return releaseTarget(approval.target) === 'exe' ? null : approval.schemaVersion === 3 ? 'msix' : 'appx'
+}
+
+export function provenancePackageFormat(provenance) {
+  const expected = releaseTarget(provenance.target) === 'exe' ? null : 'msix'
+  if (provenance.schemaVersion === undefined) {
+    if (Object.hasOwn(provenance, 'storePackageFormat')) throw new Error('Legacy provenance cannot declare a new package format.')
+    return expected === null ? null : 'appx'
+  }
+  if (provenance.schemaVersion !== 2 || provenance.storePackageFormat !== expected) {
+    throw new Error('Unsupported release provenance schema or Store package format.')
+  }
+  return expected
+}
+
+export function assertFreshPackagingApproval(approval, target) {
+  assertApprovalTarget(approval, target)
+  if (target === 'full' && approvalPackageFormat(approval) !== 'msix') {
+    throw new Error('Fresh full packaging requires schema-3 MSIX approval; historical APPX approval is not MSIX approval.')
+  }
+}
+
+export function releaseArtifactNames(version, format) {
+  if (!/^\d+\.\d+\.\d+$/.test(version) || ![null, 'appx', 'msix'].includes(format)) {
+    throw new Error('Invalid artifact version or package format.')
+  }
+  return [`Karaoke Studio-Setup-${version}.exe`,
+    ...(format ? [`Karaoke Studio-Setup-${version}.${format}`] : [])]
 }
 
 export const PENDING_INSTALLER_ACCEPTANCE = Object.freeze({

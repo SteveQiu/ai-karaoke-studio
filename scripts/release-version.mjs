@@ -7,7 +7,7 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { snapshotProtectedCommit, verifyApprovedRelease } from './release-artifact-verification.mjs'
 import { assertApprovalTarget, releaseTarget } from './release-target-policy.mjs'
-import { completeWebsiteRelease, discoverAcceptedCandidate, hasAcceptedRelease } from './finalize-release.mjs'
+import { completeArtifactRelease, completeWebsiteRelease, discoverAcceptedCandidate, hasAcceptedRelease } from './finalize-release.mjs'
 import { assertGeneratedDownloadRetry } from './local-website-downloads.mjs'
 
 const moduleRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -45,10 +45,11 @@ export function completionInstructions() {
     'npm run release publishes the accepted installer to the website downloads page, or builds a gated candidate.',
     'After the independent installed-acceptance commit, rerun npm run release to discover and finalize its exact candidate automatically.',
     '  npm run release -- --approval=.squad/approvals/<approval>.json',
-    'The committed approval selects EXE or full; --target=full explicitly retains NSIS + APPX.',
+    'The committed approval selects EXE or full; --target=full requires fresh schema-3 NSIS + MSIX approval.',
     'Candidates remain under root qa; exit 9 means built, pending isolated installer acceptance, not publishable.',
     'After independent installed acceptance is committed:',
     '  npm run release -- --finalize=qa/.release-staging-<token> --acceptance=.squad/agents/tank/<attestation>.json',
+    'Append --artifacts-only to finalize accepted files into release/<version> without website publication.',
     '--install is refused: /D does not isolate the existing per-user registry.',
     'Update the version without packaging:',
     '  npm run version:major',
@@ -114,12 +115,18 @@ export function parseReleaseArguments(argv) {
   let target
   let candidate
   let acceptance
+  let artifactsOnly = false
   const rejectDuplicate = (name) => {
     throw new ReleaseVersionError(`${name} may be supplied only once.`)
   }
   for (let index = 0; index < argv.length; index += 1) {
     const argument = argv[index]
     if (argument === '--') continue
+    if (argument === '--artifacts-only') {
+      if (artifactsOnly) rejectDuplicate('--artifacts-only')
+      artifactsOnly = true
+      continue
+    }
     if (argument.startsWith('--finalize=')) {
       if (candidate) rejectDuplicate('--finalize')
       candidate = argument.slice('--finalize='.length)
@@ -189,8 +196,9 @@ export function parseReleaseArguments(argv) {
   if (candidate || acceptance) {
     if (!candidate || !acceptance) throw new ReleaseVersionError('--finalize and --acceptance must be supplied together.')
     if (bump || versionUpdate || approval || packaging) throw new ReleaseVersionError('Finalization cannot be combined with version preparation or packaging options.')
-    return { mode: 'finalize', candidate, acceptance, target }
+    return { mode: 'finalize', candidate, acceptance, target, ...(artifactsOnly ? { artifactsOnly: true } : {}) }
   }
+  if (artifactsOnly) throw new ReleaseVersionError('--artifacts-only requires explicit --finalize and --acceptance; candidate packaging is not final delivery.')
   if (versionUpdate && !bump) {
     throw new ReleaseVersionError('--version-update requires --bump=major, --bump=minor, or --bump=patch.')
   }
@@ -646,12 +654,12 @@ export async function discoverCanonicalApproval(root, dependencies = {}) {
     && committed.lockfile === approval.packageVersion
     && committed.lockRoot === approval.packageVersion
     && (approval.target === 'exe'
-      ? approval.appxVersion === null
-      : approval.appxVersion === `${approval.packageVersion}.0`)
+      ? (approval.schemaVersion === 3 ? approval.msixVersion : approval.appxVersion) === null
+      : approval.schemaVersion === 3 && approval.msixVersion === `${approval.packageVersion}.0`)
   const fresh = Number.isFinite(createdAt) && Number.isFinite(expiresAt)
     && createdAt <= current + 60_000 && expiresAt > createdAt && current <= expiresAt
     && current - createdAt <= APPROVAL_MAX_AGE_MS
-  if (approval?.schemaVersion !== 2 || approval?.kind !== 'karaoke-release-approval'
+  if (![2, 3].includes(approval?.schemaVersion) || approval?.kind !== 'karaoke-release-approval'
     || approval?.verdict !== 'APPROVE' || !['exe', 'full', undefined].includes(approval.target)
     || !versionMatches || !branch
     || approval.branch !== branch || !fresh) {
@@ -756,7 +764,7 @@ async function runPackage(root, options, dependencies) {
       return {
         code: 3,
         packaged: false,
-        text: 'Dry-run finished without promoting a package. Exit 0 is reserved for a verified NSIS and APPX release.',
+        text: 'Dry-run finished without promoting a package. Exit 0 is reserved for independently accepted final delivery and verified publication when requested.',
       }
     }
     return {
@@ -791,6 +799,9 @@ export async function runRelease(argv = [], dependencies = {}) {
     await (dependencies.assertWorktreeReady ?? assertWorktreeReady)(root, dependencies, {
       allowGeneratedDownloads: options.mode !== 'finalize',
     })
+    if (options.artifactsOnly) {
+      return (dependencies.completeArtifactRelease ?? completeArtifactRelease)(root, options)
+    }
     return (dependencies.completeWebsiteRelease ?? completeWebsiteRelease)(root, options)
   }
   if (!options.dryRun && !options.approval) {

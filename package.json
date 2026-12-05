@@ -1,6 +1,6 @@
 {
   "name": "karaoke-studio",
-  "version": "0.4.3",
+  "version": "1.0.0",
   "description": "Private, local-AI karaoke creation studio for Windows.",
   "main": "dist-electron/main.js",
   "author": {
@@ -8,6 +8,9 @@
   },
   "license": "UNLICENSED",
   "type": "module",
+  "karaokeRelease": {
+    "msixSigning": "disposable-development-self-signed"
+  },
   "scripts": {
     "start": "node scripts/start-local.mjs",
     "dev": "concurrently -k \"vite\" \"npm:dev:electron\"",
@@ -123,10 +126,13 @@
       }
     },
     "appx": {
+      "artifactName": "${productName}-Setup-${version}.msix",
+      "minVersion": "10.0.17763.0",
       "applicationId": "KaraokeStudio",
       "displayName": "Karaoke Studio",
-      "publisherDisplayName": "Karaoke Studio",
-      "identityName": "KaraokeStudio",
+      "publisherDisplayName": "SteDeveloper",
+      "identityName": "SteDeveloper.KaraokeStudiofrommp3",
+      "publisher": "CN=41A33F4A-C0EF-4249-830F-F0F0A7EE9122",
       "capabilities": [
         "runFullTrust",
         "microphone"

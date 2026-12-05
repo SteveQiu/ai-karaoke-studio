@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { releaseTarget } from './release-target-policy.mjs'
+import { assertMsixConfiguration } from './windows-store-package.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 // Bind the small reviewed scope-selection hook; edits require independent review.
@@ -133,6 +134,7 @@ export async function verifyWindowsInstallerPolicy(sourceRoot, metadata, { targe
   const lock = JSON.parse(await readFile(path.join(sourceRoot, 'package-lock.json'), 'utf8'))
   const build = pkg.build ?? {}
   const nsis = build.nsis ?? {}
+  if (target === 'full') assertMsixConfiguration(pkg)
   const pinnedNsis = await verifyPinnedNsisPolicy(sourceRoot, pkg)
   const requirePolicy = (condition, message) => {
     if (!condition) throw new Error(`Windows installer policy: ${message}`)
@@ -142,9 +144,8 @@ export async function verifyWindowsInstallerPolicy(sourceRoot, metadata, { targe
   'package and lockfile root versions must agree.')
   requirePolicy(pkg.author?.name === 'Karaoke Studio'
     && build.productName === 'Karaoke Studio'
-    && nsis.uninstallDisplayName === build.productName
-    && (target === 'exe' || build.appx?.publisherDisplayName === pkg.author.name),
-  'explicit Publisher and DisplayName must consistently identify Karaoke Studio.')
+    && nsis.uninstallDisplayName === build.productName,
+  'EXE Publisher and DisplayName must consistently identify Karaoke Studio; MSIX uses separately approved reserved metadata.')
   requirePolicy(build.appId === 'com.karaokestudio.desktop',
     'the existing appId must be preserved for upgrades and uninstall registration.')
   requirePolicy(JSON.stringify(build.win?.target) === '["nsis"]' && !build.nsisWeb,

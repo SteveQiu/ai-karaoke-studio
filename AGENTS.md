@@ -1,5 +1,10 @@
 # Publication result verification
 
+- Paired EXE/MSIX delivery is complete only after both real packages have been
+  produced, independently accepted on disposable Windows, and verified in the final
+  delivery directory. Source review, synthetic tests, workflow changes, or candidate
+  generation alone are not delivery. Report exact final paths, sizes, SHA-256 values,
+  and signing status; keep unresolved prerequisites explicit and never call them done.
 - `docs\` is the static site root of `https://steveqiu.github.io/ai-karaoke-studio/`.
   Local `docs\downloads\...` maps to public `/ai-karaoke-studio/downloads/...`,
   never `/ai-karaoke-studio/docs/...`.

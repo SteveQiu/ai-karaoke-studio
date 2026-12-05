@@ -7,8 +7,11 @@ import { createRequire } from 'node:module'
 import { isDeepStrictEqual } from 'node:util'
 import { verifyPinnedNsisPolicy } from './windows-installer-policy.mjs'
 import {
-  assertApprovalTarget, assertApprovalVersions, assertQaPath, PENDING_INSTALLER_ACCEPTANCE, releaseTarget, releaseTargets,
+  approvalPackageFormat, assertApprovalTarget, assertApprovalVersions, assertQaPath, PENDING_INSTALLER_ACCEPTANCE,
+  provenancePackageFormat, releaseArtifactNames, releaseTarget, releaseTargets,
 } from './release-target-policy.mjs'
+import { assertMsixIdentity, MSIX_KITS_SHA256, MSIX_MAKEAPPX_PATH, MSIX_TOOLSET, verifyActualMsix } from './windows-store-package.mjs'
+import { assertDevelopmentMsixSigning, DEVELOPMENT_MSIX_SIGNING } from './windows-msix-signing.mjs'
 
 const require = createRequire(import.meta.url)
 const asar = require('@electron/asar')
@@ -667,11 +670,13 @@ export async function validateApproval(root, approvalPath, {
   } catch {
     throw new ArtifactVerificationError('Reviewer approval evidence is missing or invalid.')
   }
-  exactKeys(approval, Object.hasOwn(approval, 'target') ? [...APPROVAL_KEYS, 'target'] : APPROVAL_KEYS, 'Approval')
+  const approvalKeys = approval.schemaVersion === 3
+    ? APPROVAL_KEYS.map(key => key === 'appxVersion' ? 'msixVersion' : key) : APPROVAL_KEYS
+  exactKeys(approval, Object.hasOwn(approval, 'target') ? [...approvalKeys, 'target'] : approvalKeys, 'Approval')
   assertApprovalTarget(approval, expectedTarget)
   exactKeys(approval.reviewer, ['identity', 'role'], 'Approval reviewer')
   exactKeys(approval.source, ['sha256', 'fileCount'], 'Approval source')
-  if (approval.schemaVersion !== 2 || approval.kind !== 'karaoke-release-approval'
+  if (![2, 3].includes(approval.schemaVersion) || approval.kind !== 'karaoke-release-approval'
     || approval.verdict !== 'APPROVE') {
     throw new ArtifactVerificationError('Approval schema, kind, or verdict is invalid.')
   }
@@ -966,6 +971,10 @@ export async function verifyNsisToolchainProvenance(root, recorded, metadata) {
 
 export function verifyProvenanceShape(provenance, version, { candidate = false } = {}) {
   const target = releaseTarget(provenance.target)
+  const format = provenancePackageFormat(provenance)
+  if (candidate && format === 'appx') {
+    throw new ArtifactVerificationError('Historical APPX provenance cannot authorize a fresh full candidate.')
+  }
   if (provenance.verdict !== (candidate ? 'CANDIDATE' : 'APPROVE')
     || provenance.publishable !== !candidate || provenance.packageVersion !== version) {
     throw new ArtifactVerificationError('Release provenance is not approved for the current version; candidates are not publishable.')
@@ -1036,26 +1045,38 @@ export function verifyProvenanceShape(provenance, version, { candidate = false }
   const requiredScopes = [
     'NSIS staging tree', 'NSIS staging packed ASAR', 'NSIS staging ASAR unpacked',
     ...(target === 'full' ? [
-      'APPX staging tree', 'APPX staging packed ASAR', 'APPX staging ASAR unpacked',
-      'APPX payload tree', 'APPX payload packed ASAR', 'APPX payload ASAR unpacked',
+      ...['staging', 'payload'].flatMap(scope => ['tree', 'packed ASAR', 'ASAR unpacked']
+        .map(kind => `${format.toUpperCase()} ${scope} ${kind}`)),
     ] : []),
   ]
   if (requiredScopes.some((label) => !scans.scans.some((scan) => scan.label === label))
     || provenance.verification?.archiveReadability?.nsisAsar !== true
     || provenance.verification?.nsisStagingDemucsRuntime?.verdict !== 'PASS'
     || (target === 'full' && (
-      provenance.verification?.archiveReadability?.appxZip !== true
-      || provenance.verification?.archiveReadability?.appxAsar !== true
-      || provenance.verification?.appxStagingDemucsRuntime?.verdict !== 'PASS'
-      || provenance.verification?.appxExtractedDemucsRuntime?.verdict !== 'PASS'))) {
+      provenance.verification?.archiveReadability?.[`${format}Zip`] !== true
+      || provenance.verification?.archiveReadability?.[`${format}Asar`] !== true
+      || provenance.verification?.[`${format}StagingDemucsRuntime`]?.verdict !== 'PASS'
+      || provenance.verification?.[`${format}ExtractedDemucsRuntime`]?.verdict !== 'PASS'))) {
     throw new ArtifactVerificationError('Target-specific archive, runtime, or secret-scan verification is incomplete.')
   }
-  const manifest = provenance.verification?.appxManifest
+  const manifest = provenance.verification?.[`${format}Manifest`]
   if (target === 'full' && (manifest?.identity?.version !== `${version}.0`
-    || manifest.identity.name !== 'KaraokeStudio'
+    || (format === 'appx' ? manifest.identity.name !== 'KaraokeStudio' : !manifest.identity.name)
     || manifest.identity.processorArchitecture !== 'x64'
     || !manifest.microphoneCapability)) {
-    throw new ArtifactVerificationError('Release provenance has an unexpected APPX identity.')
+    throw new ArtifactVerificationError('Release provenance has an unexpected Store package identity.')
+  }
+  if (format === 'msix') {
+    const producer = provenance.verification?.msixProducer
+    if (producer?.tool !== 'MakeAppx.exe' || producer.builderTarget !== 'appx'
+      || producer.toolset !== MSIX_TOOLSET || producer.kitsArchiveSha256 !== MSIX_KITS_SHA256
+      || !MSIX_MAKEAPPX_PATH.test(producer.path ?? '')
+      || !/^[0-9a-f]{64}$/.test(producer.sha256 ?? '') || !Number.isSafeInteger(producer.bytes) || producer.bytes < 1
+      || manifest.actual?.blockMapVerified !== true || manifest.actual?.contentTypesVerified !== true
+      || ['name', 'publisher', 'version', 'processorArchitecture']
+        .some(key => manifest.identity[key] !== manifest.actual?.[key])) {
+      throw new ArtifactVerificationError('MSIX provenance lacks the isolated MakeAppx producer or package validation.')
+    }
   }
 }
 
@@ -1172,10 +1193,11 @@ async function verifyRelease({
     throw new ArtifactVerificationError('Reviewer approval evidence no longer matches provenance.')
   }
   if (requireCurrentSource) compareProtectedSources(provenance, currentSource)
-  const expectedNames = [
-    `Karaoke Studio-Setup-${version}.exe`,
-    ...(releaseTarget(provenance.target) === 'full' ? [`Karaoke Studio-Setup-${version}.appx`] : []),
-  ]
+  const format = provenancePackageFormat(provenance)
+  if (approvalPackageFormat(approval.approval) !== format) {
+    throw new ArtifactVerificationError('Approval and provenance package formats differ; APPX evidence is not MSIX approval.')
+  }
+  const expectedNames = releaseArtifactNames(version, format)
   const artifacts = new Map((provenance.artifacts ?? []).map((item) => [
     path.basename(item.path).toLowerCase(),
     item,
@@ -1209,6 +1231,17 @@ async function verifyRelease({
     }
   }
   if (verifiedArtifacts.appx) await verifyActualAppx(verifiedArtifacts.appx.path, packageJson, version)
+  if (verifiedArtifacts.msix) {
+    assertDevelopmentMsixSigning(provenance.verification.msixSigning, packageJson, verifiedArtifacts.msix)
+    assertMsixIdentity(provenance.verification.msixManifest.actual, packageJson, version)
+    const actual = await verifyActualMsix(verifiedArtifacts.msix.path, packageJson, version)
+    if (!isDeepStrictEqual(actual, provenance.verification.msixManifest.actual)) {
+      throw new ArtifactVerificationError('Actual MSIX manifest differs from provenance.')
+    }
+    if (packageJson.karaokeRelease?.msixSigning === DEVELOPMENT_MSIX_SIGNING && !actual.signaturePresent) {
+      throw new ArtifactVerificationError('Development-signed MSIX has no package signature.')
+    }
+  }
   const staging = await verifyAsarOutputs(resolvedReleaseDir, provenance)
   if (!candidate) await verifyInstallerAcceptance(root, provenance, verifiedArtifacts, approval)
   return { packageJson, version, provenance, approval, artifacts: verifiedArtifacts, staging }
@@ -1322,13 +1355,13 @@ export async function verifyInstallerAcceptance(root, provenance, artifacts, app
   try { report = JSON.parse(evidence.content.toString('utf8')) } catch {
     throw new ArtifactVerificationError('Installed acceptance report is invalid.')
   }
-  assertInstalledAcceptanceReport(report, { provenance, exe: artifacts.exe, reviewer })
+  assertInstalledAcceptanceReport(report, { provenance, exe: artifacts.exe, msix: artifacts.msix, reviewer })
   if (Date.parse(report.createdAt) > timestamp) {
     throw new ArtifactVerificationError('Runtime evidence postdates its reviewer attestation.')
   }
 }
 
-export function assertInstalledAcceptanceReport(report, { provenance, exe, reviewer, now = new Date() }) {
+export function assertInstalledAcceptanceReport(report, { provenance, exe, msix, reviewer, now = new Date() }) {
   const timestamp = Date.parse(report.createdAt)
   const packagedAt = Date.parse(provenance.completedAt)
   if (report.kind !== 'karaoke-installer-acceptance' || report.verdict !== 'APPROVE'
@@ -1343,6 +1376,18 @@ export function assertInstalledAcceptanceReport(report, { provenance, exe, revie
     || timestamp > now.getTime() + 60_000 || now.getTime() - timestamp > 7 * 24 * 60 * 60 * 1000
     || ['silentInstall', 'renderedUi', 'arp', 'uninstall'].some((check) => report.checks?.[check] !== 'passed')) {
     throw new ArtifactVerificationError('Final release requires fresh independent exact-hash installer/UI/ARP/uninstall acceptance in disposable Windows.')
+  }
+  if (provenancePackageFormat(provenance) === 'msix'
+    && (!msix || report.msixSha256 !== msix.sha256 || report.msixBytes !== msix.bytes
+      || ['msixInstall', 'msixRenderedUi', 'msixOffline', 'msixRestartPersistence',
+        'msixUninstall', 'exeMsixCoexistence', 'separateDataLocations']
+        .some(check => report.checks?.[check] !== 'passed'))) {
+    throw new ArtifactVerificationError('MSIX requires separate exact-hash disposable Windows install/UI/offline/persistence/uninstall and EXE coexistence/data acceptance.')
+  }
+  if (provenance.verification?.msixSigning?.mode === DEVELOPMENT_MSIX_SIGNING
+    && (report.msixSigningMode !== DEVELOPMENT_MSIX_SIGNING
+      || report.checks?.developmentCertificateCleanup !== 'passed')) {
+    throw new ArtifactVerificationError('Development-signed MSIX acceptance must identify its exact signing mode and prove disposable certificate/private-key cleanup.')
   }
 }
 

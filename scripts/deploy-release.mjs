@@ -29,7 +29,7 @@ import {
   verifyApprovedRelease,
   verifyCandidateRelease,
 } from './release-artifact-verification.mjs'
-import { assertQaPath, releaseTarget } from './release-target-policy.mjs'
+import { assertFreshPackagingApproval, assertQaPath, releaseTarget } from './release-target-policy.mjs'
 import {
   acquireOperationLock,
   assertActiveReleaseLock,
@@ -1034,6 +1034,7 @@ export async function runDeploy(options, dependencies = {}) {
         now: dependencies.now?.() ?? new Date(),
         expectedTarget: options.target,
       })
+      assertFreshPackagingApproval(approval.approval, options.target)
       logLine(context, 'build', `approval=${path.relative(root, approval.absolute)}`)
       approved = await buildRelease(context, approval.absolute)
       logLine(context, 'verdict', 'CANDIDATE built under root qa; installer/UI/ARP acceptance unexecuted, publication blocked.')

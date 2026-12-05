@@ -5,7 +5,7 @@ import path from 'node:path'
 import {
   readPackageMetadata, releaseVersionDirectory, verifyApprovedRelease, verifyCandidateRelease, verifyInstallerAcceptance,
 } from './release-artifact-verification.mjs'
-import { assertQaPath } from './release-target-policy.mjs'
+import { assertQaPath, provenancePackageFormat, releaseArtifactNames } from './release-target-policy.mjs'
 import { promoteOwnedRelease } from './deploy-release.mjs'
 import { acquireOperationLock } from './release-operation-lock.mjs'
 import { publishAcceptedWebsite } from './publish-website-release.mjs'
@@ -95,10 +95,10 @@ export async function discoverAcceptedCandidate(root, dependencies = {}) {
   if (matches.length !== 1) {
     throw new Error(`Expected one exact accepted candidate, found ${matches.length}; restore the bound candidate, do not rebuild.`)
   }
+  const matchedProvenance = JSON.parse(await readFile(path.join(matches[0], 'provenance.json'), 'utf8'))
   for (const relativePath of [
     'SHA256SUMS.txt', path.join('win-unpacked', 'resources', 'app.asar'),
-    `Karaoke Studio-Setup-${version}.exe`,
-    ...(attestation.target === 'full' ? [`Karaoke Studio-Setup-${version}.appx`] : []),
+    ...releaseArtifactNames(version, provenancePackageFormat(matchedProvenance)),
   ]) await assertQaPath(root, path.join(matches[0], relativePath))
   const candidate = await (dependencies.verifyCandidateRelease ?? verifyCandidateRelease)({ root, releaseDir: matches[0] })
   const provenance = {
@@ -146,6 +146,32 @@ async function finalizeCandidate(root, candidatePath, acceptancePath, target) {
     await promoteOwnedRelease(stage, root, candidate.version, token)
   } finally {
     await rm(stage, { recursive: true, force: true })
+  }
+}
+
+export async function completeArtifactRelease(root, options = {}) {
+  if (!options.candidate || !options.acceptance) {
+    throw new Error('Artifact-only finalization requires an explicit candidate and committed installed acceptance.')
+  }
+  let deployLock
+  let releaseLock
+  try {
+    deployLock = await acquireOperationLock({ lockPath: path.join(root, '.deploy-release.lock'), command: 'finalize-artifacts' })
+    releaseLock = await acquireOperationLock({ lockPath: path.join(root, '.release.lock'), command: 'finalize-artifacts' })
+    await finalizeCandidate(root, options.candidate, options.acceptance, options.target)
+    const approved = await verifyApprovedRelease({ root })
+    return {
+      code: 0, packaged: true, publishable: true, version: approved.version,
+      artifacts: approved.artifacts, websitePublished: false,
+      msixSigning: approved.provenance.verification?.msixSigning?.mode ?? 'none',
+      text: `Accepted artifacts delivered to release\\${approved.version}; no website publication or Store submission. Finalization does not sign/rebuild.\n`
+        + `MSIX signing: ${approved.provenance.verification?.msixSigning?.mode ?? 'none'} (no public trusted-signature claim).\n`
+        + Object.values(approved.artifacts).map(artifact =>
+          `${artifact.name}: ${artifact.bytes} bytes, SHA256 ${artifact.sha256}`).join('\n'),
+    }
+  } finally {
+    if (releaseLock) await releaseLock.release()
+    if (deployLock) await deployLock.release()
   }
 }
 

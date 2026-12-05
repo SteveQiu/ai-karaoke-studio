@@ -27,12 +27,18 @@ approval, packaging, QA, artifact promotion, ZIP, installation, and Store blocke
 3. Scrub inherited Node/npm resolution, configuration, proxy, credential, workspace,
    prefix, and cache variables. Use owned empty home/config paths and owned isolated
    npm, Electron, and electron-builder caches.
-4. Resolve every executable tool beneath staged `node_modules`; record and hash the
-   resolved TypeScript, Vite, ASAR, electron-builder, npm, and Node identities.
+4. Resolve build-tool entrypoints beneath staged `node_modules`; native builder tools,
+   including MakeAppx, must come only from the owned isolated builder cache. Record
+   and hash the resolved TypeScript, Vite, ASAR, electron-builder, npm, Node, and
+   native producer identities; no live dependency or system/PATH SDK fallback.
 5. Treat filters, EOL conversion, path spelling, file type, links, hardlinks, path
    escapes, cache mutation, and phase-boundary races as hostile.
 6. Fail before promotion. Existing release artifacts, ZIPs, installation, and user data
    remain untouched on every rejection.
+7. Never execute installers/uninstallers, custom NSIS compilers/stubs, or mutate the
+   installed app on the shared workstation for QA. Actual packaging involving those
+   tools requires fresh approval and an authorized disposable runner; independent
+   installed acceptance is separate from packaging.
 
 ## Architecture and Commands
 
@@ -56,21 +62,74 @@ approval, packaging, QA, artifact promotion, ZIP, installation, and Store blocke
 8. Prime Electron/builder caches into the owned stage using discarded, non-promotable
    output. Inventory the caches, remove priming output, and ACL-lock dependency/cache
    trees read/execute-only on Windows.
+   For full, pinned electron-builder 26.15.3 uses its `appx` target with the literal
+   `build.appx.artifactName: "${productName}-Setup-${version}.msix"` and
+   `--config.toolsets.winCodeSign 1.1.0` for both priming and final packaging.
+   Microsoft MakeAppx from the checksum-pinned Windows SDK 10.0.26100.0 kit creates
+   `.msix` directly with `pack /f <mapping> /p <output>.msix`; never rename APPX,
+   disable semantic validation, or use an inherited/system SDK override.
+   Bind the modern x64 MakeAppx file and SDK archive to the cache inventory and
+   provenance producer record; the legacy NSIS SDK is not a substitute.
 9. Run TypeScript, Vite, and electron-builder with the stage as working directory. Use
    Vite's runner config loader so it does not write into the locked dependency tree.
 10. Reverify source, dependency, cache, config, tool, and package-input inventories
     immediately before and after each compile/package boundary and before promotion.
 11. Bind `--target=full|exe` through committed source approval, one-use
-    `package-candidate` capability, and provenance. Full remains NSIS then APPX;
-    EXE-only is NSIS without APPX identity prerequisites. Write candidate provenance
-    with `CANDIDATE`, `publishable: false`, and unexecuted installer/UI/ARP/uninstall
+    `package-candidate` capability, and provenance. Full is NSIS EXE then MSIX,
+    with builder-target order `nsis`, `appx`; EXE-only is NSIS without MSIX identity
+    prerequisites. Fresh full source approval requires schema 3 and
+    `msixVersion: "MAJOR.MINOR.PATCH.0"` instead of `appxVersion`. Explicit EXE-only
+    accepts schema 3 with `msixVersion: null` or schema 2 with `appxVersion: null`.
+    Write new schema-2 candidate provenance with `storePackageFormat: "msix"` for
+    full or `null` for EXE-only, `CANDIDATE`, `publishable: false`, and unexecuted installer/UI/ARP/uninstall
     acceptance; do not install into the current account. Final verification requires
     fresh independent committed exact-hash process attestation of ignored/untracked
     root-qa runtime acceptance in disposable Windows (full release skill, section 4).
+    Its committed process attestation stays schema 1 and binds every exact artifact,
+    including `.msix` for full; the raw report additionally binds MSIX size/hash and
+    separate install/UI/offline/restart/uninstall, coexistence, and data-location
+    checks. EXE acceptance alone cannot approve MSIX or imply data migration.
     Provenance includes target commit/tree aggregate; package/lock hashes; npm,
     Node, registry, and tool identities; dependency/cache counts and aggregates;
     mutation protection; phase checks; package hashes; and stage cleanup result.
 12. Remove only the verified token-owned stage in `finally`.
+
+The tracked Windows candidate workflow can dispatch `target: full|exe` with an
+explicit approval SHA/path. It requires its workflow blob to match approved
+source, calls the canonical package entry, then re-reads candidate hashes/ASAR/
+MSIX via the production verifier. Full raw runtime measurements cover EXE/MSIX,
+but are not independent Tank acceptance. After independently committed exact-artifact acceptance, public
+`--finalize=... --acceptance=... --artifacts-only` promotes and reverifies final
+files without website side effects; no approval or installed gate is skipped.
+
+Full packaging requires the exact reserved Partner Center `build.appx.identityName`
+and `publisher`, approved application/display/capability metadata, and the standard
+manifest with `minVersion: "10.0.17763.0"`. Placeholder `KaraokeStudio`, missing
+publisher / `CN=ms`, or invalid Store version blocks full packaging. Store MSIX
+requires a nonzero major, 16-bit components, and revision zero; historical `0.4.3` is
+not silently bumped. Changes need fresh reviewed source/approval.
+
+The user-approved metadata now selects `1.0.0`, reserved identity
+`SteDeveloper.KaraokeStudiofrommp3`, publisher
+`CN=41A33F4A-C0EF-4249-830F-F0F0A7EE9122`, and display publisher `SteDeveloper`.
+Explicit source-bound development signing selects the inventoried x64 SignTool
+from that same checksum-pinned SDK cache; no system/PATH signing fallback exists.
+Create a nonexportable matching certificate only on the authorized disposable
+hosted VM, sign before package inspection/hashing/provenance, and verify unchanged
+source/dependency/cache inventories afterward. Final runtime installs those exact
+signed candidate bytes, not a modified copy. Bind signing mode/producer/certificate
+and final hash/size in provenance. Remove the exact temporary trust/certificate/
+key after runtime and on failure. This is development trust, not trusted public
+signing, sideload distribution approval or Store certification.
+
+Historical schema-2 full approvals, APPX attestations, and unversioned provenance
+remain historical, unchanged evidence. Unversioned full provenance means APPX,
+not MSIX, and cannot authorize a new full candidate. Reject unknown schema/format
+combinations and approval/provenance/artifact mismatches; do not rewrite accepted
+same-version artifacts. Website delivery remains EXE-only. Store-managed MSIX
+signing after certification does not require purchasing a CA certificate, but is
+not sideload readiness or certification evidence; EXE/MSI retains its own trusted
+signing requirements.
 
 ## Required Attack Tests
 
@@ -91,6 +150,11 @@ approval, packaging, QA, artifact promotion, ZIP, installation, and Store blocke
   next gate rejects without replacing production artifacts.
 - Run default and stale-artifact dry-runs and prove byte, timestamp, type, and membership
   nonmutation for release, ZIP, lock/capability state, installation, and user data.
+- Verify full MSIX and EXE-only target/schema binding, modern isolated producer and
+  archive pinning, actual manifest identity/publisher/version/architecture, assets,
+  content types and SHA-256 block-map coverage. Reject malformed/tampered MSIX and
+  historical APPX-to-MSIX approval relabeling; require separate exact-hash installed
+  acceptance before finalization.
 
 ## Cleanup and Evidence
 
