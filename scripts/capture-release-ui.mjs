@@ -2,7 +2,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createHash } from 'node:crypto'
-import { assertQaPath } from './release-target-policy.mjs'
+import { assertQaContainer, assertQaPath } from './release-target-policy.mjs'
 import { sendCommand } from './control.mjs'
 
 export function assertOwnedDiagnosticOutput(result, expected) {
@@ -122,7 +122,8 @@ await assertQaPath(process.cwd(), path.resolve(profile, 'DevToolsActivePort'))
 if (networkProbe) {
   const expected = JSON.parse(rawBinding)
   if (expected.profile !== path.resolve(profile)) throw new Error('Diagnostic profile differs from owned capture profile.')
-  for (const directory of [expected.qaRoot, expected.outputRoot, path.join(expected.outputRoot, 'temp'),
+  await assertQaContainer(process.cwd(), expected.qaRoot)
+  for (const directory of [expected.outputRoot, path.join(expected.outputRoot, 'temp'),
     path.join(expected.outputRoot, 'session-data'), path.join(expected.outputRoot, 'session-data', 'Cache'),
     path.join(expected.outputRoot, 'crash-dumps')]) await assertQaPath(process.cwd(), directory)
   const attempt = { kind: 'owned-packaged-network-attempt', expected, startedAt: new Date().toISOString() }

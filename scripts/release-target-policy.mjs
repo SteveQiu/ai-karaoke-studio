@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process'
 import { lstat, realpath } from 'node:fs/promises'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 export function releaseTarget(value = 'full') {
   if (!['full', 'exe'].includes(value)) throw new Error('--target requires full or exe.')
@@ -78,6 +79,39 @@ function git(root, args) {
     child.on('error', reject)
     child.on('close', (code) => resolve({ code, stdout }))
   })
+}
+
+// The owned Windows probe binds the container itself, not an artifact permission.
+export async function assertQaContainer(root, target) {
+  const canonical = value => typeof value === 'string' && /^[a-z]:\\/i.test(value)
+    && !value.slice(2).includes(':') && path.resolve(value) === value
+  const samePath = (left, right) => left.toLowerCase() === right.toLowerCase()
+  const sourceRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
+  if (process.platform !== 'win32' || !canonical(root) || !canonical(target)
+    || path.basename(target) !== 'qa' || !samePath(target, path.join(root, 'qa'))
+    || !samePath(root, process.cwd()) || !samePath(root, sourceRoot)) {
+    throw new Error('Owned diagnostic QA container must be the canonical source repository root qa.')
+  }
+  let current = target
+  while (current !== path.parse(current).root) {
+    const info = await lstat(current)
+    if (!info.isDirectory() || info.isSymbolicLink()
+      || !samePath(path.resolve(await realpath(current)), current)) {
+      throw new Error('QA container ancestry contains a link, reparse point, or non-directory.')
+    }
+    current = path.dirname(current)
+  }
+  const repository = await git(root, ['rev-parse', '--show-toplevel'])
+  const ignored = await git(root, ['check-ignore', '-v', '--', 'qa'])
+  const tracked = await git(root, ['ls-files', '--', 'qa'])
+  if (repository.code !== 0 || !repository.stdout.trim()
+    || !samePath(path.resolve(repository.stdout.trim()), root)
+    || ignored.code !== 0 || !ignored.stdout.trim()
+    || ignored.stdout.split('\t')[0].split(':').at(-1).startsWith('!')
+    || tracked.code !== 0 || tracked.stdout.trim()) {
+    throw new Error('QA container must belong to the source repository and be ignored and untracked.')
+  }
+  return target
 }
 
 export async function assertQaPath(root, target) {
