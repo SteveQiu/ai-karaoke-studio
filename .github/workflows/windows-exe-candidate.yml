@@ -66,11 +66,12 @@ jobs:
           npm_config_cache: ${{ github.workspace }}\qa\.bootstrap-npm-cache
         run: |
           # The workflow ref is not a build input. The canonical gate requires its approved branch name.
+          . .\scripts\release-json.ps1
           git checkout -B main $env:APPROVAL_COMMIT
           if ($LASTEXITCODE -ne 0) { throw 'Cannot bind the approval checkout to main.' }
           $head = git rev-parse HEAD
           if ($LASTEXITCODE -ne 0 -or $head -cne $env:APPROVAL_COMMIT) { throw 'Approval HEAD mismatch.' }
-          $approval = Get-Content -LiteralPath $env:APPROVAL_PATH -Raw | ConvertFrom-Json
+          $approval = Get-Content -LiteralPath $env:APPROVAL_PATH -Raw | ConvertFrom-ReleaseJson
           $target = if ($approval.target) { $approval.target } else { 'full' }
           if ($target -cne $env:RELEASE_TARGET) { throw 'Requested target differs from committed approval.' }
           $workflow = '.github/workflows/windows-exe-candidate.yml'
@@ -90,6 +91,7 @@ jobs:
       - name: Build approval-gated selected candidate without installation or publication
         id: candidate
         run: |
+          . .\scripts\release-json.ps1
           $diagnostic = 'qa\dependency-snapshot-delta.log'
           $ignored = @(git check-ignore -v -- $diagnostic)
           if ($LASTEXITCODE -ne 0 -or $ignored.Count -ne 1 -or ($ignored[0] -split "`t", 2)[0] -match ':!') {
@@ -140,8 +142,8 @@ jobs:
           }
           $tracked = @(git ls-files -- 'qa')
           if ($LASTEXITCODE -ne 0 -or $tracked.Count) { throw 'Candidate output is tracked.' }
-          $report = Get-Content -LiteralPath (Join-Path $stage.FullName 'provenance.json') -Raw | ConvertFrom-Json
-          $approval = Get-Content -LiteralPath $env:APPROVAL_PATH -Raw | ConvertFrom-Json
+          $report = Get-Content -LiteralPath (Join-Path $stage.FullName 'provenance.json') -Raw | ConvertFrom-ReleaseJson
+          $approval = Get-Content -LiteralPath $env:APPROVAL_PATH -Raw | ConvertFrom-ReleaseJson
           $expectedCount = if ($env:RELEASE_TARGET -ceq 'full') { 2 } else { 1 }
           $expectedFormat = if ($env:RELEASE_TARGET -ceq 'full') { 'msix' } else { $null }
           if ($report.verdict -cne 'CANDIDATE' -or $report.publishable -cne $false -or
@@ -164,6 +166,7 @@ jobs:
           CANDIDATE_PATH: ${{ steps.candidate.outputs.path }}
         run: |
           $ErrorActionPreference = 'Stop'
+          . .\scripts\release-json.ps1
           if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or
               $env:RUNNER_OS -cne 'Windows' -or $env:ImageOS -cne 'win22' -or !$env:ImageVersion) {
             throw 'Runtime execution requires the disposable GitHub-hosted Windows image; never run locally.'
@@ -316,7 +319,7 @@ jobs:
               $writer.WriteLine((@{ action = $Action } | ConvertTo-Json -Compress))
               $read = [IO.StreamReader]::new($pipe).ReadToEndAsync()
               if (!$read.Wait(10000)) { throw "Automation timeout: $Action" }
-              $answer = $read.Result | ConvertFrom-Json
+              $answer = $read.Result | ConvertFrom-ReleaseJson
               if (!$answer.ok) { throw $answer.error }
               return $answer.result
             } finally { $pipe.Dispose() }
@@ -334,9 +337,9 @@ jobs:
             },IntPtr.Zero); return ids.ToArray(); }
           }
           '@
-            $provenance = Get-Content "$env:CANDIDATE_PATH\provenance.json" -Raw | ConvertFrom-Json
-            $package = Get-Content package.json -Raw | ConvertFrom-Json
-            $approval = Get-Content $env:APPROVAL_PATH -Raw | ConvertFrom-Json
+            $provenance = Get-Content "$env:CANDIDATE_PATH\provenance.json" -Raw | ConvertFrom-ReleaseJson
+            $package = Get-Content package.json -Raw | ConvertFrom-ReleaseJson
+            $approval = Get-Content $env:APPROVAL_PATH -Raw | ConvertFrom-ReleaseJson
             $exe = Join-Path $env:CANDIDATE_PATH "Karaoke Studio-Setup-$($package.version).exe"
             Measure-Case 'binding' {
               $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant(); $bytes = (Get-Item $exe).Length
@@ -438,7 +441,7 @@ jobs:
               Measure-Case 'msixInstalledRuntime' {
                 $msixRoot = Join-Path $root 'msix'
                 & .\scripts\windows-msix-runtime.ps1 -CandidatePath $env:CANDIDATE_PATH -RuntimeRoot $msixRoot -ExeProfile $profile
-                $msixReport = Get-Content (Join-Path $msixRoot 'observations.json') -Raw | ConvertFrom-Json
+                $msixReport = Get-Content (Join-Path $msixRoot 'observations.json') -Raw | ConvertFrom-ReleaseJson
                 if ($msixReport.status -cne 'observations-complete' -or
                     $msixReport.binding.msixSha256 -cne $evidence.binding.msixSha256 -or
                     $msixReport.binding.msixBytes -ne $evidence.binding.msixBytes) { throw 'Full MSIX runtime observation binding failed.' }

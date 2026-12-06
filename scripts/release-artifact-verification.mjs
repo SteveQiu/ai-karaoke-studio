@@ -1529,6 +1529,7 @@ function assertFinalMsixDenial(runtime, { provenance, msix }) {
     try {
       assertOwnedNetworkDiagnostic(probe.result, { nonce: probe.result?.nonce, pid: probe.pid,
         startTicks: probe.startTicks, program: probe.program, profile: probe.profile,
+        qaRoot: probe.result?.binding?.qaRoot, outputRoot: probe.result?.binding?.outputRoot,
         packageFullName: probe.packageFullName, programSha256: probe.programSha256 })
       const attempts = offline.packagedProbeAttempts?.filter(attempt =>
         attempt?.expected?.nonce === probe.result.nonce)
@@ -1538,6 +1539,8 @@ function assertFinalMsixDenial(runtime, { provenance, msix }) {
         || expected.pid !== probe.pid || expected.startTicks !== probe.startTicks
         || expected.profile !== probe.profile || expected.program !== probe.program
         || expected.packageFullName !== probe.packageFullName || expected.programSha256 !== probe.programSha256
+        || expected.qaRoot !== runtime.observations.ownedOutputQaRoot
+        || expected.qaRoot !== probe.result.binding.qaRoot || expected.outputRoot !== probe.result.binding.outputRoot
         || probe.packageFullName !== runtime.observations.installed.packageFullName || probe.program !== app.program
         || !isDeepStrictEqual(JSON.parse(attempt.stdout), probe.result)
         || !Number.isFinite(Date.parse(attempt.startedAt)) || !Number.isFinite(Date.parse(attempt.completedAt))

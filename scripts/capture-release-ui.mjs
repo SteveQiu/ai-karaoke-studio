@@ -5,6 +5,58 @@ import { createHash } from 'node:crypto'
 import { assertQaPath } from './release-target-policy.mjs'
 import { sendCommand } from './control.mjs'
 
+export function assertOwnedDiagnosticOutput(result, expected) {
+  const output = result?.output
+  const stream = result?.resource?.stream
+  const hasStream = typeof stream === 'string' && stream.length > 0
+  const close = result?.attempts?.[4]
+  const canonical = value => typeof value === 'string' && /^[a-z]:\\/i.test(value)
+    && !value.slice(2).includes(':') && path.win32.resolve(value) === value
+  const under = (root, value) => canonical(root) && canonical(value)
+    && value.startsWith(`${root}\\`)
+  const rows = (value, root) => Array.isArray(value) && value.length <= 2048
+    && new Set(value.map(row => row?.path)).size === value.length
+    && value.every(row => under(root, row?.path) && typeof row.directory === 'boolean'
+      && Number.isSafeInteger(row.bytes) && row.bytes >= 0 && (!row.directory || row.bytes === 0))
+  if (!output || output.schemaVersion !== 1 || !canonical(expected.qaRoot)
+    || path.win32.basename(expected.qaRoot) !== 'qa' || !under(expected.qaRoot, expected.profile)
+    || expected.outputRoot !== path.win32.join(expected.profile, 'owned-network-output')
+    || result.binding?.qaRoot !== expected.qaRoot || result.binding?.outputRoot !== expected.outputRoot
+    || output.qaRoot !== expected.qaRoot || output.outputRoot !== expected.outputRoot
+    || output.profileRoot !== expected.profile || output.userData !== expected.profile
+    || output.tempRoot !== path.win32.join(expected.outputRoot, 'temp')
+    || output.sessionDataRoot !== path.win32.join(expected.outputRoot, 'session-data')
+    || output.cacheRoot !== path.win32.join(output.sessionDataRoot, 'Cache')
+    || output.crashDumpsRoot !== path.win32.join(expected.outputRoot, 'crash-dumps')
+    || output.environmentTemp !== output.tempRoot || output.environmentTmp !== output.tempRoot
+    || output.electronTemp !== output.tempRoot || output.sessionData !== output.sessionDataRoot
+    || output.diskCache !== output.cacheRoot || output.crashDumps !== output.crashDumpsRoot
+    || output.defaultSessionStorage !== output.sessionDataRoot || output.diagnosticSessionStorage !== null
+    || output.electronVersion !== '38.8.6' || output.chromiumVersion !== '140.0.7339.249'
+    || typeof output.configuredAt !== 'string' || typeof output.verifiedAt !== 'string'
+    || !Number.isFinite(Date.parse(output.configuredAt)) || !Number.isFinite(Date.parse(output.verifiedAt))
+    || Date.parse(output.configuredAt) > Date.parse(output.verifiedAt)
+    || Date.parse(output.verifiedAt) > Date.parse(result.attempts?.[0]?.startedAt)
+    || !rows(output.beforeFiles, output.outputRoot) || !rows(output.streamFiles, output.tempRoot)
+    || output.beforeFiles.some(row => row.path.startsWith(`${output.tempRoot}\\`))
+    || output.streamFiles.some(row => row.directory) || output.streamFiles.length > 32
+    || (result.resource?.success === true && result.resource.httpStatusCode === 200 && !hasStream)
+    || (stream !== undefined && !hasStream)
+    || (hasStream
+      ? !output.streamFiles.length || result.attempts.length !== 5 || close?.method !== 'IO.close'
+        || close.params?.handle !== stream || close.error !== undefined
+        || typeof close.startedAt !== 'string' || typeof close.completedAt !== 'string'
+        || !Number.isFinite(Date.parse(close.startedAt)) || !Number.isFinite(Date.parse(close.completedAt))
+        || Date.parse(close.completedAt) < Date.parse(close.startedAt)
+      : output.streamFiles.length !== 0)
+    || result.cleanup?.tempFilesRemoved !== true || result.cleanup?.outputContained !== true
+    || !rows(result.cleanup?.outputFiles, output.outputRoot)
+    || result.cleanup.outputFiles.some(row => row.path.startsWith(`${output.tempRoot}\\`))) {
+    throw new Error('Owned diagnostic output roots/readback/temp-file cleanup differ or are unknown.')
+  }
+  return output
+}
+
 export function assertOwnedNetworkDiagnostic(result, expected) {
   const samePath = (left, right) => typeof left === 'string' && typeof right === 'string'
     && path.win32.isAbsolute(left) && path.win32.isAbsolute(right) && left.toLowerCase() === right.toLowerCase()
@@ -59,6 +111,7 @@ export function assertOwnedNetworkDiagnostic(result, expected) {
         && renderer.errorText === 'net::ERR_NETWORK_ACCESS_DENIED' && !renderer.blockedReason && !renderer.canceled))) {
     throw new Error('Owned packaged network diagnostic failed/incomplete or provenance differs.')
   }
+  assertOwnedDiagnosticOutput(result, expected)
   return result
 }
 
@@ -69,6 +122,9 @@ await assertQaPath(process.cwd(), path.resolve(profile, 'DevToolsActivePort'))
 if (networkProbe) {
   const expected = JSON.parse(rawBinding)
   if (expected.profile !== path.resolve(profile)) throw new Error('Diagnostic profile differs from owned capture profile.')
+  for (const directory of [expected.qaRoot, expected.outputRoot, path.join(expected.outputRoot, 'temp'),
+    path.join(expected.outputRoot, 'session-data'), path.join(expected.outputRoot, 'session-data', 'Cache'),
+    path.join(expected.outputRoot, 'crash-dumps')]) await assertQaPath(process.cwd(), directory)
   const attempt = { kind: 'owned-packaged-network-attempt', expected, startedAt: new Date().toISOString() }
   let responded = false
   try {

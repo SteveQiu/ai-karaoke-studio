@@ -1,8 +1,8 @@
 import { app, BrowserWindow, dialog, ipcMain, net, protocol, session, shell, WebContentsView } from 'electron'
 import { spawn } from 'node:child_process'
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto'
-import { createReadStream } from 'node:fs'
-import { access, copyFile, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { createReadStream, lstatSync, mkdirSync, realpathSync } from 'node:fs'
+import { access, copyFile, lstat, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { Readable } from 'node:stream'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -133,6 +133,96 @@ let appSettings: AppSettings | undefined
 let settingsLoadError: Error | undefined
 configureLocalAiProcessRunner((command, args, options) => runProcess(command, args, options))
 const privateAutomationEnabled = isPrivateAutomationEnabled(app.isPackaged, process.argv)
+function assertOwnedOutputDirectory(directory: string) {
+  if (!/^[a-z]:\\/i.test(directory) || directory.slice(2).includes(':')
+    || path.resolve(directory) !== directory) throw new Error('Owned output path is not canonical absolute Windows storage.')
+  let current = directory
+  while (current !== path.parse(current).root) {
+    const info = lstatSync(current)
+    if (!info.isDirectory() || info.isSymbolicLink()
+      || realpathSync.native(current).toLowerCase() !== current.toLowerCase()) {
+      throw new Error('Owned output directory contains a link or non-directory.')
+    }
+    current = path.dirname(current)
+  }
+}
+function configureOwnedNetworkOutput() {
+  if (!process.argv.includes('--enable-owned-network-probe')) return undefined
+  const qaRoot = app.commandLine.getSwitchValue('owned-network-probe-qa-root')
+  const outputRoot = app.commandLine.getSwitchValue('owned-network-probe-output-root')
+  const profileRoot = app.commandLine.getSwitchValue('user-data-dir')
+  const capability = app.commandLine.getSwitchValue('owned-network-probe-capability')
+  if (!privateAutomationEnabled || !app.isPackaged || process.platform !== 'win32' || app.isReady()
+    || process.versions.electron !== '38.8.6' || process.versions.chrome !== '140.0.7339.249'
+    || !/^[0-9a-f]{64}$/.test(capability) || !app.commandLine.getSwitchValue('owned-network-probe-package')
+    || path.basename(qaRoot) !== 'qa' || !profileRoot
+    || !path.relative(qaRoot, profileRoot) || path.relative(qaRoot, profileRoot).startsWith('..')
+    || path.isAbsolute(path.relative(qaRoot, profileRoot))
+    || outputRoot !== path.join(profileRoot, 'owned-network-output')) {
+    throw new Error('Owned network output activation binding refused.')
+  }
+  assertOwnedOutputDirectory(qaRoot)
+  assertOwnedOutputDirectory(profileRoot)
+  const roots = { qaRoot, outputRoot, profileRoot, tempRoot: path.join(outputRoot, 'temp'),
+    sessionDataRoot: path.join(outputRoot, 'session-data'), cacheRoot: path.join(outputRoot, 'session-data', 'Cache'),
+    crashDumpsRoot: path.join(outputRoot, 'crash-dumps') }
+  for (const directory of [outputRoot, roots.tempRoot, roots.sessionDataRoot, roots.cacheRoot, roots.crashDumpsRoot]) {
+    // Check existing ancestors before mkdir, then read back every created directory.
+    assertOwnedOutputDirectory(path.dirname(directory))
+    mkdirSync(directory, { recursive: true })
+    assertOwnedOutputDirectory(directory)
+  }
+  // Chromium 140 DevToolsStreamFile uses base::GetTempDir/GetTempPath, NOT PathService DIR_TEMP.
+  // Set both in this activated process before ready/child creation; never assume COM environment inheritance.
+  process.env.TMP = process.env.TEMP = roots.tempRoot
+  app.setPath('temp', roots.tempRoot)
+  app.setPath('userData', profileRoot)
+  app.setPath('sessionData', roots.sessionDataRoot)
+  app.setPath('crashDumps', roots.crashDumpsRoot)
+  app.commandLine.appendSwitch('disk-cache-dir', roots.cacheRoot)
+  return { ...roots, configuredAt: new Date().toISOString() }
+}
+const ownedNetworkOutput = configureOwnedNetworkOutput()
+async function readOwnedNetworkOutput() {
+  if (!ownedNetworkOutput) throw new Error('Owned diagnostic output roots were not configured before ready.')
+  const roots = ownedNetworkOutput
+  for (const directory of [roots.qaRoot, roots.profileRoot, roots.outputRoot, roots.tempRoot,
+    roots.sessionDataRoot, roots.cacheRoot, roots.crashDumpsRoot]) assertOwnedOutputDirectory(directory)
+  const readback = { ...roots, schemaVersion: 1, verifiedAt: new Date().toISOString(),
+    electronVersion: process.versions.electron, chromiumVersion: process.versions.chrome,
+    environmentTemp: process.env.TEMP, environmentTmp: process.env.TMP, electronTemp: app.getPath('temp'),
+    userData: app.getPath('userData'), sessionData: app.getPath('sessionData'),
+    crashDumps: app.getPath('crashDumps'), diskCache: app.commandLine.getSwitchValue('disk-cache-dir'),
+    defaultSessionStorage: session.defaultSession.getStoragePath() }
+  if (readback.environmentTemp !== roots.tempRoot || readback.environmentTmp !== roots.tempRoot
+    || readback.electronTemp !== roots.tempRoot || readback.userData !== roots.profileRoot
+    || readback.sessionData !== roots.sessionDataRoot || readback.crashDumps !== roots.crashDumpsRoot
+    || readback.diskCache !== roots.cacheRoot || readback.defaultSessionStorage !== roots.sessionDataRoot) {
+    throw new Error('Activated process output directory readback differs.')
+  }
+  return readback
+}
+async function inventoryOwnedNetworkOutput(directory = ownedNetworkOutput?.outputRoot) {
+  if (!ownedNetworkOutput || !directory
+    || (directory !== ownedNetworkOutput.outputRoot && directory !== ownedNetworkOutput.tempRoot)) {
+    throw new Error('Unknown/outside owned output inventory.')
+  }
+  const rows: Array<{ path: string; directory: boolean; bytes: number }> = []
+  const walk = async (parent: string) => {
+    assertOwnedOutputDirectory(parent)
+    for (const entry of await readdir(parent)) {
+      const file = path.join(parent, entry)
+      const info = await lstat(file)
+      if (info.isSymbolicLink() || (!info.isFile() && !info.isDirectory()) || rows.length >= 2048) {
+        throw new Error('Owned output inventory link/type/bound refused.')
+      }
+      rows.push({ path: file, directory: info.isDirectory(), bytes: info.isFile() ? info.size : 0 })
+      if (info.isDirectory()) await walk(file)
+    }
+  }
+  await walk(directory)
+  return rows
+}
 const privateQaHooksEnabled = privateAutomationEnabled
   && process.argv.includes('--enable-private-qa-hooks')
 type QaFailurePoint =
@@ -2378,7 +2468,7 @@ const ownedNetworkProbeNonces = new Set<string>()
 async function probeOwnedPackagedNetwork(value: unknown) {
   const request = value as {
     capability?: string; nonce?: string; pid?: number; startTicks?: number
-    profile?: string; program?: string; packageFullName?: string
+    profile?: string; program?: string; packageFullName?: string; qaRoot?: string; outputRoot?: string
   } | undefined
   const capability = app.commandLine.getSwitchValue('owned-network-probe-capability')
   if (!privateAutomationEnabled || !app.isPackaged || process.platform !== 'win32'
@@ -2392,6 +2482,7 @@ async function probeOwnedPackagedNetwork(value: unknown) {
     || path.resolve(request.profile).toLowerCase() !== path.resolve(app.getPath('userData')).toLowerCase()
     || path.resolve(request.program).toLowerCase() !== path.resolve(process.execPath).toLowerCase()
     || !request.packageFullName || request.packageFullName !== app.commandLine.getSwitchValue('owned-network-probe-package')
+    || !ownedNetworkOutput || request.qaRoot !== ownedNetworkOutput.qaRoot || request.outputRoot !== ownedNetworkOutput.outputRoot
     || !mainWindow || mainWindow.webContents.getURL() !== 'karaoke://app/index.html'
     || ownedNetworkProbeActive || ownedNetworkProbeNonces.has(request.nonce!)
     || ownedNetworkProbeNonces.size >= 4) throw new Error('Owned packaged network diagnostic capability/binding refused.')
@@ -2409,18 +2500,21 @@ async function probeOwnedPackagedNetwork(value: unknown) {
   const receipt: {
     kind: string; url: string; nonce: string; csp: string; documentUrl: string
     binding: Record<string, unknown>; attempts: Array<Record<string, unknown>>
+    output?: Record<string, unknown>
     rendererRequest?: Record<string, unknown>; resource?: Record<string, unknown>
     error?: string; cleanup: Record<string, unknown>
   } = {
     kind: 'owned-packaged-network-diagnostic', url, nonce: request.nonce!, csp, documentUrl,
     binding: { pid: process.pid, startTicks: request.startTicks, processCreationTime: mainMetric.creationTime,
-      profile: app.getPath('userData'), program: process.execPath, packageFullName: request.packageFullName },
+      profile: app.getPath('userData'), program: process.execPath, packageFullName: request.packageFullName,
+      qaRoot: request.qaRoot, outputRoot: request.outputRoot },
     attempts: [], cleanup: { destroyed: false, sessionCleared: false },
   }
   let view: WebContentsView | undefined
   let diagnosticSession: Electron.Session | undefined
   let executableStream: ReturnType<typeof createReadStream> | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
+  let positiveStreamProof = false
   const bounded = <T>(work: Promise<T>, milliseconds: number) => new Promise<T>((resolve, reject) => {
     const timeout = setTimeout(() => reject(new Error('Owned diagnostic cleanup timed out.')), milliseconds)
     work.then(resolve, reject).finally(() => clearTimeout(timeout))
@@ -2429,12 +2523,19 @@ async function probeOwnedPackagedNetwork(value: unknown) {
   ownedNetworkProbeNonces.add(request.nonce!)
   try {
     const work = async () => {
+      receipt.output = { ...await readOwnedNetworkOutput(), beforeFiles: await inventoryOwnedNetworkOutput(),
+        streamFiles: [], diagnosticSessionStorage: null }
+      if ((await inventoryOwnedNetworkOutput(ownedNetworkOutput!.tempRoot)).length) {
+        throw new Error('Owned diagnostic temp directory is not empty before request.')
+      }
       const hash = createHash('sha256')
       executableStream = createReadStream(process.execPath)
       for await (const chunk of executableStream) hash.update(chunk)
       receipt.binding.programSha256 = hash.digest('hex')
       if (receipt.error) throw new Error(receipt.error)
       diagnosticSession = session.fromPartition(`owned-network-${request.nonce}`, { cache: false })
+      receipt.output!.diagnosticSessionStorage = diagnosticSession.getStoragePath()
+      if (receipt.output!.diagnosticSessionStorage !== null) throw new Error('Owned diagnostic session unexpectedly persists.')
       diagnosticSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false))
       diagnosticSession.setPermissionCheckHandler(() => false)
       diagnosticSession.setDevicePermissionHandler(() => false)
@@ -2515,11 +2616,37 @@ async function probeOwnedPackagedNetwork(value: unknown) {
         throw new Error('Actual owned renderer request did not measure HTTP200 or exact network access denial.')
       }
       // This raw numeric result corroborates, never replaces, the actual renderer request.
+      await readOwnedNetworkOutput()
       const { resource } = await call('Network.loadNetworkResource', {
         frameId: frameTree.frame.id, url, options: { disableCache: true, includeCredentials: false },
       })
       receipt.resource = resource
-      if (resource.stream) await call('IO.close', { handle: resource.stream })
+      const hasStream = typeof resource.stream === 'string' && resource.stream.length > 0
+      const positive = resource.success === true && resource.httpStatusCode === 200 && rendererRequest.failed === false
+      try {
+        if (!positive && !(resource.success === false && resource.netError === -138 && rendererRequest.failed === true)) {
+          throw new Error('Owned diagnostic numeric result differs from the measured renderer request.')
+        }
+        if ((positive && !hasStream) || (resource.stream !== undefined && !hasStream)) {
+          throw new Error('Owned diagnostic Chromium IO stream handle is missing or invalid.')
+        }
+        if (hasStream) {
+          const deadline = Date.now() + 2000
+          let files = await inventoryOwnedNetworkOutput(ownedNetworkOutput!.tempRoot)
+          while (!files.length && Date.now() < deadline) {
+            await new Promise(resolve => setTimeout(resolve, 25))
+            files = await inventoryOwnedNetworkOutput(ownedNetworkOutput!.tempRoot)
+          }
+          if (!files.length || files.some(file => file.directory) || files.length > 32) {
+            throw new Error('Actual Chromium IO temporary file location was not observed.')
+          }
+          receipt.output!.streamFiles = files
+        }
+      } finally {
+        // Close even when census/validation fails; destruction remains the bounded fallback.
+        if (hasStream) await bounded(call('IO.close', { handle: resource.stream }), 2000)
+      }
+      positiveStreamProof = positive && hasStream && (receipt.output!.streamFiles as unknown[]).length > 0
       if (contents.getOSProcessId() !== rendererPid || contents.getURL() !== documentUrl
         || mainWindow?.webContents.getURL() !== 'karaoke://app/index.html') throw new Error('Diagnostic process/document changed.')
     }
@@ -2550,10 +2677,25 @@ async function probeOwnedPackagedNetwork(value: unknown) {
         diagnosticSession.webRequest.onBeforeRequest(null)
         receipt.cleanup.sessionCleared = true
       }
+      await readOwnedNetworkOutput()
+      const deadline = Date.now() + 2000
+      let remaining = await inventoryOwnedNetworkOutput(ownedNetworkOutput!.tempRoot)
+      while (remaining.length && Date.now() < deadline) {
+        await new Promise(resolve => setTimeout(resolve, 25))
+        remaining = await inventoryOwnedNetworkOutput(ownedNetworkOutput!.tempRoot)
+      }
+      if (remaining.length) throw new Error('Owned Chromium temporary output remains after bounded cleanup.')
+      receipt.cleanup.outputFiles = await inventoryOwnedNetworkOutput()
+      if (receipt.resource?.success === true && !positiveStreamProof) {
+        throw new Error('Owned positive diagnostic stream/file/close proof is incomplete.')
+      }
+      receipt.cleanup.tempFilesRemoved = true
+      receipt.cleanup.outputContained = true
     } catch (error) {
       receipt.cleanup.error = String(error)
     } finally {
       ownedNetworkProbeActive = receipt.cleanup.destroyed !== true || receipt.cleanup.sessionCleared !== true
+        || receipt.cleanup.tempFilesRemoved !== true || receipt.cleanup.outputContained !== true
     }
   }
   return receipt

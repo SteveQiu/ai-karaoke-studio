@@ -9,6 +9,7 @@ if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hos
     $env:RUNNER_OS -cne 'Windows' -or $env:ImageOS -cne 'win22' -or !$env:ImageVersion) {
   throw 'MSIX runtime/signing cleanup requires the authorized disposable GitHub-hosted Windows image.'
 }
+. (Join-Path $PSScriptRoot 'release-json.ps1')
 function Assert-QaPath([string]$Path) {
   $relative = [IO.Path]::GetRelativePath($pwd.Path, [IO.Path]::GetFullPath($Path))
   if (!$relative.StartsWith('qa\', [StringComparison]::Ordinal)) { throw "Outside root qa: $relative" }
@@ -44,7 +45,8 @@ function Invoke-NativeAppx {
   $bridge = @'
 $ErrorActionPreference='Stop';$ProgressPreference='SilentlyContinue'
 [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
-$request=[Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('__REQUEST__')) | ConvertFrom-Json
+# This native 5.1 DTO contains only constrained operation/path/identity strings and a boolean, never receipts.
+$request=[Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('__REQUEST__')) | ConvertFrom-Json -ErrorAction Stop
 $result=[ordered]@{schemaVersion=1;operation=$request.operation;value=$request.value;allUsers=$request.allUsers;success=$false;rows=@()}
 try {
   if($PSVersionTable.PSEdition -cne 'Desktop' -or $PSVersionTable.PSVersion.Major -ne 5 -or
@@ -108,7 +110,7 @@ try {
       }
       throw 'Native Appx operation timed out; runtime observation is incomplete.'
     }
-    $answer = $stdout.GetAwaiter().GetResult() | ConvertFrom-Json
+    $answer = $stdout.GetAwaiter().GetResult() | ConvertFrom-ReleaseJson
     if ($answer.schemaVersion -ne 1 -or $answer.operation -cne $Operation -or $answer.value -cne $Value -or
         $answer.allUsers -isnot [bool] -or $answer.allUsers -cne [bool]$AllUsers -or
         $answer.success -isnot [bool] -or $answer.rows -isnot [array] -or
@@ -126,8 +128,8 @@ function Clear-DevelopmentCertificate([switch]$RequireReceipt) {
     if ($RequireReceipt) { throw 'Development certificate ownership receipt is missing; cleanup is not verified.' }
     return
   }
-  $record = Get-Content -LiteralPath $receipt -Raw | ConvertFrom-Json
-  $pkg = Get-Content package.json -Raw | ConvertFrom-Json
+  $record = Get-Content -LiteralPath $receipt -Raw | ConvertFrom-ReleaseJson
+  $pkg = Get-Content package.json -Raw | ConvertFrom-ReleaseJson
   if ($record.kind -cne 'karaoke-disposable-msix-certificate' -or
       $record.thumbprint -cnotmatch '\A[0-9A-Fa-f]{40}\z' -or
       $record.subject -cne $pkg.build.appx.publisher -or $record.runId -cne $env:GITHUB_RUN_ID -or
@@ -162,10 +164,16 @@ $paths = @($CandidatePath, $RuntimeRoot, $ExeProfile, $profile, $reportPath, $se
   "$profile\DevToolsActivePort", "$profile\settings.json", "$profile\logs", "$profile\logs\karaoke-studio.log",
   "$RuntimeRoot\stdout.log", "$RuntimeRoot\stderr.log", "$RuntimeRoot\restart-stdout.log", "$RuntimeRoot\restart-stderr.log")
 foreach ($path in $paths) { Assert-QaPath $path }
+foreach ($ownedProfile in @($profile, $positiveProfile)) {
+  foreach ($suffix in @('owned-network-output', 'owned-network-output\temp', 'owned-network-output\session-data',
+    'owned-network-output\session-data\Cache', 'owned-network-output\crash-dumps')) {
+    Assert-QaPath (Join-Path $ownedProfile $suffix)
+  }
+}
 if (Test-Path -LiteralPath $RuntimeRoot) { throw 'MSIX observation directory already exists.' }
 New-Item -ItemType Directory -Path $RuntimeRoot, $profile | Out-Null
-$pkg = Get-Content package.json -Raw | ConvertFrom-Json
-$provenance = Get-Content (Join-Path $CandidatePath 'provenance.json') -Raw | ConvertFrom-Json
+$pkg = Get-Content package.json -Raw | ConvertFrom-ReleaseJson
+$provenance = Get-Content (Join-Path $CandidatePath 'provenance.json') -Raw | ConvertFrom-ReleaseJson
 $msix = Join-Path $CandidatePath "Karaoke Studio-Setup-$($pkg.version).msix"
 Assert-QaPath $msix
 $exePipe = $env:KARAOKE_AUTOMATION_PIPE
@@ -185,6 +193,7 @@ $evidence = [ordered]@{
     'Screenshots and DOM are measured; independent Tank review remains required.',
     'Development certificate is trusted only on this disposable VM; no public trusted-signature or Store-certification claim.')
 }
+$evidence.observations.ownedOutputQaRoot = Join-Path $pwd 'qa'
 function Measure-Case($Name, [scriptblock]$Body) {
   $evidence.checks[$Name] = 'failed'; & $Body; $evidence.checks[$Name] = 'measured'
 }
@@ -196,7 +205,7 @@ function Automation([string]$PipeName, [string]$Action) {
     $writer.WriteLine((@{ action = $Action } | ConvertTo-Json -Compress))
     $task = [IO.StreamReader]::new($pipe).ReadToEndAsync()
     if (!$task.Wait(10000)) { throw 'Private automation observation timed out.' }
-    $answer = $task.Result | ConvertFrom-Json
+    $answer = $task.Result | ConvertFrom-ReleaseJson
     if (!$answer.ok) { throw $answer.error }
     return $answer.result
   } finally { $pipe.Dispose() }
@@ -214,7 +223,9 @@ function Stop-App {
 function Start-App([switch]$Restart) {
   $env:KARAOKE_AUTOMATION_PIPE = $msixPipe
   $env:KARAOKE_NETWORK_PROBE_CAPABILITY = ([guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N'))
-  $arguments = "--user-data-dir=`"$profile`" --enable-private-automation --enable-owned-network-probe --owned-network-probe-capability=$env:KARAOKE_NETWORK_PROBE_CAPABILITY --owned-network-probe-package=$($script:installed.PackageFullName) --remote-debugging-address=127.0.0.1 --remote-debugging-port=0"
+  $qaRoot = Join-Path $pwd 'qa'
+  $outputRoot = Join-Path $profile 'owned-network-output'
+  $arguments = "--user-data-dir=`"$profile`" --enable-private-automation --enable-owned-network-probe --owned-network-probe-capability=$env:KARAOKE_NETWORK_PROBE_CAPABILITY --owned-network-probe-package=$($script:installed.PackageFullName) --owned-network-probe-qa-root=`"$qaRoot`" --owned-network-probe-output-root=`"$outputRoot`" --remote-debugging-address=127.0.0.1 --remote-debugging-port=0"
   $activation = "$($script:installed.PackageFamilyName)!$($pkg.build.appx.applicationId)"
   $script:app = [PackageIdentity]::Activate($activation, $arguments)
   $null = $script:app.Handle
@@ -241,7 +252,7 @@ function Capture-Ui([string]$Output) {
     $colors = [Collections.Generic.HashSet[int]]::new()
     for ($y = 0; $y -lt $bitmap.Height; $y += 8) { for ($x = 0; $x -lt $bitmap.Width; $x += 8) { $null = $colors.Add($bitmap.GetPixel($x, $y).ToArgb()) } }
     if ($colors.Count -lt 32) { throw 'Blank/insufficient installed MSIX screenshot.' }
-    return @{ dom = ($dom | ConvertFrom-Json); sha256 = (Get-FileHash $Output).Hash.ToLowerInvariant()
+    return @{ dom = ($dom | ConvertFrom-ReleaseJson); sha256 = (Get-FileHash $Output).Hash.ToLowerInvariant()
       bytes = (Get-Item $Output).Length; width = $bitmap.Width; height = $bitmap.Height; sampledColors = $colors.Count }
   } finally { $bitmap.Dispose() }
 }
@@ -466,7 +477,7 @@ function Remove-OwnedIsolationRule($Target, [string]$Group, [string]$Path, [stri
 }
 function Assert-IsolationWatchdog {
   if (!$script:isolation) { throw 'Isolation watchdog is not armed.' }
-  $watch = Get-Content -LiteralPath $isolation.state -Raw | ConvertFrom-Json
+  $watch = Get-Content -LiteralPath $isolation.state -Raw | ConvertFrom-ReleaseJson
   $age = ([DateTime]::UtcNow - ([DateTimeOffset]$watch.at).UtcDateTime).TotalSeconds
   if ($watch.token -cne $isolation.token -or $watch.status -cne 'armed' -or
       $age -gt 45 -or $age -lt -5) {
@@ -509,7 +520,7 @@ function Measure-ControlPlane {
   if (!$channels.Count) { throw 'No live owned runner TLS control-plane transport.' }
   $uri = "https://api.github.com/repos/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
   $response = Invoke-WebRequest -Uri $uri -Headers @{ 'User-Agent' = 'karaoke-disposable-isolation' } -TimeoutSec 10
-  $run = $response.Content | ConvertFrom-Json
+  $run = $response.Content | ConvertFrom-ReleaseJson
   if ($response.StatusCode -ne 200 -or [string]$run.id -cne $env:GITHUB_RUN_ID -or $run.status -cne 'in_progress') {
     throw 'Active GitHub control-plane request/readback failed.'
   }
@@ -543,7 +554,7 @@ $result | ConvertTo-Json -Compress
   $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command.Replace('__ADDRESS__', $Address)))
   $answer = & $hostPath -NoLogo -NoProfile -NonInteractive -EncodedCommand $encoded
   if ($LASTEXITCODE -ne 0) { throw 'Exact install-host network probe failed/incomplete.' }
-  $result = $answer | ConvertFrom-Json
+  $result = $answer | ConvertFrom-ReleaseJson
   if ($result.program -ine $hostPath -or $result.powerShellVersion -cnotmatch '\A5\.1\.' -or
       $result.address -cne $Address -or $result.port -ne 443 -or
       $result.connected -isnot [bool] -or !$result.pid -or !$result.startTicks -or
@@ -555,6 +566,7 @@ function Probe-PackagedApp {
       $app.Path -ine $installedExecutable) { throw 'Packaged network probe process identity changed.' }
   $expected = @{ nonce = [guid]::NewGuid().ToString(); pid = $app.Id; startTicks = $appStart
     program = $app.Path; profile = $profile; packageFullName = $installed.PackageFullName
+    qaRoot = (Join-Path $pwd 'qa'); outputRoot = (Join-Path $profile 'owned-network-output')
     programSha256 = (Get-FileHash $app.Path).Hash.ToLowerInvariant() }
   $attempt = @{ expected = $expected; startedAt = [DateTime]::UtcNow.ToString('o') }
   if (!$evidence.observations.offline.ContainsKey('packagedProbeAttempts')) { $evidence.observations.offline.packagedProbeAttempts = @() }
@@ -570,7 +582,7 @@ function Probe-PackagedApp {
   }
   return @{ measuredAt = [DateTime]::UtcNow.ToString('o'); pid = $app.Id; startTicks = $appStart; program = $app.Path
     packageFullName = $installed.PackageFullName; profile = $profile; programSha256 = $expected.programSha256
-    result = ($answer | ConvertFrom-Json) }
+    result = ($answer | ConvertFrom-ReleaseJson) }
 }
 function Measure-FinalIsolation([string]$Address) {
   $offline = $evidence.observations.offline
@@ -763,7 +775,9 @@ function Start-Isolation {
   $watchdog = @'
 param([string]$Receipt)
 $ErrorActionPreference='Stop'
-$owner=Get-Content -LiteralPath $Receipt -Raw | ConvertFrom-Json
+__RELEASE_JSON__
+Assert-ReleaseJsonParser
+$owner=Get-Content -LiteralPath $Receipt -Raw | ConvertFrom-ReleaseJson
 $errors=@();$samples=@();$reason='failed';$restored=$false
 __ISOLATION_DIAGNOSTICS__
 function Write-State($Status) {
@@ -811,7 +825,7 @@ try {
   if((Get-FileHash -LiteralPath $owner.watcher).Hash.ToLowerInvariant() -cne $owner.watcherSha256){throw 'Watchdog source binding differs'}
   while($true) {
     if(Test-Path -LiteralPath $owner.request) {
-      $request=Get-Content -LiteralPath $owner.request -Raw | ConvertFrom-Json
+      $request=Get-Content -LiteralPath $owner.request -Raw | ConvertFrom-ReleaseJson
       if($request.token -cne $owner.token){throw 'Watchdog stop ownership differs'}
       $reason='requested';break
     }
@@ -828,7 +842,7 @@ try {
     if(!$channels.Count){throw 'Runner TLS transport lost'}
     $uri="https://api.github.com/repos/$($owner.repository)/actions/runs/$($owner.runId)"
     $response=Invoke-WebRequest -Uri $uri -Headers @{'User-Agent'='karaoke-disposable-watchdog'} -TimeoutSec 10
-    $run=$response.Content | ConvertFrom-Json
+    $run=$response.Content | ConvertFrom-ReleaseJson
     if($response.StatusCode -ne 200 -or [string]$run.id -cne $owner.runId -or $run.status -cne 'in_progress'){throw 'GitHub control-plane readback failed'}
     $samples+=@{at=[DateTime]::UtcNow.ToString('o');status=200;runStatus=$run.status;runnerTransports=$channels}
     Write-State 'armed'
@@ -879,6 +893,10 @@ finally {
     "function $_ {`n$((Get-Item "Function:\$_").Definition)`n}"
   }) -join "`n"
   $watchdog = $watchdog.Replace('__ISOLATION_DIAGNOSTICS__', $definitions)
+  $jsonDefinitions = @('Assert-ReleaseJsonParser', 'ConvertFrom-ReleaseJson' | ForEach-Object {
+    "function $_ {`n$((Get-Item "Function:\$_").Definition)`n}"
+  }) -join "`n"
+  $watchdog = $watchdog.Replace('__RELEASE_JSON__', $jsonDefinitions)
   $watchdog | Set-Content -LiteralPath $isolation.watcher
   $isolation.watcherSha256 = (Get-FileHash $isolation.watcher).Hash.ToLowerInvariant()
   $isolation.watchHost = (Get-Process -Id $PID).Path
@@ -892,7 +910,7 @@ finally {
   $deadline = [DateTime]::UtcNow.AddSeconds(30)
   while (!(Test-Path -LiteralPath $isolation.state) -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 200 }
   if (!(Test-Path -LiteralPath $isolation.state)) { throw 'Separate watchdog did not arm; no firewall mutation allowed.' }
-  $watch = Get-Content -LiteralPath $isolation.state -Raw | ConvertFrom-Json
+  $watch = Get-Content -LiteralPath $isolation.state -Raw | ConvertFrom-ReleaseJson
   if ($watch.token -cne $isolation.token -or $watch.status -cne 'armed' -or !$watch.pid -or $watch.pid -eq $PID) { throw 'Independent watchdog readiness failed.' }
   Measure-PackageScopeContract
   foreach ($original in $isolation.profiles) {
@@ -907,7 +925,7 @@ function Stop-Isolation {
   $deadline = [DateTime]::UtcNow.AddSeconds(45)
   while (!(Test-Path -LiteralPath $isolation.log) -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 250 }
   if (!(Test-Path -LiteralPath $isolation.log)) { throw 'Independent firewall restoration receipt missing.' }
-  $record = Get-Content -LiteralPath $isolation.log -Raw | ConvertFrom-Json
+  $record = Get-Content -LiteralPath $isolation.log -Raw | ConvertFrom-ReleaseJson
   if ($evidence.observations.offline) { $evidence.observations.offline.watchdog = $record }
   if ($record.token -cne $isolation.token -or $record.restored -isnot [bool] -or !$record.restored -or
       $record.reason -cne 'requested' -or $record.errors -isnot [array] -or $record.errors.Count -or
