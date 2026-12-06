@@ -1,0 +1,95 @@
+{
+  "kind": "independent-release-failure-diagnosis",
+  "reviewer": "Tank",
+  "reviewedAt": "2026-12-06T05:07:50.6707768Z",
+  "runId": "47609351436",
+  "jobId": "145955216674",
+  "sourceCommit": "5949353337bf3e180807e8b662835d783265a5f9",
+  "sourceApprovalCommit": "223803082560eb1dbd4112fc5752f6cee9ca526f",
+  "verdict": "REJECT LEGACY NATIVE-PROBE SERIALIZER AND INSTALLED/OFFLINE ACCEPTANCE",
+  "nativeIntentAndOwnedRollback": "SUCCESSFULLY MEASURED; NOT INSTALLED ACCEPTANCE",
+  "evidence": {
+    "archive": "qa/delivery-1.0.0/run-47609351436/runtime.zip",
+    "archiveBytes": 5852475,
+    "archiveSha256": "69ad9a9f6a38db5264651a3f52222a95a928dbc768366325537604d4222ddb1f",
+    "restoredRoot": "qa/runtime-47609351436-1",
+    "restoredFiles": 55,
+    "independentRestorationCheck": "Every restored file's length and SHA256 matched its original archive entry without re-extraction or mutation.",
+    "jobLog": "qa/delivery-1.0.0/run-47609351436/job-full.log",
+    "jobLogSha256": "42255c0f0cd860358a4df9fb9aae2ffd232d72c83155c1fadf5288c65a1d880d",
+    "parentJournalSha256": "f04e144b1855c74083c4e4a0c1efd39ce896d8438ea298255ffe77becb945328",
+    "watchdogJournalSha256": "9e18917b349135e14b3e26d5999c227361f2dbcef37b5df018457f4ff38f6c25",
+    "ownerSha256": "8b885fb7cbc72f6c8a70442e3bf3055978d49fbdd3e507e22a6901ac07efdd51",
+    "watchdogReceiptSha256": "34684c94237f730324914e881f3d736b69cacc4836ae3dd239cfc4a6f25a5f53",
+    "msixObservationsSha256": "cbb526fcaf0d352efdde75db14419260c81f22de1bc060dee13b6cec77712f98"
+  },
+  "rootCause": {
+    "file": "scripts/windows-msix-runtime.ps1",
+    "lines": "533-537",
+    "function": "Probe-InstallHost",
+    "actualFailure": "Global native -EncodedCommand catch assigns $error=$_.Exception. PowerShell variable names are case-insensitive; this writes the read-only automatic $Error variable. VariableNotWritable replaces the original connection exception before unwrapping or SocketError/NativeErrorCode serialization.",
+    "rawLocation": "job-full.log line 751, 2026-12-06T04:59:17.2111343Z; native child line 12",
+    "originalSocketOutcome": "UNKNOWN; never serialized. Filter matches and this exception do not establish AccessDenied/WSA10013.",
+    "scopeDistinction": "Original function/script-scope mock invocation did not reproduce the global command collision. Exact extracted catch executed in global command scope reproduced VariableNotWritable under PS7 and native5.1 with managed synthetic exceptions only.",
+    "legacyFunctionBytes": 2034,
+    "legacyFunctionSha256": "2d482791085a35d264123433c43aa0cb9353746d5b5527e04311473bc00c9e01",
+    "identicalCommittedFunctionAt": [
+      "0aca02801dde532b34cfaca862d12df89e2d099a",
+      "db990575dc003121f5667f1bd47af9355711ca37",
+      "5949353337bf3e180807e8b662835d783265a5f9"
+    ]
+  },
+  "actualSuccessfulMeasurements": {
+    "disabledContract": "Four exact readbacks: omitted and manifest SID, each in PersistentStore and ActiveStore; present CIM String null/no CLR type only for omitted, exact CIM String/System.String SID for requested SID. Every rule/application/service/port/address count is one, enabled False, normalization none.",
+    "disabledRemovals": "Both probe receipts have before count1 in both stores and after count0 in both stores.",
+    "operationalReadbacks": "Parent journal records 50 effective-assertion readbacks for staged operational targets; across all 102 parent and 226 watchdog records, no read errors, differing fields or cleanup refusals occurred.",
+    "ownedRollback": "All 16 planned names covered by final watchdog removal receipts. Watchdog and parent each positively queried 32 target/store final absences; every count zero. First cleanup pass captured real before1/after0 removals; final pass confirmed already absent.",
+    "watchdog": "restored true, reason requested, errors empty; finished state and matching generated-script ownership hash. Two HTTPS200/in_progress samples each retained seven live runner TLS transports; uploads completed. This is not heartbeat-packet capture.",
+    "profilesAndTask": "Domain/Private/Public each read back True, matching originals, in both watchdog cleanup passes. Empty watchdog errors and measured parent cleanup establish successful guarded owned-task unregistration and final absent-task check.",
+    "developmentCertificate": "Guarded Clear-DevelopmentCertificate -RequireReceipt measured successfully; it checks exact run/subject ownership, removes LocalMachine TrustedPeople and CurrentUser My with -DeleteKey, verifies both absent and deletes receipt. No separate certificate-store inventory/signing receipt survives in this runtime-only archive; candidate signer/bytes have not been independently accepted.",
+    "nativeOnlinePositive": "Exact Windows PowerShell 5.1.20348.5773 host connected true to recorded pinned IPv4 port443 with bound PID/start/program SHA256.",
+    "exe": "Raw root records measured silentInstall, ARP/bundleware, payload parity, rendered UI, quiet uninstall, ARP removal/data retention. These are actual raw measurements, not independently committed EXE acceptance."
+  },
+  "failedOrUnperformed": {
+    "nativeInitialDenial": "FAILED/INCOMPLETE: result absent after catch collision; original socket code unknown.",
+    "packagedAppOnlineAndInitialDenial": "UNEXECUTED",
+    "packagedAppRestartAndFinalDenial": "UNEXECUTED",
+    "nativeFinalDenial": "UNEXECUTED",
+    "parentOfflineControlPlaneMeasurements": "UNEXECUTED; array empty, distinct from the two actual watchdog controls.",
+    "msixInstallationAndActivation": "UNEXECUTED; native Appx process list contains Query only, no Install or Remove.",
+    "msixUiPersistenceCoexistenceDataIsolationAndUninstall": "UNEXECUTED",
+    "completeMsixAndPairedAcceptance": "BLOCKED; both raw root and MSIX observations are incomplete."
+  },
+  "independentLocalReproduction": {
+    "script": "qa/tank-run8-probe-repro.ps1",
+    "scriptSha256": "3d683617e06f9540ee9efd2f9b81ca197e0082a3dc6c0d7f33c01d1068adebbd",
+    "ps7Report": "qa/tank-run8-probe-ps7.json",
+    "ps7ReportSha256": "2755e767ba67989c6587503dc5e8c77ca70e611f9e7f3ce3b15d81032afd54e6",
+    "ps51Report": "qa/tank-run8-probe-ps51.json",
+    "ps51ReportSha256": "6539ded357119dea9036fcb07eb9858736a349869a51e581677353873b9c0b0f",
+    "result": "Exact production catch reproduced VariableNotWritable in both global command hosts. Synthetic AccessDenied exception is not evidence of this hosted run's missing original socket result.",
+    "networkAttempted": false,
+    "nativeMutation": false
+  },
+  "repairAndOwnership": {
+    "scope": "Rename the reserved bare $error exception variable and all its references in the embedded native-host catch to a nonautomatic name; retain exact inner-exception handling, non-SocketException failure, JSON types and all program/hash/PID/start/address/version bindings. Do not substitute generic failure or inferred denial for actual AccessDenied/10013.",
+    "requiredTests": "Exercise the actual embedded error branch in native5.1 global -EncodedCommand/-Command scope, not merely AST or function-scoped mocks: wrapped AccessDenied10013 serialization, wrong socket codes, timeout/non-socket failure, and unchanged positive result schema.",
+    "artifactAttribution": "This is an inherited native-host probe serializer, byte-identical to the older scoped-isolation/final-denial source. Morpheus's newly authored package-intent and owned-removal changes succeeded in the actual native run; they did not introduce this collision. Historical scoped-isolation owner Apoc is already excluded.",
+    "eligibleRevisionAuthor": "Morpheus remains eligible for a separately authorized narrow legacy-probe repair; no new Morpheus lockout is imposed.",
+    "excludedAuthors": ["Switch", "Neo", "Apoc", "Trinity", "Cypher"],
+    "reviewCoverageDisclosure": "Prior Tank source/AST and scoped/intent mocks also did not execute this actual global native catch failure branch; their success was never installed-denial acceptance.",
+    "nextRun": "Fresh independent source review, actual source commit and dedicated approval are required for changed protected bytes. Then genuine paired build and all original/final behavioral controls, real MSIX installed acceptance and owned cleanup must run again; current failed candidate is not promotable."
+  },
+  "candidateArchive": {
+    "remoteId": "15970919686",
+    "reportedBytes": 2248265786,
+    "reportedSha256": "d13b0cf3c3fc343ccb9f348d513efbe3ef5a498cd55c561df1747e509dcd72d0",
+    "downloadedOrIndependentlyAccepted": false,
+    "rawReportedMsixBytes": 500755385,
+    "rawReportedMsixSha256": "8bb7105816f88007d1b0fd993e111a9afd23ba8d6eeaa677cc522d89fd37987f"
+  },
+  "otherRun": "47609239443 was rejected before checkout due to coordinator approval_path slash spelling; no build/native result/artifacts and no source-author rejection.",
+  "installedAcceptance": "NOT ISSUED",
+  "finalDelivery": "BLOCKED",
+  "preservation": "Original archives, all 55 restored entries, job log, historical reports/source/approvals and index preserved. Only ignored root-qa reproduction artifacts and this explicitly authorized Tank process diagnosis were created. No source edits, staging/commits, peer messages, native network/firewall/Appx/certificate/task/installer mutations or candidate promotion."
+}

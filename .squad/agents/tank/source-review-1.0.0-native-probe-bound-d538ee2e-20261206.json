@@ -1,0 +1,80 @@
+{
+  "kind": "karaoke-release-evidence",
+  "scope": "exact-committed-native-serializer-source-authorization-for-genuine-full-windows-run",
+  "reviewer": { "identity": "Tank", "role": "independent-release-reviewer" },
+  "verdict": "APPROVE",
+  "status": "passed",
+  "passed": 3,
+  "total": 3,
+  "createdAt": "2026-12-06T05:24:53.667Z",
+  "sourceCommit": "d538ee2e454c11cd098c8dbc01bfbd11e2048cec",
+  "sourceParent": "223803082560eb1dbd4112fc5752f6cee9ca526f",
+  "branch": "main",
+  "packageVersion": "1.0.0",
+  "msixVersion": "1.0.0.0",
+  "target": "full",
+  "source": {
+    "sha256": "73c7088136350194de687302bb5a0bb066e1bd3eebf4a8718a54d9e576864806",
+    "fileCount": 96
+  },
+  "checks": [
+    {
+      "name": "actual-runtime-only-child-and-exact-independent-review-binding",
+      "status": "passed",
+      "observation": "Actual main source HEAD is sole child of 223803082560eb1dbd4112fc5752f6cee9ca526f and changes only scripts/windows-msix-runtime.ps1. Actual 73256-byte LF blob SHA256 adb7bb448b35f130d4c675b891b901b41cd051204ad2811fda3f3fd3335a2e81 and 74383-byte physical checkout SHA256 b3dd24f8e93b3e13164a3b8a858655154a59949ace429e55525dfc92eaec984b match the unchanged independent precommit report. Backsubstituting the exception name reproduces the complete exact parent blob, without trim-end allowances."
+    },
+    {
+      "name": "complete-canonical-source-and-reserved-full-policy-verification",
+      "status": "passed",
+      "observation": "Production snapshotProtectedCommit and snapshotProtectedSources match: 96 protected files, aggregate 73c7088136350194de687302bb5a0bb066e1bd3eebf4a8718a54d9e576864806. Parent/current protected paths are identical; only the reviewed runtime blob differs and all other 95 files are unchanged. Production readPackageMetadata and verifyWindowsInstallerPolicy(full) passed read-only checks. Version, exact reserved identity/publisher/display, standalone EXE configuration and disposable-development-self-signed mode match authorization. Separately verified unchanged Windows candidate workflow blob."
+    },
+    {
+      "name": "global-command-review-and-real-evidence-boundary-preserved",
+      "status": "passed",
+      "observation": "Bound the independently executed 38/38 source checks, including 36 literal global PS7/native5.1 -Command/-EncodedCommand executions. Legacy collision reproduced in all four host/modes; repaired wrapped/deep10013, wrong10061/10060, timeout/unrelated failure, disposal and successful JSON/bindings were validated with managed fixtures only. Entire-source backsubstitution preserves all initial/final native and app denial guards, exact package intent, both-store owned cleanup, runner/watchdog/profile/task/certificate lifecycle, Appx bridge and immutable provenance. Historical actual run8 intent/rollback success remains distinct from unknown initial denial and unexecuted MSIX installation; historical rejection is preserved rather than rewritten as installed acceptance."
+    }
+  ],
+  "committedFiles": [
+    {
+      "path": "scripts/windows-msix-runtime.ps1",
+      "bytes": 73256,
+      "sha256": "adb7bb448b35f130d4c675b891b901b41cd051204ad2811fda3f3fd3335a2e81"
+    }
+  ],
+  "priorIndependentReview": {
+    "path": ".squad/agents/tank/source-review-1.0.0-native-probe-precommit-20261206.json",
+    "sha256": "479ce64ed8827dd62eaa21d78ec3371a18da6723a5bc91194368553a5f82003e"
+  },
+  "preservedHistoricalDiagnosis": {
+    "path": ".squad/agents/tank/native-run8-package-intent-verdict-20261206.json",
+    "sha256": "97e234c40aa4545530f7c2cf6f16100e754b84fc5611cf28f52cc8f4702ef1c5",
+    "scope": "Historical rejected serializer/installed acceptance with actual successful package-intent and owned rollback measurements; not passed envelope evidence."
+  },
+  "workflow": {
+    "path": ".github/workflows/windows-exe-candidate.yml",
+    "bytes": 36000,
+    "sha256": "4a799d8b5e7bdb5afff1a387d308f9ba7c26cd312928635ee96d9e9f105e9ccf",
+    "unchangedFromSourceParent": true
+  },
+  "reservedIdentity": {
+    "name": "SteDeveloper.KaraokeStudiofrommp3",
+    "publisher": "CN=41A33F4A-C0EF-4249-830F-F0F0A7EE9122",
+    "publisherDisplayName": "SteDeveloper",
+    "msixSigning": "disposable-development-self-signed",
+    "publiclyTrustedSignatureClaim": false
+  },
+  "independenceDisclosure": {
+    "historicalIncident": "Earlier prohibited Morpheus broadcast/retracted no-contact statement remains disclosed in preserved process history, not certified as compliant.",
+    "currentReviewAndBinding": "Direct Tank source/Git/policy verification and independent global-child tests; no peer messages, locked-author consultation or nested delegation. Supplied current author no-new-contact statement is not a private-conversation audit.",
+    "eligibleRevisionOwner": "Morpheus",
+    "excludedRevisionOwners": ["Switch", "Neo", "Apoc", "Trinity", "Cypher"]
+  },
+  "authorization": "Authorize fresh schema-3 FULL paired candidate packaging and genuine disposable-Windows installed verification from this exact committed source. Require actual initial/final native AccessDenied10013 and app -138, original positive controls, exact scopes, runner controls and complete owned rollback. Require real MSIX install/activation/UI/restart/persistence/coexistence/data isolation/uninstall and independent exact-hash installed acceptance before promotion/final delivery. Synthetic serializer success and prior real intent/rollback measurements do not establish new genuine denial or installed acceptance. Preserve all raw failed/successful journals, archives and old rejection; do not promote the prior failed candidate.",
+  "newGenuineNativeDenialAcceptance": "UNEXECUTED",
+  "msixInstalledAcceptance": "UNEXECUTED",
+  "pairedInstalledAcceptance": "NOT ISSUED",
+  "finalDelivery": "BLOCKED",
+  "websitePublication": "NOT REQUESTED / NOT VERIFIED",
+  "storeSubmissionReadiness": "NOT VERIFIED",
+  "limitations": "Actual committed bytes, complete production read-only snapshots and metadata/installer policy verified. No native network/firewall/Appx/certificate/task/installer mutation, signing/packaging/build, source edits, peer consultation, push or publication during binding. Local global command tests use managed socket fixtures only. No QA is committed."
+}

@@ -1,0 +1,82 @@
+{
+  "kind": "karaoke-release-evidence",
+  "scope": "independent-precommit-source-review-only-native-global-exception-variable-rename",
+  "reviewer": { "identity": "Tank", "role": "independent-release-reviewer" },
+  "verdict": "APPROVE",
+  "status": "passed",
+  "passed": 3,
+  "total": 3,
+  "createdAt": "2026-12-06T05:22:36.146Z",
+  "baselineCommit": "223803082560eb1dbd4112fc5752f6cee9ca526f",
+  "sourceCommit": null,
+  "revisionOwner": "Morpheus",
+  "target": "full",
+  "packageVersion": "1.0.0",
+  "msixVersion": "1.0.0.0",
+  "reviewedFiles": [
+    {
+      "path": "scripts/windows-msix-runtime.ps1",
+      "physicalBytes": 74383,
+      "physicalSha256": "b3dd24f8e93b3e13164a3b8a858655154a59949ace429e55525dfc92eaec984b",
+      "lfBytes": 73256,
+      "lfSha256": "adb7bb448b35f130d4c675b891b901b41cd051204ad2811fda3f3fd3335a2e81"
+    }
+  ],
+  "checks": [
+    {
+      "name": "exact-five-line-rename-and-entire-source-binding",
+      "status": "passed",
+      "observation": "Actual complete source differs from HEAD only at five embedded native catch lines: bare $error and seven total references become $probeException. Backsubstituting the variable produces byte-identical complete HEAD LF content, without trim-end allowances: 73193 bytes, SHA256 99f2a4c4acdad33d6c577440d93221ffc1b7db848914b7086525f03b387ac242. Physical and LF source hashes match the authorized revision; implementation diff contains only this runtime file and index remains empty."
+    },
+    {
+      "name": "independent-literal-global-native-command-matrix",
+      "status": "passed",
+      "observation": "Independently executed 38/38 checks with 36 actual child global command executions: nine scenarios in each PS7/native5.1 and -Command/-EncodedCommand combination. Production here-string is AST-extracted and sent literally at global scope; only TcpClient construction is replaced with a controlled managed ScriptMethod fixture. Legacy catch reproduces VariableNotWritable in all four host/modes; repaired wrapped/deep AccessDenied10013 retains exact JSON and bindings. Codes10061/10060 do not become accepted denial, timeout/unrelated failures retain original exception chains and no result JSON, finally disposal is observed, and old/new successful controls retain schema/bool/null fields. No live sockets or WFP/native mutation occurred."
+    },
+    {
+      "name": "existing-gates-history-and-independence-preserved",
+      "status": "passed",
+      "observation": "Exact entire-source backsubstitution proves no other runtime body changed: initial/final native AccessDenied10013 and app -138 checks, native Appx bridge, package intent/roundtrips, exact-owned both-store cleanup, watchdog/profile/task/certificate lifecycle, source/artifact binding and runner controls remain identical. Verifier/workflow/package/docs were not changed. Preserved the exact prior Tank native-run8 diagnosis and all author/raw evidence hashes; no historical failed result or synthetic serializer output is promoted into installed acceptance."
+    }
+  ],
+  "independentValidation": {
+    "passed": 38,
+    "failed": 0,
+    "actualGlobalChildExecutions": 36,
+    "hostModes": ["PS7 -Command", "PS7 -EncodedCommand", "OS-native Windows PowerShell 5.1 -Command", "OS-native Windows PowerShell 5.1 -EncodedCommand"],
+    "report": "qa/tank-native-probe-report.json",
+    "reportSha256": "a4561818738fe0fd233af3aba170cbabf431f7419a84de4a9365e6fab3a15d37",
+    "log": "qa/tank-native-probe.log",
+    "execution": "Read qa/morpheus-native-probe-tests.ps1 into memory; redirect only QA output prefixes to tank-native-probe and use exact owned-PID Stop-Process for the harness timeout fallback. Production command bodies, mock scenarios and assertions otherwise unchanged.",
+    "fixtures": "qa/tank-native-probe-commands/",
+    "scope": "Literal top-level global command, not local catch invocation or child script-file execution.",
+    "networkAttempted": false,
+    "nativeMutation": false,
+    "syntaxAndDiff": "Production/generated-command AST and actual native command parsing passed; git diff --check and cached diff check passed."
+  },
+  "preservedHistoricalDiagnosis": {
+    "path": ".squad/agents/tank/native-run8-package-intent-verdict-20261206.json",
+    "sha256": "97e234c40aa4545530f7c2cf6f16100e754b84fc5611cf28f52cc8f4702ef1c5",
+    "runId": "47609351436",
+    "archiveSha256": "69ad9a9f6a38db5264651a3f52222a95a928dbc768366325537604d4222ddb1f",
+    "interpretation": "Prior actual package-intent readbacks and exact-owned rollback succeeded; original native denial/code remained unknown after legacy reserved-variable collision. No MSIX installed acceptance was issued."
+  },
+  "independenceDisclosure": {
+    "historicalIncident": "Earlier prohibited Morpheus broadcast and retracted no-contact statement remain disclosed; neither this source approval nor local execution erases or certifies that violation.",
+    "currentReview": "Tank performed direct actual-source/read-only-history inspection and independent global-child tests. No peer contact, locked-author consultation or nested delegation.",
+    "currentAuthorDisclosure": "No new contacts/advice incorporated reported; not a private-conversation audit.",
+    "eligibleRevisionOwner": "Morpheus remains eligible after this source APPROVE.",
+    "excludedRevisionOwners": ["Switch", "Neo", "Apoc", "Trinity", "Cypher"]
+  },
+  "authorization": "SOURCE REVIEW APPROVE ONLY. Coordinator may commit exactly the reviewed runtime source, excluding process reports and all QA, then return the actual source commit for independent canonical blob/protected aggregate verification and a dedicated fresh approval-only child. This precommit report is not an approval envelope for uncommitted source.",
+  "remainingRealGates": [
+    "Fresh genuine canonical paired packaging and disposable-Windows native execution from the newly committed/approved source.",
+    "Actual original native positive and initial/final AccessDenied10013, actual packaged-app positive and initial/final -138; missing/wrong/generic errors must fail closed.",
+    "Actual MSIX install/activation/rendered UI/restart/persistence/coexistence/data isolation/uninstall, alongside EXE measurements.",
+    "Re-measured exact-owned both-store absences, watchdog/profile/task/certificate cleanup, runner controls and immutable signed-candidate provenance.",
+    "Separately independently accepted exact-hash installed evidence before final delivery; prior failed candidate cannot be promoted."
+  ],
+  "installedAcceptance": "UNEXECUTED",
+  "finalDelivery": "BLOCKED",
+  "qaPolicy": "All exact intended reviewer fixtures/report/log/cache paths preflighted ignored and untracked under root qa. Original author reports and immutable run8 evidence preserved. No QA staged/tracked, source/report/history staged/committed, package/signature/native-system mutation or delivery/publication claim."
+}
