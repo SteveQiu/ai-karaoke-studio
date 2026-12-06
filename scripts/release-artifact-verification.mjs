@@ -1394,6 +1394,70 @@ export function assertInstalledAcceptanceReport(report, { provenance, exe, msix,
   }
 }
 
+function validNativePackageIntent(rule) {
+  if (!rule || ['packageIntent', 'package', 'packagePresent', 'packageCimType', 'packageClrType']
+    .some(key => !Object.hasOwn(rule, key))
+    || rule.packagePresent !== true || rule.packageCimType !== 'String'
+    || typeof rule.program !== 'string' || !rule.program
+    || typeof rule.service !== 'string' || !rule.service
+    || ['rule', 'application', 'service', 'port', 'address'].some(key => rule.filterCounts?.[key] !== 1)) return false
+  if (rule.packageIntent === 'omitted') {
+    return rule.package === null && rule.packageClrType === null && /^[a-z]:\\/i.test(rule.program)
+  }
+  return rule.packageIntent === 'sid' && rule.packageClrType === 'System.String'
+    && typeof rule.package === 'string' && /^S-1-15-2-(?:[0-9]+-){6}[0-9]+$/.test(rule.package)
+}
+
+function assertMsixPackageIntentContract(runtime, { group, packageSid, hostProgram, bindingMatches }) {
+  const contract = runtime?.observations?.packageScopeContract
+  const offline = runtime?.observations?.offline
+  const sameProgram = (a, b) => typeof a === 'string' && typeof b === 'string' && a.toLowerCase() === b.toLowerCase()
+  const stores = rows => Array.isArray(rows) && rows.length === 2
+    && ['PersistentStore', 'ActiveStore'].every(store => rows.filter(row => row.policyStore === store).length === 1)
+  const removed = (receipt, target, requirePresent) => receipt?.name === target?.name && receipt.group === group
+    && receipt.token === group && receipt.packageIntent === target.packageIntent && receipt.package === target.package
+    && stores(receipt.before) && stores(receipt.after)
+    && receipt.before.every(row => requirePresent ? row.count === 1 : [0, 1].includes(row.count))
+    && receipt.before[0].count === receipt.before[1].count && receipt.after.every(row => row.count === 0)
+  const entries = contract?.readbacks
+  const watchdog = offline?.watchdog
+  const targets = offline?.targets
+  if (runtime?.checks?.packageScopeContract !== 'measured' || contract?.status !== 'verified'
+    || contract.token !== group || contract.normalization !== 'none' || !bindingMatches(contract.binding)
+    || contract.readbackCount !== 4 || !Array.isArray(entries) || entries.length !== 4
+    || !Array.isArray(contract.errors) || contract.errors.length
+    || !Array.isArray(contract.removals) || contract.removals.length !== 2
+    || !['omitted', 'sid'].every(intent => {
+      const pair = entries.filter(entry => entry.target?.packageIntent === intent)
+      if (pair.length !== 2 || !['PersistentStore', 'ActiveStore'].every(store => pair.filter(entry => entry.store === store).length === 1)) return false
+      const target = pair[0].target
+      return target.phase === 'package-contract' && typeof target.name === 'string' && target.name
+        && pair.every(entry => entry.target.name === target.name && entry.target.package === target.package
+          && validNativePackageIntent(entry.actual) && entry.actual.name === target.name && entry.actual.group === group
+          && entry.actual.enabled === 'False' && entry.actual.direction === 'Outbound' && entry.actual.action === 'Block'
+          && entry.actual.profile === 'Any' && entry.actual.protocol === 'Any'
+          && ['localPort', 'remotePort', 'localAddress', 'remoteAddress'].every(key =>
+            Array.isArray(entry.actual[key]) && entry.actual[key].length === 1 && entry.actual[key][0] === 'Any')
+          && entry.actual.packageIntent === intent && entry.actual.package === target.package
+          && sameProgram(entry.actual.program, target.program) && entry.actual.service === target.service
+          && (intent === 'omitted' ? sameProgram(target.program, hostProgram) && target.service === 'Any' && target.package === null
+            : target.program === 'Any' && target.service === 'Any' && target.package === packageSid))
+        && contract.removals.filter(receipt => removed(receipt, target, true)).length === 1
+    })
+    || new Set(entries.map(entry => entry.target?.name)).size !== 2
+    || watchdog?.token !== group || watchdog.reason !== 'requested' || watchdog.restored !== true
+    || !Array.isArray(watchdog.errors) || watchdog.errors.length || !Array.isArray(targets) || !targets.length
+    || !Array.isArray(watchdog.removals) || watchdog.removals.length !== targets.length
+    || new Set(targets.map(target => target.name)).size !== targets.length
+    || !targets.every(target => Object.hasOwn(target, 'package') && typeof target.program === 'string'
+      && typeof target.service === 'string' && target.service
+      && (target.packageIntent === 'omitted' ? target.package === null && /^[a-z]:\\/i.test(target.program)
+        : target.packageIntent === 'sid' && target.package === packageSid)
+      && watchdog.removals.filter(receipt => removed(receipt, target, false)).length === 1)) {
+    throw new ArtifactVerificationError('MSIX acceptance requires explicit omitted/default-None and exact-SID native roundtrips plus verified both-store owned cleanup.')
+  }
+}
+
 function assertFinalMsixDenial(runtime, { provenance, msix }) {
   const offline = runtime?.observations?.offline
   const final = offline?.finalDenial
@@ -1417,7 +1481,7 @@ function assertFinalMsixDenial(runtime, { provenance, msix }) {
     && Date.parse(value) >= start && Date.parse(value) <= end
   // .NET UTC ticks exceed JS safe integers; allow only millisecond rounding at interval boundaries.
   const nativeStartedAt = (host?.startTicks - 621355968000000000) / 10000
-  const denyFilter = rule => rule.group === final?.group && rule.enabled === 'True'
+  const denyFilter = rule => validNativePackageIntent(rule) && rule.group === final?.group && rule.enabled === 'True'
     && rule.direction === 'Outbound' && rule.action === 'Block' && rule.profile === 'Any'
     && rule.protocol === 'Any' && ['localPort', 'remotePort', 'localAddress', 'remoteAddress']
       .every(key => Array.isArray(rule[key]) && rule[key].length === 1 && rule[key][0] === 'Any')
@@ -1433,6 +1497,9 @@ function assertFinalMsixDenial(runtime, { provenance, msix }) {
     || !identityMatches(app) || typeof app?.program !== 'string' || !app.program
     || app.packageFullName !== runtime.observations?.installed?.packageFullName
     || app.startTicks <= (offline?.appNegative?.startTicks ?? Infinity)
+    || offline?.appNegative?.result?.resource?.success !== false || offline?.appNegative?.result?.resource?.netError !== -138
+    || offline?.installHostNegative?.connected !== false || offline?.installHostNegative?.socketError !== 'AccessDenied'
+    || offline?.installHostNegative?.nativeErrorCode !== 10013
     || app.result?.resource?.success !== false || app.result?.resource?.netError !== -138
     || !sameProgram(host?.program, positiveHost?.program) || !/\\WindowsPowerShell\\v1\.0\\powershell\.exe$/i.test(host?.program ?? '')
     || !/^5\.1\./.test(host?.powerShellVersion ?? '')
@@ -1444,14 +1511,19 @@ function assertFinalMsixDenial(runtime, { provenance, msix }) {
     || host.port !== 443 || positiveHost?.port !== 443 || positiveHost?.connected !== true
     || typeof final?.group !== 'string' || !final.group || !Array.isArray(filters) || !filters.length
     || !filters.every(denyFilter)
+    || !Array.isArray(offline?.targets) || !filters.every(rule => offline.targets.filter(target =>
+      target.name === rule.name && ['install', 'app'].includes(target.phase)
+      && sameProgram(target.program, rule.program) && sameProgram(target.service, rule.service)
+      && target.packageIntent === rule.packageIntent && Object.hasOwn(target, 'package') && target.package === rule.package).length === 1)
     || !isDeepStrictEqual(filters, final?.afterFilters) || !isDeepStrictEqual(filters, offline?.appFilters)
     || !isDeepStrictEqual(filters, offline?.finalFilters)
-    || !filters.some(rule => sameProgram(rule.program, host.program) && rule.service === 'Any' && rule.package === 'Any')
-    || !filters.some(rule => sameProgram(rule.program, app.program) && rule.service === 'Any' && rule.package === 'Any')
+    || !filters.some(rule => sameProgram(rule.program, host.program) && rule.service === 'Any' && rule.packageIntent === 'omitted' && rule.package === null)
+    || !filters.some(rule => sameProgram(rule.program, app.program) && rule.service === 'Any' && rule.packageIntent === 'omitted' && rule.package === null)
     || typeof offline?.packageSid !== 'string' || !/^S-1-15-2-/.test(offline.packageSid)
-    || !filters.some(rule => rule.program === 'Any' && rule.service === 'Any' && rule.package === offline.packageSid)) {
+    || !filters.some(rule => rule.program === 'Any' && rule.service === 'Any' && rule.packageIntent === 'sid' && rule.package === offline.packageSid)) {
     throw new ArtifactVerificationError('MSIX acceptance requires recorded final restarted-package -138 and native install-host AccessDenied/WSA10013 under unchanged exact isolation filters.')
   }
+  assertMsixPackageIntentContract(runtime, { group: final.group, packageSid: offline.packageSid, hostProgram: host.program, bindingMatches })
 }
 
 export function compareSnapshots(before, after) {

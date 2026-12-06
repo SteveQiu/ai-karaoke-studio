@@ -631,13 +631,26 @@ mismatches fail closed. Cleanup still ignores only the enabled state, not scope.
 Microsoft documents [Package as a scalar CIM string/SID](https://learn.microsoft.com/en-us/windows/win32/fwp/wmi/wfascimprov/msft-netapplicationfilter),
 [`-Package` as an optional SID parameter with default None](https://learn.microsoft.com/en-us/powershell/module/netsecurity/new-netfirewallrule?view=windowsserver2025-ps#-package),
 and [WFP ALE_PACKAGE_ID as FWP_SID](https://learn.microsoft.com/en-us/windows/win32/fwp/filtering-condition-identifiers-).
-These sources do **not** establish that a PRESENT CIM String with a null value
-means `Any`. Run 47540957738 observed that representation for the omitted
-native-host scope and refused cleanup; it did not pass native denial or installed
-acceptance. No null-to-`Any` substitution is authorized here: that representation
-continues to block exact comparison and owned rollback. The next reviewed canonical
-`windows-2022` full run must retain both real roundtrips and SYSTEM cleanup journals;
-local mocks cannot resolve this contract or approve final EXE/MSIX delivery.
+These sources do **not** establish null-to-`Any` equivalence. Actual disposable
+run 47544996190 measured both requests in both stores: omitted `-Package` returned
+a PRESENT CIM String with null CLR type/value; the explicit manifest-derived SID
+returned that exact scalar System.String. Tank accepted the instrumentation, not
+installed efficacy or cleanup (the old `Any` marker still refused omitted cleanup).
+The runtime now records separate explicit `packageIntent: omitted|sid` requests:
+omitted requires a present typed-null Package and an exact executable scope;
+SID intent requires a present CIM String with the exact scalar SID. Unknown/missing
+intent, missing fields, wildcard/array/empty/wrong SID values and read failures
+never imply omission. Raw values are unchanged, not normalized.
+
+Both disabled roundtrips remain mandatory before isolation. Parent removals and
+SYSTEM rollback revalidate scope in both stores before removing the exact owned
+persistent row, then prove absence through successful reads of **both** stores.
+Read errors, asymmetric/duplicate rows or remaining rules fail restoration.
+The release verifier requires this explicit intent/readback contract, both-store
+removal receipts and the unchanged actual initial/final package `-138` and native
+host WSA10013 denial gates. The next reviewed canonical `windows-2022` full run
+must still prove native efficacy, verified rollback and independent EXE/MSIX
+installed acceptance; source changes and local mocks do not prove these outcomes.
 These raw observations still require independent Tank acceptance: a green
 workflow is not paired installed acceptance or final delivery.
 
