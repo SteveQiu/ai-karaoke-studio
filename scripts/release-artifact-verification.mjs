@@ -12,6 +12,7 @@ import {
 } from './release-target-policy.mjs'
 import { assertMsixIdentity, MSIX_KITS_SHA256, MSIX_MAKEAPPX_PATH, MSIX_TOOLSET, verifyActualMsix } from './windows-store-package.mjs'
 import { assertDevelopmentMsixSigning, DEVELOPMENT_MSIX_SIGNING } from './windows-msix-signing.mjs'
+import { assertOwnedNetworkDiagnostic } from './capture-release-ui.mjs'
 
 const require = createRequire(import.meta.url)
 const asar = require('@electron/asar')
@@ -1497,6 +1498,7 @@ function assertFinalMsixDenial(runtime, { provenance, msix }) {
     || !identityMatches(app) || typeof app?.program !== 'string' || !app.program
     || app.packageFullName !== runtime.observations?.installed?.packageFullName
     || app.startTicks <= (offline?.appNegative?.startTicks ?? Infinity)
+    || offline?.appPositive?.result?.resource?.success !== true || offline?.appPositive?.result?.resource?.httpStatusCode !== 200
     || offline?.appNegative?.result?.resource?.success !== false || offline?.appNegative?.result?.resource?.netError !== -138
     || offline?.installHostNegative?.connected !== false || offline?.installHostNegative?.socketError !== 'AccessDenied'
     || offline?.installHostNegative?.nativeErrorCode !== 10013
@@ -1522,6 +1524,42 @@ function assertFinalMsixDenial(runtime, { provenance, msix }) {
     || typeof offline?.packageSid !== 'string' || !/^S-1-15-2-/.test(offline.packageSid)
     || !filters.some(rule => rule.program === 'Any' && rule.service === 'Any' && rule.packageIntent === 'sid' && rule.package === offline.packageSid)) {
     throw new ArtifactVerificationError('MSIX acceptance requires recorded final restarted-package -138 and native install-host AccessDenied/WSA10013 under unchanged exact isolation filters.')
+  }
+  for (const probe of [offline.appPositive, offline.appNegative, app]) {
+    try {
+      assertOwnedNetworkDiagnostic(probe.result, { nonce: probe.result?.nonce, pid: probe.pid,
+        startTicks: probe.startTicks, program: probe.program, profile: probe.profile,
+        packageFullName: probe.packageFullName, programSha256: probe.programSha256 })
+      const attempts = offline.packagedProbeAttempts?.filter(attempt =>
+        attempt?.expected?.nonce === probe.result.nonce)
+      const attempt = attempts?.[0]
+      const expected = attempt?.expected
+      if (attempts?.length !== 1 || attempt.exitCode !== 0
+        || expected.pid !== probe.pid || expected.startTicks !== probe.startTicks
+        || expected.profile !== probe.profile || expected.program !== probe.program
+        || expected.packageFullName !== probe.packageFullName || expected.programSha256 !== probe.programSha256
+        || probe.packageFullName !== runtime.observations.installed.packageFullName || probe.program !== app.program
+        || !isDeepStrictEqual(JSON.parse(attempt.stdout), probe.result)
+        || !Number.isFinite(Date.parse(attempt.startedAt)) || !Number.isFinite(Date.parse(attempt.completedAt))
+        || Date.parse(attempt.startedAt) < probe.result.binding.processCreationTime
+        || Date.parse(attempt.completedAt) < Date.parse(attempt.startedAt)
+        || Date.parse(attempt.completedAt) > Date.parse(probe.measuredAt)
+        || !probe.result.attempts.every(rpc => Date.parse(rpc.startedAt) >= Date.parse(attempt.startedAt)
+          && Date.parse(rpc.completedAt) <= Date.parse(attempt.completedAt))) {
+        throw new Error('Owned diagnostic caller/attempt interval or raw receipt differs.')
+      }
+    } catch (error) {
+      throw new ArtifactVerificationError(`Packaged positive/initial/final owned diagnostic provenance: ${error.message}`)
+    }
+  }
+  if (offline.appPositive.profile !== offline.appPositiveProfile || offline.appNegative.profile !== app.profile
+    || offline.appPositive.profile === app.profile
+    || offline.appPositive.startTicks >= offline.appNegative.startTicks
+    || !Array.isArray(offline.packagedProbeAttempts) || offline.packagedProbeAttempts.length !== 3
+    || offline.appPositive.programSha256 !== app.programSha256 || offline.appNegative.programSha256 !== app.programSha256
+    || new Set([offline.appPositive.result.nonce, offline.appNegative.result.nonce, app.result.nonce]).size !== 3
+    || new Set([offline.appPositive.result.binding.targetId, offline.appNegative.result.binding.targetId, app.result.binding.targetId]).size !== 3) {
+    throw new ArtifactVerificationError('Packaged diagnostic requires fresh owned targets/nonces and isolated positive profile.')
   }
   assertMsixPackageIntentContract(runtime, { group: final.group, packageSid: offline.packageSid, hostProgram: host.program, bindingMatches })
 }

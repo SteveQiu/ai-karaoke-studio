@@ -654,6 +654,18 @@ installed acceptance; source changes and local mocks do not prove these outcomes
 These raw observations still require independent Tank acceptance: a green
 workflow is not paired installed acceptance or final delivery.
 
+The packaged network probe uses a separately owned Electron `WebContentsView`,
+not the production UI frame (whose `connect-src 'self'` remains unchanged).
+It requires private automation, the explicit owned-probe flag and a fresh
+process-bound capability. Its in-memory session permits only the nonce-bound
+diagnostic renderer request; a hashed script performs credentialless, uncached
+fetch to the approved GitHub API endpoint. Recorded target/frame/renderer and
+caller provenance bind that actual request. A raw CDP numeric result only
+corroborates it: online HTTP200 and initial/restarted `-138` require matching
+renderer outcomes, never CSP/timeout normalization. Owned context/session cleanup
+is mandatory. Local mock/synthetic-context checks are not installed WFP acceptance;
+the repaired protected source still requires Tank review and a fresh full VM run.
+
 Once Tank commits the dedicated exact-hash installed-acceptance attestation
 and the bound raw report is restored at its exact ignored `qa\` path, deliver
 accepted final files without requiring website publication:

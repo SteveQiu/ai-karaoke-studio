@@ -1,6 +1,6 @@
-import { app, BrowserWindow, dialog, ipcMain, net, protocol, session, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, net, protocol, session, shell, WebContentsView } from 'electron'
 import { spawn } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { access, copyFile, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -2372,8 +2372,197 @@ async function automateRenderedUi(command: AutomationCommand) {
   `, true)
 }
 
+let ownedNetworkProbeActive = false
+const ownedNetworkProbeNonces = new Set<string>()
+
+async function probeOwnedPackagedNetwork(value: unknown) {
+  const request = value as {
+    capability?: string; nonce?: string; pid?: number; startTicks?: number
+    profile?: string; program?: string; packageFullName?: string
+  } | undefined
+  const capability = app.commandLine.getSwitchValue('owned-network-probe-capability')
+  if (!privateAutomationEnabled || !app.isPackaged || process.platform !== 'win32'
+    || !process.argv.includes('--enable-owned-network-probe')
+    || typeof request?.capability !== 'string' || typeof request?.nonce !== 'string'
+    || !/^[0-9a-f]{64}$/.test(capability ?? '') || !/^[0-9a-f]{64}$/.test(request?.capability ?? '')
+    || !timingSafeEqual(Buffer.from(capability!), Buffer.from(request!.capability!))
+    || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(request?.nonce ?? '') || request?.pid !== process.pid
+    || !Number.isInteger(request?.startTicks) || typeof request?.profile !== 'string' || typeof request?.program !== 'string'
+    || !request.profile || !request.program
+    || path.resolve(request.profile).toLowerCase() !== path.resolve(app.getPath('userData')).toLowerCase()
+    || path.resolve(request.program).toLowerCase() !== path.resolve(process.execPath).toLowerCase()
+    || !request.packageFullName || request.packageFullName !== app.commandLine.getSwitchValue('owned-network-probe-package')
+    || !mainWindow || mainWindow.webContents.getURL() !== 'karaoke://app/index.html'
+    || ownedNetworkProbeActive || ownedNetworkProbeNonces.has(request.nonce!)
+    || ownedNetworkProbeNonces.size >= 4) throw new Error('Owned packaged network diagnostic capability/binding refused.')
+
+  const mainMetric = app.getAppMetrics().find(metric => metric.pid === process.pid)
+  if (!mainMetric || Math.abs(mainMetric.creationTime - (request.startTicks! - 621355968000000000) / 10000) > 1) {
+    throw new Error('Owned packaged network diagnostic process lifetime refused.')
+  }
+  const url = `https://api.github.com/?karaoke-isolation=${request.nonce}`
+  const rendererUrl = `${url}&renderer=1`
+  const script = `fetch(${JSON.stringify(rendererUrl)},{credentials:"omit",cache:"no-store",redirect:"error"}).then(r=>r.arrayBuffer()).catch(()=>{})`
+  const scriptHash = createHash('sha256').update(script).digest('base64')
+  const csp = `default-src 'none'; connect-src https://api.github.com/; script-src 'sha256-${scriptHash}'; base-uri 'none'; form-action 'none'`
+  const documentUrl = `data:text/html;charset=utf-8,${encodeURIComponent(`<meta http-equiv="Content-Security-Policy" content="${csp}"><title>Owned network diagnostic ${request.nonce}</title><script>${script}</script>`)}`
+  const receipt: {
+    kind: string; url: string; nonce: string; csp: string; documentUrl: string
+    binding: Record<string, unknown>; attempts: Array<Record<string, unknown>>
+    rendererRequest?: Record<string, unknown>; resource?: Record<string, unknown>
+    error?: string; cleanup: Record<string, unknown>
+  } = {
+    kind: 'owned-packaged-network-diagnostic', url, nonce: request.nonce!, csp, documentUrl,
+    binding: { pid: process.pid, startTicks: request.startTicks, processCreationTime: mainMetric.creationTime,
+      profile: app.getPath('userData'), program: process.execPath, packageFullName: request.packageFullName },
+    attempts: [], cleanup: { destroyed: false, sessionCleared: false },
+  }
+  let view: WebContentsView | undefined
+  let diagnosticSession: Electron.Session | undefined
+  let executableStream: ReturnType<typeof createReadStream> | undefined
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const bounded = <T>(work: Promise<T>, milliseconds: number) => new Promise<T>((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error('Owned diagnostic cleanup timed out.')), milliseconds)
+    work.then(resolve, reject).finally(() => clearTimeout(timeout))
+  })
+  ownedNetworkProbeActive = true
+  ownedNetworkProbeNonces.add(request.nonce!)
+  try {
+    const work = async () => {
+      const hash = createHash('sha256')
+      executableStream = createReadStream(process.execPath)
+      for await (const chunk of executableStream) hash.update(chunk)
+      receipt.binding.programSha256 = hash.digest('hex')
+      if (receipt.error) throw new Error(receipt.error)
+      diagnosticSession = session.fromPartition(`owned-network-${request.nonce}`, { cache: false })
+      diagnosticSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false))
+      diagnosticSession.setPermissionCheckHandler(() => false)
+      diagnosticSession.setDevicePermissionHandler(() => false)
+      diagnosticSession.on('will-download', event => event.preventDefault())
+      view = new WebContentsView({ webPreferences: {
+        session: diagnosticSession, sandbox: true, contextIsolation: true, nodeIntegration: false,
+        nodeIntegrationInWorker: false, nodeIntegrationInSubFrames: false, webSecurity: true,
+        webviewTag: false, devTools: false, backgroundThrottling: false,
+      } })
+      const contents = view.webContents
+      receipt.binding.webContentsId = contents.id
+      diagnosticSession.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, (details, callback) =>
+        callback({ cancel: details.url !== 'about:blank' && (details.webContentsId !== contents.id
+          || (details.url !== rendererUrl && details.url !== documentUrl)) }))
+      contents.setWindowOpenHandler(() => ({ action: 'deny' }))
+      contents.on('will-navigate', event => event.preventDefault())
+      contents.on('will-attach-webview', event => event.preventDefault())
+      contents.on('login', event => event.preventDefault())
+      const call = async (method: string, params: Record<string, unknown> = {}) => {
+        const attempt: Record<string, unknown> = { method, params, startedAt: new Date().toISOString() }
+        receipt.attempts.push(attempt)
+        try {
+          const answer = await contents.debugger.sendCommand(method, params)
+          if (method === 'Target.getTargetInfo' || method === 'Page.getFrameTree') attempt.result = answer
+          attempt.completedAt = new Date().toISOString()
+          return answer
+        } catch (error) {
+          attempt.error = String(error)
+          throw error
+        }
+      }
+      await contents.loadURL('about:blank')
+      contents.debugger.attach('1.3')
+      const rendererCompleted = new Promise<void>((resolve, reject) => {
+        contents.once('destroyed', () => reject(new Error('Owned diagnostic closed before renderer completion.')))
+        contents.debugger.on('message', (_event, method, params) => {
+          if (method === 'Network.requestWillBeSent' && params.request.url === rendererUrl) {
+            if (receipt.rendererRequest) { reject(new Error('Duplicate/redirected diagnostic renderer request.')); return }
+            receipt.rendererRequest = { requestId: params.requestId, frameId: params.frameId,
+              url: params.request.url, type: params.type, startedAt: new Date().toISOString() }
+          }
+          if (params.requestId !== receipt.rendererRequest?.requestId) return
+          if (method === 'Network.responseReceived') {
+            receipt.rendererRequest!.httpStatusCode = params.response.status
+            receipt.rendererRequest!.responseUrl = params.response.url
+          }
+          if (method === 'Network.loadingFinished' || method === 'Network.loadingFailed') {
+            Object.assign(receipt.rendererRequest!, { completedAt: new Date().toISOString(),
+              failed: method === 'Network.loadingFailed', errorText: params.errorText,
+              blockedReason: params.blockedReason, canceled: params.canceled })
+            resolve()
+          }
+        })
+      })
+      // Consume an early event rejection while loadURL is still pending.
+      void rendererCompleted.catch(() => {})
+      await call('Network.enable')
+      await contents.loadURL(documentUrl)
+      if (contents.getURL() !== documentUrl) throw new Error('Diagnostic document changed.')
+      const { targetInfo } = await call('Target.getTargetInfo')
+      const { frameTree } = await call('Page.getFrameTree')
+      if (targetInfo.type !== 'page' || targetInfo.url !== documentUrl || !targetInfo.targetId
+        || frameTree.frame.url !== documentUrl || !frameTree.frame.id || frameTree.childFrames?.length) {
+        throw new Error('Diagnostic target/frame ownership refused.')
+      }
+      const rendererPid = contents.getOSProcessId()
+      const renderer = app.getAppMetrics().find(metric => metric.pid === rendererPid)
+      if (!renderer || rendererPid <= 0 || renderer.type !== 'Tab') throw new Error('Diagnostic renderer identity unavailable.')
+      Object.assign(receipt.binding, { targetId: targetInfo.targetId, frameId: frameTree.frame.id,
+        rendererPid, rendererCreationTime: renderer.creationTime })
+      await rendererCompleted
+      const rendererRequest = receipt.rendererRequest!
+      if (!rendererRequest.requestId || rendererRequest.frameId !== frameTree.frame.id
+        || rendererRequest.type !== 'Fetch'
+        || !((rendererRequest.failed === false && rendererRequest.httpStatusCode === 200 && rendererRequest.responseUrl === rendererUrl)
+          || (rendererRequest.failed === true && rendererRequest.errorText === 'net::ERR_NETWORK_ACCESS_DENIED'
+            && !rendererRequest.blockedReason && !rendererRequest.canceled))) {
+        throw new Error('Actual owned renderer request did not measure HTTP200 or exact network access denial.')
+      }
+      // This raw numeric result corroborates, never replaces, the actual renderer request.
+      const { resource } = await call('Network.loadNetworkResource', {
+        frameId: frameTree.frame.id, url, options: { disableCache: true, includeCredentials: false },
+      })
+      receipt.resource = resource
+      if (resource.stream) await call('IO.close', { handle: resource.stream })
+      if (contents.getOSProcessId() !== rendererPid || contents.getURL() !== documentUrl
+        || mainWindow?.webContents.getURL() !== 'karaoke://app/index.html') throw new Error('Diagnostic process/document changed.')
+    }
+    await Promise.race([work(), new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => {
+        receipt.error = 'Owned packaged network diagnostic timed out.'
+        executableStream?.destroy()
+        view?.webContents.close({ waitForBeforeUnload: false })
+        reject(new Error(receipt.error))
+      }, 20000)
+    })])
+  } catch (error) {
+    receipt.error = String(error)
+  } finally {
+    if (timer) clearTimeout(timer)
+    executableStream?.destroy()
+    try {
+      if (view && !view.webContents.isDestroyed()) {
+        if (view.webContents.debugger.isAttached()) view.webContents.debugger.detach()
+        const destroyed = new Promise<void>(resolve => view!.webContents.once('destroyed', () => resolve()))
+        view.webContents.close({ waitForBeforeUnload: false })
+        await bounded(destroyed, 5000)
+      }
+      receipt.cleanup.destroyed = !!view?.webContents.isDestroyed()
+      if (diagnosticSession) {
+        await bounded(Promise.all([diagnosticSession.closeAllConnections(),
+          diagnosticSession.clearStorageData(), diagnosticSession.clearCache()]), 5000)
+        diagnosticSession.webRequest.onBeforeRequest(null)
+        receipt.cleanup.sessionCleared = true
+      }
+    } catch (error) {
+      receipt.cleanup.error = String(error)
+    } finally {
+      ownedNetworkProbeActive = receipt.cleanup.destroyed !== true || receipt.cleanup.sessionCleared !== true
+    }
+  }
+  return receipt
+}
+
 async function handleAutomation(command: AutomationCommand) {
   switch (command.action) {
+    case 'owned-network-probe':
+      return probeOwnedPackagedNetwork(command.value)
     case 'status':
       {
         const playback = rendererPlaybackStatus

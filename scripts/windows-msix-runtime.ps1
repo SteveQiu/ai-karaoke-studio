@@ -213,7 +213,8 @@ function Stop-App {
 }
 function Start-App([switch]$Restart) {
   $env:KARAOKE_AUTOMATION_PIPE = $msixPipe
-  $arguments = "--user-data-dir=`"$profile`" --enable-private-automation --remote-debugging-address=127.0.0.1 --remote-debugging-port=0"
+  $env:KARAOKE_NETWORK_PROBE_CAPABILITY = ([guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N'))
+  $arguments = "--user-data-dir=`"$profile`" --enable-private-automation --enable-owned-network-probe --owned-network-probe-capability=$env:KARAOKE_NETWORK_PROBE_CAPABILITY --owned-network-probe-package=$($script:installed.PackageFullName) --remote-debugging-address=127.0.0.1 --remote-debugging-port=0"
   $activation = "$($script:installed.PackageFamilyName)!$($pkg.build.appx.applicationId)"
   $script:app = [PackageIdentity]::Activate($activation, $arguments)
   $null = $script:app.Handle
@@ -552,10 +553,24 @@ $result | ConvertTo-Json -Compress
 function Probe-PackagedApp {
   if (!$app -or $app.HasExited -or $app.StartTime.ToUniversalTime().Ticks -ne $appStart -or
       $app.Path -ine $installedExecutable) { throw 'Packaged network probe process identity changed.' }
-  $answer = node scripts\capture-release-ui.mjs $profile --network-probe
-  if ($LASTEXITCODE -ne 0) { throw 'Exact packaged-app network probe failed/incomplete.' }
+  $expected = @{ nonce = [guid]::NewGuid().ToString(); pid = $app.Id; startTicks = $appStart
+    program = $app.Path; profile = $profile; packageFullName = $installed.PackageFullName
+    programSha256 = (Get-FileHash $app.Path).Hash.ToLowerInvariant() }
+  $attempt = @{ expected = $expected; startedAt = [DateTime]::UtcNow.ToString('o') }
+  if (!$evidence.observations.offline.ContainsKey('packagedProbeAttempts')) { $evidence.observations.offline.packagedProbeAttempts = @() }
+  $evidence.observations.offline.packagedProbeAttempts += @($attempt)
+  $answer = node scripts\capture-release-ui.mjs $profile --network-probe ($expected | ConvertTo-Json -Compress)
+  $probeExit = $LASTEXITCODE
+  $attempt.stdout = $answer
+  $attempt.completedAt = [DateTime]::UtcNow.ToString('o')
+  $attempt.exitCode = $probeExit
+  if ($probeExit -ne 0) { throw 'Exact packaged-app network probe failed/incomplete; owned attempt retained.' }
+  if ($app.HasExited -or $app.StartTime.ToUniversalTime().Ticks -ne $appStart -or $app.Path -ine $installedExecutable) {
+    throw 'Packaged process changed during owned diagnostic.'
+  }
   return @{ measuredAt = [DateTime]::UtcNow.ToString('o'); pid = $app.Id; startTicks = $appStart; program = $app.Path
-    packageFullName = $installed.PackageFullName; result = ($answer | ConvertFrom-Json) }
+    packageFullName = $installed.PackageFullName; profile = $profile; programSha256 = $expected.programSha256
+    result = ($answer | ConvertFrom-Json) }
 }
 function Measure-FinalIsolation([string]$Address) {
   $offline = $evidence.observations.offline
