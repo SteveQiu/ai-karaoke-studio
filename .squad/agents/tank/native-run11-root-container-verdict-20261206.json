@@ -1,0 +1,74 @@
+{
+  "kind": "karaoke-independent-native-runtime-diagnostic",
+  "reviewer": {"identity":"Tank","role":"independent-release-reviewer"},
+  "verdict": "REJECT INSTALLED ACCEPTANCE",
+  "status": "incomplete-runtime-confirmed",
+  "createdAt": "2026-12-06T21:06:55.0359067Z",
+  "runId": "47697761868",
+  "jobId": "146234577466",
+  "runAttempt": 1,
+  "sourceCommit": "8f688862734eb43945de7991836687b5e2a35241",
+  "sourceApprovalCommit": "e202913515f8c87523c33b3aed0f4b1a3d181dd2",
+  "archive": {
+    "path":"qa/delivery-1.0.0/run-47697761868/runtime.zip",
+    "bytes":8054201,
+    "sha256":"1f2df63aabe7ee1a07c8da6d4da2deea44dd80b753dfdbaf12fbe7b79fc708f0",
+    "independentlyMatchedOriginalFiles":91,
+    "method":"Python zipfile complete-byte digest and each91 original entry hash/size matched restored root, no extraction or evidence mutation."
+  },
+  "jobLog": {"bytes":108997,"sha256":"af4d291e1066a9c3c5415e5aa2eee0e2e206e72ad23c224fba862aaaff5757dc"},
+  "rawReports": {
+    "exeSha256":"c96e3f119434c8aa983f21a562eca3a03d3ac90f705fc663ad2068bce813c41b",
+    "msixSha256":"6decc8969b254c56af9ca387c7ec9c88f1f914a773d3e48a48f834ae336ba12a",
+    "parentJournalSha256":"6ae66e0501113c2939f772fd5d8f8637d33471a300656fedb1ef5a5c26e3e3fe",
+    "watchdogJournalSha256":"e9eec88e96f7afef368f533b71509aef87ade23b048f2d784cd4e44894150578",
+    "watchdogSha256":"183d5e3a95e35f531e107c69e8fb9ebca7b44e1af6a5ef3a7fa777538a55565e"
+  },
+  "originalStatuses": {
+    "exe":"incomplete",
+    "msix":"incomplete",
+    "exeChecks":{"binding":"measured","silentInstall":"measured","arpAndBundleware":"measured","payloadParity":"measured","renderedUi":"measured","msixInstalledRuntime":"failed","quietUninstall":"measured","uninstallArpAndRetention":"measured"},
+    "msixChecks":{"binding":"measured","msixOffline":"failed","packageScopeContract":"measured","msixInstall":"measured","msixUninstall":"failed","msixIsolationCleanup":"measured","developmentCertificateCleanup":"measured"},
+    "rawCountMeaning":"12 measured,3 failed present statuses;4 mandatory MSIX checks omitted. This is raw observation inventory, not an acceptance score.",
+    "omittedRequiredMsixChecks":["msixRenderedUi","msixRestartPersistence","exeMsixCoexistence","separateDataLocations"]
+  },
+  "independentlyVerifiedMeasuredEvidence": [
+    "EXE native install/uninstall/ARP/retention source-gated measurements complete;553 recorded payload files, rendered DOM/status and actual screenshot inspected showing Karaoke Studio Song Library. These are preserved partial measurements, not independently accepted final candidate bytes.",
+    "MSIX native5.1 operations Query/Install/Query/Remove/Query are process/hash/lifetime bound;553 payload matches recorded. Installation completed20:47:07.3678664Z. Native removal/query and EXE-visible guard executed before missing sentinel caused overall msixUninstall failure.",
+    "Real original install-host positive connected=true and negative connected=false, socketError AccessDenied, numeric nativeErrorCode10013 at20:46:41.3702914Z; same actual WindowsPowerShell5.1 executable hash38f4384643b3fa0de714d2367b712c2e0fa1c89e2cfd131ae6b831ad962b1033, exact140.82.113.5:443. Final native denial unexecuted.",
+    "Package-scope contract status verified,4 exact disabled-rule readbacks:omitted Package/null and explicit packageSID across PersistentStore/ActiveStore, each filter count1.16 owned target definitions; app-phase targets not yet armed when positive caller failed.",
+    "Watchdog restored=true, reason=requested, errors empty;6 real GitHub control/liveness samples HTTP200/in_progress with established runner transports.2 parent control snapshots retained.16 targets have zero counts in both stores;32 parent-final and32 watchdog-final absence records verified. All comparison/readError/differingField arrays empty.",
+    "6 firewall-profile cleanup readbacks preserve original Domain/Private/Public Enabled=True. msixIsolationCleanup measured implies strict parent task-absence check passed; no separate task-removal receipt claimed. QA userData/profile directories are intentionally retained raw evidence, not claimed removed.",
+    "developmentCertificateCleanup measured after exact MSIX hash/size immutability guard:strict ownership receipt, public trust-store removal and CurrentUser/My DeleteKey/source-gated absence checks. Separate CI certificate cleanup step successful. Independent private-key file census unavailable, not invented."
+  ],
+  "confirmedPrimaryFailure": {
+    "at":"2026-12-06T20:47:20.2740255Z",
+    "location":"capture-release-ui.mjs:127 / release-target-policy.mjs:91",
+    "actualAttempt":{"pid":6580,"profile":"D:\\a\\ai-karaoke-studio\\ai-karaoke-studio\\qa\\runtime-47697761868-1\\msix\\network-positive-profile","qaRoot":"D:\\a\\ai-karaoke-studio\\ai-karaoke-studio\\qa","exitCode":1,"stdout":null},
+    "cause":"Actual expected.qaRoot is repository qa container itself; unchanged assertQaPath requires strict descendant and rejects relative qa before private transport. Not cwd/source mismatch. Earlier exact reviewer-bound caller bytes prove call preceded Link positive-IO repair.",
+    "unexecuted":["owned renderer/numericHTTP200","initial renderer/numeric-138","final renderer/numeric-138/native10013","actual Chromium IO stream/census/close/readback cleanup","complete MSIX UI/restart/persistence/coexistence/separate-data gates"],
+    "retentionError":"msix-retention-sentinel.txt not found after cleanup removal/query. Source creates this sentinel only after failed positive probe and later full checks; uninitialized sentinel is downstream incomplete measurement, not evidence of lost initialized retained data."
+  },
+  "originalCandidateMeasurementBindings": {
+    "exeBytes":467284827,
+    "exeSha256":"e9cd18047adcb41787717b792ff767bf581d1714ed282ffc3c02081f39798ee2",
+    "msixBytes":500765808,
+    "msixSha256":"31e601d4db7d908e6579429dd0b8c7854028461fb3375fef147d867320e2bda7",
+    "provenanceSha256":"6486d65fed828cf79bf6fa27a4d0b8d20094c7fdc617cba7f8a7e6df8ecf2bec",
+    "sourceApprovalSha256":"a7efd540b1308db0ffd60d2fb009b8a38dee1ef9a50cbbd6af4406aceec81f98",
+    "meaning":"Original runtime/job bindings agree, not current full candidate file readback.2.2GB candidate not downloaded, so no package structure/signature/full-file acceptance."
+  },
+  "independentValidation": {
+    "script":"qa/tank-run11-raw-check.mjs",
+    "report":"qa/tank-run11-raw-check.json",
+    "reportSha256":"3233d63fea3461f3aeb7d1d6fc6b5566f20d37ab9a0b1c5b57c857836ac25f9a",
+    "originalEvidenceModified":false,
+    "nativeOperationsExecutedLocally":false
+  },
+  "ownership":"Pre-Link Dozer-owned container/artifact API integration; Dozer already excluded. Link's bounded positive-IO source delta did not introduce call and remains eligible. Current two-path repair separately APPROVED source-only; no fresh runtime inferred.",
+  "disclosures":"Historical unknown framework/tool scratch and contact retractions preserved. Two current attempted JSON summaries overflowed automatically into framework temp files1796590984550-copilot-tool-output-35664-f8d3dcf8-dcc9-41ab-b65b-a7c63cb99aae.txt and1796590993926-copilot-tool-output-35664-e1df3850-f96e-4144-b2be-aa60b4d48f38.txt. Neither opened/moved/deleted; outside-root placement is unverified, not a root-QA pass. Subsequent reads explicitly bounded.",
+  "installedAcceptance":"NOT ISSUED",
+  "promotion":"BLOCKED",
+  "storeReadiness":"NOT VERIFIED; disposable development signing is not public trust",
+  "nextRequirement":"Fresh source-bound disposable full run and independent exact-byte/raw acceptance after current root-container repair; cannot reuse failed candidate or observations as complete acceptance."
+}

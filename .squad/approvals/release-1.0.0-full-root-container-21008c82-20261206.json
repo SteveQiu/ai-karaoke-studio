@@ -1,0 +1,34 @@
+{
+  "schemaVersion":3,
+  "kind":"karaoke-release-approval",
+  "reviewer":{"identity":"Tank","role":"independent-release-reviewer"},
+  "verdict":"APPROVE",
+  "packageVersion":"1.0.0",
+  "msixVersion":"1.0.0.0",
+  "target":"full",
+  "branch":"main",
+  "targetCommit":"21008c82888251ebab9750de29f6e8fdfd0a4781",
+  "source":{"sha256":"3ef28dfd0b16d6bf6574eb8db23e9b4a0b3abcab75dd4e7cc6956b262f8c1887","fileCount":97},
+  "evidence":[
+    {
+      "name":"independent-root-container-source-review",
+      "path":".squad/agents/tank/source-review-1.0.0-root-container-precommit-20261206.json",
+      "sha256":"3215a35fe4021a76b4e304d5cf36be4c072d4487afc081d36e040eca040c10ef",
+      "status":"passed",
+      "passed":4,
+      "total":4,
+      "createdAt":"2026-12-06T21:00:31.186Z"
+    },
+    {
+      "name":"actual-committed-root-container-and-full-policy-binding",
+      "path":".squad/agents/tank/source-review-1.0.0-root-container-bound-21008c82-20261206.json",
+      "sha256":"ac3d67c97ab87cbf00c45787b617d97f2ba05cfddf9085bdded657e62d057948",
+      "status":"passed",
+      "passed":3,
+      "total":3,
+      "createdAt":"2026-12-06T21:07:38.561Z"
+    }
+  ],
+  "createdAt":"2026-12-06T21:08:16.1566438Z",
+  "expiresAt":"2026-12-07T21:08:16.1566438Z"
+}

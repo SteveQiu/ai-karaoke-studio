@@ -1,0 +1,49 @@
+{
+  "kind":"karaoke-release-evidence",
+  "scope":"exact-committed-root-container-source-authorization-only",
+  "reviewer":{"identity":"Tank","role":"independent-release-reviewer"},
+  "verdict":"APPROVE",
+  "status":"passed",
+  "passed":3,
+  "total":3,
+  "createdAt":"2026-12-06T21:07:38.561Z",
+  "sourceCommit":"21008c82888251ebab9750de29f6e8fdfd0a4781",
+  "sourceParent":"e202913515f8c87523c33b3aed0f4b1a3d181dd2",
+  "branch":"main",
+  "target":"full",
+  "packageVersion":"1.0.0",
+  "msixVersion":"1.0.0.0",
+  "source":{"sha256":"3ef28dfd0b16d6bf6574eb8db23e9b4a0b3abcab75dd4e7cc6956b262f8c1887","fileCount":97},
+  "checks":[
+    {
+      "name":"actual-two-committed-blobs-and-immutable-review-copy",
+      "status":"passed",
+      "observation":"Actual appsource21008c82 is immediate child ofe2029135 and changes exactly2 reviewed source paths. Both Git LF blobs and physical checkout bytes/hashes match independent APPROVE report. Original ignored qa-container process report remains unchanged; exact byte copy to authorized unignored root-container process path has same3215a35f SHA256 and claims. No ignore exceptions or force-add."
+    },
+    {
+      "name":"complete-protected-snapshot-and-reserved-full-policy",
+      "status":"passed",
+      "observation":"Canonical snapshotProtectedCommit/snapshotProtectedSources match actual97-file source aggregate3ef28dfd0b16d6bf6574eb8db23e9b4a0b3abcab75dd4e7cc6956b262f8c1887. Parent97-file path set unchanged; only capture-release-ui.mjs and release-target-policy.mjs differ, remaining95 protected files identical. readPackageMetadata package/lock1.0.0 and read-only verifyWindowsInstallerPolicy(root,metadata.packageJson,{target:full}) pass. Reserved identity/publisher/display, schema3MSIX version and disposable development signing preserved."
+    },
+    {
+      "name":"independent-container-contract-review-and-real-evidence-boundary",
+      "status":"passed",
+      "observation":"Bound source-only9 actual caller/container tests plus7 independent actual-module Git failure boundaries. Purpose-specific exact canonical Windows cwd/module/Git-root qa container check replaces incorrect strict-artifact root call; artifact API remains byte-identical. All IO/numeric/raw/CSP/private capability/PID/package/profile/lifetime/output/cleanup guards and main/runtime/verifier/parser/transport files unchanged. Complete original run11 archive/raw diagnostic independently reviewed and REJECTED installed acceptance; preserved partial native10013/scope/install/cleanup measurements do not authorize final promotion or fresh installed claims."
+    }
+  ],
+  "committedFiles":[
+    {"path":"scripts/capture-release-ui.mjs","bytes":13037,"sha256":"402e8f4034744ced0bf7fbff9b3f5fd2902f5abc5dbcb3ac7426b00a04880877"},
+    {"path":"scripts/release-target-policy.mjs","bytes":6456,"sha256":"675ee8d0d2586a533f45e5c52f850d75b78cf4ab2d6867c31b7db1925eaaaf76"}
+  ],
+  "sourceReview":{"path":".squad/agents/tank/source-review-1.0.0-root-container-precommit-20261206.json","sha256":"3215a35fe4021a76b4e304d5cf36be4c072d4487afc081d36e040eca040c10ef","originalIgnoredCopyPreserved":true},
+  "historicalRawVerdict":{"path":".squad/agents/tank/native-run11-root-container-verdict-20261206.json","sha256":"2874cc386652ee5797bcac4161a085ceb7900331cfe9672deec36645655f263f","meaning":"Failed/incomplete original runtime diagnostic only; not passed envelope evidence or installed acceptance."},
+  "reservedIdentity":{"name":"SteDeveloper.KaraokeStudiofrommp3","publisher":"CN=41A33F4A-C0EF-4249-830F-F0F0A7EE9122","publisherDisplayName":"SteDeveloper","signing":"disposable-development-self-signed","publicTrustClaim":false},
+  "validation":"node qa\\tank-root-container-binding.mjs independently checks actual blobs/physical bytes/97 protected files/FULL installer policy/immutable byte copy. Run validateApproval(expectedHead,expectedSource,main,full) and assertFreshPackagingApproval on exact immutable4-metadata child before persistence and repeat after actual branch child. Native original91-file archive parity independently verified; no candidate package readback fabricated.",
+  "authorization":"Fresh schema3 FULL source approval authorizes genuine candidate creation and disposable Windows measurement only. Require actual canonical checkout cwd/module/Git root, PS>=7.5 lossless imports, real COM activated output/environment/session/cache readback, actual Chromium regular tempfile census BEFORE matching successful IO.close and empty-after bounded cleanup, renderer/numericHTTP200, original/final renderer-138 and native10013, all scopes/both-store/watchdog/runner/task/profile/certificate cleanup, complete paired EXE/MSIX lifecycle and exact-source/exact-file provenance. Independently accept fresh actual complete raw and same binaries before final promotion; no old failed/corrected/mock evidence substitute.",
+  "preservedDisclosures":"Old source/native rejections, excluded-owner lockouts and historical unknown scratch/contact disclosures unchanged. Current two automatic read-only JSON-summary overflows are disclosed in historical diagnostic, uninspected outside-root placement, not certified passes. No peer/excluded-author advice/nesting or native/system operation. Link remains eligible; source approval is not new installed acceptance.",
+  "pairedInstalledAcceptance":"NOT ISSUED",
+  "freshNativeEvidence":"UNEXECUTED",
+  "finalDelivery":"BLOCKED",
+  "websitePublication":"NOT REQUESTED / NOT VERIFIED",
+  "storeReadiness":"NOT VERIFIED"
+}

@@ -1,0 +1,98 @@
+{
+  "kind": "karaoke-release-evidence",
+  "scope": "independent-two-path-precommit-QA-container-contract-review-only",
+  "reviewer": {"identity":"Tank","role":"independent-release-reviewer"},
+  "createdAt": "2026-12-06T21:00:31.186Z",
+  "verdict": "APPROVE",
+  "status": "passed",
+  "passed": 4,
+  "total": 4,
+  "baselineCommit": "e202913515f8c87523c33b3aed0f4b1a3d181dd2",
+  "sourceCommit": null,
+  "revisionOwner": "Link",
+  "temporaryRoleUserAuthorized": true,
+  "target": "full",
+  "packageVersion": "1.0.0",
+  "msixVersion": "1.0.0.0",
+  "reviewedFiles": [
+    {
+      "path":"scripts/capture-release-ui.mjs",
+      "physicalBytes":13037,
+      "physicalSha256":"402e8f4034744ced0bf7fbff9b3f5fd2902f5abc5dbcb3ac7426b00a04880877",
+      "lfBytes":13037,
+      "lfSha256":"402e8f4034744ced0bf7fbff9b3f5fd2902f5abc5dbcb3ac7426b00a04880877"
+    },
+    {
+      "path":"scripts/release-target-policy.mjs",
+      "physicalBytes":6456,
+      "physicalSha256":"675ee8d0d2586a533f45e5c52f850d75b78cf4ab2d6867c31b7db1925eaaaf76",
+      "lfBytes":6456,
+      "lfSha256":"675ee8d0d2586a533f45e5c52f850d75b78cf4ab2d6867c31b7db1925eaaaf76"
+    }
+  ],
+  "checks": [
+    {
+      "name":"purpose-specific-container-with-unchanged-strict-artifact-permissions",
+      "status":"passed",
+      "observation":"Read complete two-path diff and guard. New assertQaContainer permits only canonical absolute normal Windows drive path equal to actual process cwd, module source root and Git top-level, with target exactly root\\qa (basename literal qa), real existing directory ancestry/no links/reparse aliases, effective positive ignore and no tracked descendants. Caller validates this container separately, then retains strict assertQaPath for profile/port/output and all output children. No arbitrary root/cwd substitution or proxy-child artifact authorization. Existing strict artifact API body is byte-identical to committed baseline."
+    },
+    {
+      "name":"actual-caller-baseline-failure-and-repaired-boundary",
+      "status":"passed",
+      "observation":"Independently executed9 author cases redirected only into reviewer paths: actual committed pre-repair caller reproduces equal-container failure before transport; actual current caller passes real production container/filesystem/Git checks and reaches only mocked private transport. Mock failure remains exit2 with retained stdout/stderr; malformed response still fails diagnostic verification. Canonical real root accepted, strict equal-root artifact still rejected and real descendant profile/port/output paths accepted. Wrong/outside/prefix/parent/lookalike/case/trailing/relative/nested/drive/UNC/file/junction roots reject; wrong actual subprocess cwd rejects; outside/linked profiles and outputs reject before transport."
+    },
+    {
+      "name":"Git-boundary-errors-and-existing-proof-preservation",
+      "status":"passed",
+      "observation":"Added7 independent actual-production-module fault cases using real directory ancestry and mocked Git only:wrong repository top-level, repository nonzero/empty, ignore nonzero/negated, tracked QA file and spawn error all reject. Every Git spawn is asserted git with cwd equal canonical repository. Actual full caller diagnostic/output guard bodies match baseline exactly. Electron main, runtime, full verifier, parser and control transport physical/LF hashes independently match unchanged supplied bindings; no numeric/raw/IO/CSP/capability/PID/package/profile/lifetime/output/cleanup relaxation."
+    },
+    {
+      "name":"exact-source-syntax-and-local-QA-hygiene",
+      "status":"passed",
+      "observation":"Both changed physical/LF sizes and hashes match handoff. Both production mjs syntax checks pass.14 exact reviewer script/results/log/fixture/junction/child paths pass rootqa ignored/untracked preflight and handoff; no tracked QA or staged changes. Original authoritative run11 log, own diagnosis and Link source tests/results/handoff are unchanged. Only authorized source process metadata written; no implementation/index/history/native/system mutation."
+    }
+  ],
+  "commands": [
+    "node --experimental-vm-modules qa\\tank-qa-container-tests.mjs > qa\\tank-qa-container-tests.log",
+    "node --check scripts\\release-target-policy.mjs",
+    "node --check scripts\\capture-release-ui.mjs",
+    "git diff --check; git diff --cached --check",
+    "Exact per-path git check-ignore -v/git ls-files; git status --short; git diff --name-only; git diff --cached --name-only; git ls-files -- *[qQ][aA]* qa"
+  ],
+  "independentEvidence": {
+    "runner":"qa/tank-qa-container-tests.mjs",
+    "runnerSha256":"14273e75a214740cdf1f21cefcb680e79655a5063b0fd15b01ec4dd93286fabd",
+    "results":"qa/tank-qa-container-results.json",
+    "resultsSha256":"0bb8ed1ebaefb3c9bf5c3532e5933f275c2f18afed7339e8ecf9cb743f5cfa3f",
+    "logSha256":"4c726da649619fe0851d6e51680b703d4120c13f154b88c3be697febae8cccb7",
+    "focusedCases":9,
+    "independentGitFailureCases":7,
+    "method":"Hash-pinned actual author source test with only import/output-prefix redirection; actual production caller and policy functions, real owned Windows directory/file/junction fixtures and Git calls. Extra fault cases execute actual policy module with only Git responses mocked."
+  },
+  "preservedInputs": {
+    "linkHandoffSha256":"b916597cdacbfdec393a5f09080dda3812c8ce356b11f1f71179bada09d2de6e",
+    "linkTestsSha256":"17c7ff88b934080a2fc3124e1c2d091ab2c1377f31dfdef3926084c39b1e9591",
+    "linkResultsSha256":"16d3d26e1a956c76d6cc62ec3ae8958de5572e843a0502ca91b9a51d7c85c01d",
+    "run11DiagnosisSha256":"29e0a7df3a692155b1f58f8c0fd7016d868b4e47d814927371c713999d71150d",
+    "run11OriginalJobLogBytes":108997,
+    "run11OriginalJobLogSha256":"af4d291e1066a9c3c5415e5aa2eee0e2e206e72ad23c224fba862aaaff5757dc"
+  },
+  "remainingRealGates": [
+    "Coordinator commit exact2 approved source paths, followed by independent actual-blob/protected-snapshot binding and fresh schema3 immediate-child FULL approval. Prior source approval cannot authorize changed bytes.",
+    "Fresh disposable Windows run must use actual canonical checkout cwd/module/Git root and prove caller passes real container checks, not mock transport.",
+    "Fresh genuine COM/pinned Chromium regular stream/temp census before matching successful IO.close and empty-after bounded cleanup; positiveHTTP200/initial-final renderer-138/native10013 and complete paired EXE/MSIX lifecycle/scopes/both-store/profile/task/certificate/runner cleanup.",
+    "Independent acceptance of complete original fresh raw evidence and same actual package bytes, then unchanged-byte final promotion/result verification."
+  ],
+  "limitations": [
+    "SOURCE ONLY. No private native app, network request, installer/Appx/firewall/task/certificate/SYSTEM operation executed.",
+    "Mock private transport intentionally fails; reaching it establishes caller path contract only, not installed or Chromium IO acceptance.",
+    "Actual runnerD:\\a\\ai-karaoke-studio\\ai-karaoke-studio is source/log-bound context; local test is C:\\git\\ai-karaoke-studio, not a new remote runtime result.",
+    "Whole failed run47697761868 raw runtime verdict remains pending; no prior measured phase or cleanup status inferred from unavailable raw files.",
+    "Original rejection/approval/contact/scratch disclosures remain unchanged. No peer/excluded-author advice/nesting, dependencies, stage, commit, push, approval or promotion."
+  ],
+  "eligibility":{"Link":"eligible; bounded QA-container repair APPROVED","excludedRevisionOwners":["Switch","Neo","Apoc","Trinity","Cypher","Morpheus","Dozer"]},
+  "approvalIssued":false,
+  "installedAcceptance":"NOT ISSUED",
+  "finalDelivery":"BLOCKED pending fresh real acceptance and final-file verification",
+  "gitMutationPerformed":false
+}
