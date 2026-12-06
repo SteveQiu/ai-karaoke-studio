@@ -1,0 +1,114 @@
+{
+  "schemaVersion": 1,
+  "kind": "independent-source-precommit-review",
+  "reviewer": "Tank",
+  "reviewerRole": "independent-release-reviewer",
+  "reviewedAt": "2026-12-06T04:31:34.9441496Z",
+  "baselineCommit": "db990575dc003121f5667f1bd47af9355711ca37",
+  "target": "full",
+  "version": "1.0.0",
+  "msixVersion": "1.0.0.0",
+  "revisionAuthor": "Morpheus",
+  "verdict": "APPROVE",
+  "status": "passed",
+  "scope": "Source approval for a genuine disposable-Windows full candidate run; not committed-source approval, installed acceptance, final delivery, publication, or Store certification.",
+  "sourceCommit": null,
+  "findings": [],
+  "reviewedSources": [
+    {
+      "path": "scripts/windows-msix-runtime.ps1",
+      "bytes": 74320,
+      "sha256": "6d56ac44950dae23149b7b3db82bb92ce75a189ae2ea2a4409e51ec809d5f0c4",
+      "lfCanonicalBytes": 73193,
+      "lfCanonicalSha256": "99f2a4c4acdad33d6c577440d93221ffc1b7db848914b7086525f03b387ac242"
+    },
+    {
+      "path": "scripts/release-artifact-verification.mjs",
+      "bytes": 77337,
+      "sha256": "86bbc193b00f422c6044e27612d60af421056ed17aea46ea55b69da1b8a44883",
+      "lfCanonicalBytes": 77337,
+      "lfCanonicalSha256": "86bbc193b00f422c6044e27612d60af421056ed17aea46ea55b69da1b8a44883"
+    },
+    {
+      "path": "README.md",
+      "bytes": 61717,
+      "sha256": "df9e1488097becf161f59eb069a2a29cf3ace54bcb502780b0646aa00e5e560a",
+      "lfCanonicalBytes": 61717,
+      "lfCanonicalSha256": "df9e1488097becf161f59eb069a2a29cf3ace54bcb502780b0646aa00e5e560a"
+    }
+  ],
+  "reviewConclusions": [
+    "Explicit omitted/default-None intent requires a present declared CIM String with null value and no CLR type. Explicit SID intent requires the exact scalar manifest-derived SID, CIM String, and System.String CLR type. Missing, unrequested, unknown, wildcard, array, incorrectly typed, empty or null requested-SID values reject; no null-to-Any alias is introduced.",
+    "Both disabled target requests are captured in both stores before assertions. Existing exact rule/filter cardinalities, ownership, program/service/package targets, read-error rejection and durable diagnostics remain enforced.",
+    "All rule-removal call sites use the same owned removal helper, including injected SYSTEM watchdog definitions. Successful whole-store inventory reads in both stores establish before and after presence; duplicate, asymmetric, malformed, foreign or scope-mismatched inventories reject. Planned-disabled and operational-enabled rules use appropriate validation; both-already-absent success still requires positive before/after queries.",
+    "The coupled verifier requires the native intent contract, exact readback/store/target bindings and both-store cleanup receipts. Original and final packaged-app and native-host denial evidence remains mandatory, as do runner controls, watchdog restoration, source/artifact identity, provenance and certificate lifecycle gates.",
+    "README accurately distinguishes measured historical native readback from unexecuted new native rollback and installed acceptance."
+  ],
+  "nativeEvidenceSupport": {
+    "runId": "47544996190",
+    "archive": "qa/delivery-1.0.0/run-47544996190/runtime.zip",
+    "archiveBytes": 4927959,
+    "archiveSha256": "0bd7895e876e2d6a64a1878798a70789f5822e853cfdf9b12b74299e7c0f5f2f",
+    "journal": "qa/runtime-47544996190-1/msix/isolation-diagnostics.jsonl",
+    "journalSha256": "791c9380d8d89f22e0548e33458b52e4c1d13b67d3f16be5540b2f2862cbca40",
+    "stores": ["PersistentStore", "ActiveStore"],
+    "omittedObservation": "Present CIM String; null value; null CLR type; exactly one rule and each filter; no query errors.",
+    "requestedSidObservation": "Present CIM String/System.String; exact manifest-derived SID; exactly one rule and each filter; no query errors.",
+    "manifestDerivedSid": "S-1-15-2-2750245110-3989430542-501831052-3224174919-3755012639-2809567950-2624877719",
+    "interpretation": "Supports separate explicitly requested intent contracts, not wildcard equivalence. Historical run6 restoration failed under the deliberately unresolved old marker; it is not native cleanup acceptance for this revision."
+  },
+  "documentation": [
+    {
+      "url": "https://learn.microsoft.com/en-us/powershell/module/netsecurity/new-netfirewallrule?view=windowsserver2025-ps#-package",
+      "relevance": "Package is an optional String parameter with default None and no wildcard support; combined with actual omitted/requested-SID readbacks."
+    },
+    {
+      "url": "https://learn.microsoft.com/en-us/windows/win32/fwp/wmi/wfascimprov/msft-netapplicationfilter",
+      "relevance": "Package is a scalar read-only String/SID property. This does not independently document a general null-to-Any equivalence."
+    }
+  ],
+  "independentValidation": {
+    "nativeMutation": false,
+    "suiteExecution": "Original root-qa scripts executed in memory, redirecting only report/journal filename prefixes to tank-package-intent; author reports and immutable native evidence preserved.",
+    "powershell7": {
+      "passed": 86,
+      "failed": 0,
+      "report": "qa/tank-package-intent-ps7.json",
+      "sha256": "9cea20f9b5529c401a237d8bdb5c945b733cb7aa28bde815207f8f53f2a64b51"
+    },
+    "windowsPowerShell51": {
+      "passed": 86,
+      "failed": 0,
+      "report": "qa/tank-package-intent-ps51.json",
+      "sha256": "de784723abf4389448ad37c61af46ce99b209a15066009e6ff51bf7fc2493cf8"
+    },
+    "coupledVerifier": {
+      "passed": 66,
+      "failed": 0,
+      "report": "qa/tank-package-intent-verifier.json",
+      "sha256": "0af67f7f5ab7882793457e5b99e6e5f9835d5151a2b62fb09a346dc60427e28c",
+      "command": "node -e (in-memory execution of qa/morpheus-package-intent-verifier.cjs with output prefix redirected)"
+    },
+    "syntaxAndDiff": [
+      "PowerShell source and injected-watchdog AST assertions passed under both hosts.",
+      "node --check scripts/release-artifact-verification.mjs passed.",
+      "git diff --check and git diff --cached --check passed."
+    ],
+    "cleanupFixtures": "Mock-only receipts and failures; not native restoration evidence.",
+    "qaHygiene": "Exact input/output ignore and tracked-file preflight passed; reviewer outputs remain ignored, untracked root-qa artifacts."
+  },
+  "independenceDisclosure": {
+    "reviewerPeerContact": "None during this review; no nested delegation.",
+    "historicalAuthorIncident": "Morpheus previously broadcast status to locked actors despite a no-contact claim. Coordinator stopped broadcasts; acknowledgments were reported, with no incorporated advice/source. The historical violation remains disclosed and is not certified as a no-contact pass.",
+    "currentAuthorContact": "No new peer writes reported in this revision; not independently certified beyond supplied disclosure.",
+    "eligibleRevisionAuthor": "Morpheus remains eligible following successful diagnostic evidence and this source APPROVE.",
+    "excludedRevisionAuthors": ["Switch", "Neo", "Apoc", "Trinity", "Cypher"]
+  },
+  "limitationsAndNextGates": [
+    "Whole-store native inventory behavior, provider propagation/latency, watchdog cleanup duration within existing deadlines, and all omitted program/service scopes still require the next actual disposable-Windows run.",
+    "Next actual full run must retain four native contract readbacks and positive both-store removal receipts, exact program/service/SID filters, original and final target-bound denial observations, runner liveness and independent watchdog restoration.",
+    "Require verified zero owned rules in both stores, original profile restoration, owned scheduled-task removal and certificate/private-key cleanup; missing or failed evidence remains blocked.",
+    "Real signed paired packaging/readback and actual installation, rendered UI, persistence, coexistence, data isolation and uninstall evidence remain mandatory. No synthetic report or historical failed run may become installed acceptance.",
+    "Coordinator must first commit only the three reviewed source paths; Tank must then verify committed LF blobs/protected aggregate and issue a fresh dedicated approval-only child before remote dispatch."
+  ]
+}

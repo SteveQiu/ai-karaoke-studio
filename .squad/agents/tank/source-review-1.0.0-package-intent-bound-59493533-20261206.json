@@ -1,0 +1,86 @@
+{
+  "kind": "karaoke-release-evidence",
+  "scope": "exact-committed-package-intent-source-authorization-for-genuine-full-windows-run",
+  "reviewer": { "identity": "Tank", "role": "independent-release-reviewer" },
+  "verdict": "APPROVE",
+  "status": "passed",
+  "passed": 3,
+  "total": 3,
+  "createdAt": "2026-12-06T04:36:18.674Z",
+  "sourceCommit": "5949353337bf3e180807e8b662835d783265a5f9",
+  "sourceParent": "db990575dc003121f5667f1bd47af9355711ca37",
+  "branch": "main",
+  "packageVersion": "1.0.0",
+  "msixVersion": "1.0.0.0",
+  "target": "full",
+  "source": {
+    "sha256": "1643ffda41f744c69460405bc8cb496b4ea883aae6db9cef8e353af9731e69e9",
+    "fileCount": 96
+  },
+  "checks": [
+    {
+      "name": "actual-three-path-commit-and-independent-review-binding",
+      "status": "passed",
+      "observation": "Actual main HEAD has sole parent db990575dc003121f5667f1bd47af9355711ca37 and changes exactly README.md, scripts/release-artifact-verification.mjs and scripts/windows-msix-runtime.ps1. Actual committed LF bytes and physical checkout bytes independently match every hash/length in the unchanged prior Tank report, SHA256 182a47f44b17adfa111ac3fe542fc5b4c1df0d6b2c11234750a1ef5e465da0be. Index and implementation working tree were empty/clean before approval metadata creation."
+    },
+    {
+      "name": "canonical-protected-source-and-reserved-policy-verification",
+      "status": "passed",
+      "observation": "Production snapshotProtectedCommit and snapshotProtectedSources matched: 96 protected files, aggregate 1643ffda41f744c69460405bc8cb496b4ea883aae6db9cef8e353af9731e69e9. Complete parent/current inventories have identical paths; only the three independently reviewed files changed. Production readPackageMetadata and verifyWindowsInstallerPolicy(target full) passed read-only checks. Reserved MSIX identity/publisher/display, version 1.0.0, standalone EXE policy and disposable-development-self-signed mode remain exact. Separately verified the unchanged 36000-byte canonical Windows candidate workflow blob."
+    },
+    {
+      "name": "reviewed-intent-cleanup-and-mandatory-runtime-guard-preservation",
+      "status": "passed",
+      "observation": "Bound the actual reviewed implementation and 86 independently passed cases per PS7/native5.1 host plus 66 coupled-verifier cases. Explicit omitted/default-None requires present CIM String null/no CLR type; requested SID requires exact scalar CIM String/System.String SID. No null-to-Any alias, unknown/missing/array/wildcard/SID-null acceptance is introduced. All direct rule-removal paths, including injected SYSTEM watchdog helpers, use exact-owned before/after whole-store inventories in both stores, fail closed on query/count/scope errors and require positive final absence. Four native disabled readbacks and removal receipts are coupled to the verifier. Original/final actual app/native-host denials, runner controls, watchdog/profile/task cleanup, native Appx bridge, exact source/artifact binding, provenance, pre-hash isolated signing and certificate/private-key lifecycle remain mandatory. Synthetic cleanup fixtures are not native evidence."
+    }
+  ],
+  "committedFiles": [
+    {
+      "path": "scripts/windows-msix-runtime.ps1",
+      "bytes": 73193,
+      "sha256": "99f2a4c4acdad33d6c577440d93221ffc1b7db848914b7086525f03b387ac242"
+    },
+    {
+      "path": "scripts/release-artifact-verification.mjs",
+      "bytes": 77337,
+      "sha256": "86bbc193b00f422c6044e27612d60af421056ed17aea46ea55b69da1b8a44883"
+    },
+    {
+      "path": "README.md",
+      "bytes": 61717,
+      "sha256": "df9e1488097becf161f59eb069a2a29cf3ace54bcb502780b0646aa00e5e560a"
+    }
+  ],
+  "priorIndependentReview": {
+    "path": ".squad/agents/tank/source-review-1.0.0-package-intent-precommit-20261206.json",
+    "sha256": "182a47f44b17adfa111ac3fe542fc5b4c1df0d6b2c11234750a1ef5e465da0be",
+    "binding": "Unchanged process review committed alongside this bound evidence; its non-envelope schema is retained, not rewritten into a runtime or release-evidence claim."
+  },
+  "workflow": {
+    "path": ".github/workflows/windows-exe-candidate.yml",
+    "bytes": 36000,
+    "sha256": "4a799d8b5e7bdb5afff1a387d308f9ba7c26cd312928635ee96d9e9f105e9ccf",
+    "unchangedFromSourceParent": true
+  },
+  "reservedIdentity": {
+    "name": "SteDeveloper.KaraokeStudiofrommp3",
+    "publisher": "CN=41A33F4A-C0EF-4249-830F-F0F0A7EE9122",
+    "publisherDisplayName": "SteDeveloper",
+    "msixSigning": "disposable-development-self-signed",
+    "publiclyTrustedSignatureClaim": false
+  },
+  "independenceDisclosure": {
+    "status": "historical-contact-violation-preserved-not-a-no-contact-pass",
+    "basis": "Prior prohibited Morpheus status broadcast and coordinator intervention remain disclosed in the unchanged review. Acknowledgments were not treated as technical advice/source. No peer contact or nested delegation occurred in Tank's review or committed-source verification; supplied current author no-new-contact statement is not a private-conversation audit.",
+    "eligibleRevisionAuthor": "Morpheus",
+    "excludedRevisionAuthors": ["Switch", "Neo", "Apoc", "Trinity", "Cypher"]
+  },
+  "authorization": "Authorize fresh schema-3 paired EXE/MSIX candidate packaging and genuine disposable-Windows installed verification from this exact source. The measured run6 omitted/default-None versus exact-SID readbacks support this explicit intent model; they do not establish a general null/wildcard alias or native cleanup acceptance for the new implementation. Require four native contract readbacks, exact operational scopes, positive original/final target-bound denial observations, runner liveness, owned both-store removal receipts and independent watchdog/profile/task/certificate restoration. Retain all actual archives and journals even on failure. Final promotion/delivery still requires separately independently accepted exact-hash real installation/runtime/uninstall evidence. This source approval does not grant installed acceptance or Store/public-signature readiness.",
+  "nativeIntentModelSupport": "SUPPORTED BY HISTORICAL EXACT READBACKS AND OPTIONAL DEFAULT-NONE PARAMETER DOCUMENTATION",
+  "newNativeCleanupAcceptance": "UNEXECUTED",
+  "installedAcceptance": "UNEXECUTED",
+  "releaseIntegrity": "NOT VERIFIED",
+  "websitePublication": "NOT REQUESTED / NOT VERIFIED",
+  "storeSubmissionReadiness": "NOT VERIFIED",
+  "limitations": "Source binding and production read-only policy/snapshot verification only. No native rule enumeration/mutation, SYSTEM task, certificate, Appx, installer/uninstaller, signing/packaging/build, peer consultation, push or publication occurred. Native whole-store inventory behavior, provider propagation and cleanup timing under existing deadlines require the next actual hosted run. No runtime QA is committed."
+}
