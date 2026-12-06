@@ -530,11 +530,11 @@ try {
   if(!$task.Wait(8000)){throw 'Exact install-host probe timed out'}
   $result.connected=$client.Connected
 } catch {
-  $error=$_.Exception
-  while($error.InnerException){$error=$error.InnerException}
-  if($error -isnot [Net.Sockets.SocketException]){throw}
-  $result.socketError=$error.SocketErrorCode.ToString()
-  $result.nativeErrorCode=$error.NativeErrorCode
+  $probeException=$_.Exception
+  while($probeException.InnerException){$probeException=$probeException.InnerException}
+  if($probeException -isnot [Net.Sockets.SocketException]){throw}
+  $result.socketError=$probeException.SocketErrorCode.ToString()
+  $result.nativeErrorCode=$probeException.NativeErrorCode
 } finally {$client.Dispose()}
 $result.measuredAt=[DateTime]::UtcNow.ToString('o')
 $result | ConvertTo-Json -Compress
