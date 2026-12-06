@@ -1,0 +1,149 @@
+{
+  "kind": "karaoke-release-evidence",
+  "scope": "independent-six-path-precommit-source-review-only",
+  "reviewer": { "identity": "Tank", "role": "independent-release-reviewer" },
+  "verdict": "REJECT",
+  "status": "failed",
+  "passed": 4,
+  "total": 5,
+  "createdAt": "2026-12-06T16:40:46.5214277Z",
+  "baselineCommit": "9392e83146ae9662ce6b450522fdfd3c0f2881a8",
+  "sourceCommit": null,
+  "revisionOwner": "Dozer",
+  "temporaryRoleUserAuthorized": true,
+  "packageVersion": "1.0.0",
+  "msixVersion": "1.0.0.0",
+  "target": "full",
+  "reviewedFiles": [
+    {
+      "path": "scripts/release-json.ps1",
+      "physicalBytes": 1142,
+      "physicalSha256": "6a47ff99f7e2ab6746cb3dc7a19f611ad0e2711ab8007c4b7365aba5926ba72b",
+      "lfBytes": 1121,
+      "lfSha256": "002f0305c9f00049b68c0e7c559c9e6a89d5c771b92106b115a55241af7d4feb"
+    },
+    {
+      "path": "scripts/windows-msix-runtime.ps1",
+      "physicalBytes": 76931,
+      "physicalSha256": "74d4cc82fb9debbaf4d596be9193bdf165f1d7ef2eaf46bac0cfcd59943f483a",
+      "lfBytes": 75771,
+      "lfSha256": "dc6457321900e2d6e437005c6d6cbd91f40f52244a7012abf710511a157df3ce"
+    },
+    {
+      "path": ".github/workflows/windows-exe-candidate.yml",
+      "physicalBytes": 36173,
+      "physicalSha256": "c24a08ce96d12e5ed5b53b7d4f0989431387e5bbb5b681fd794478a80ea6911e",
+      "lfBytes": 36173,
+      "lfSha256": "c24a08ce96d12e5ed5b53b7d4f0989431387e5bbb5b681fd794478a80ea6911e"
+    },
+    {
+      "path": "electron/main.ts",
+      "physicalBytes": 126470,
+      "physicalSha256": "2a0496000764b1944a50fc978076cd65926c45c941f2fb488af3e3352810a2f7",
+      "lfBytes": 126470,
+      "lfSha256": "2a0496000764b1944a50fc978076cd65926c45c941f2fb488af3e3352810a2f7"
+    },
+    {
+      "path": "scripts/capture-release-ui.mjs",
+      "physicalBytes": 12285,
+      "physicalSha256": "77522fa4aaee54a6175ff2aafde84ed01b8b676752fbeb179b1b38b3fa82c757",
+      "lfBytes": 12285,
+      "lfSha256": "77522fa4aaee54a6175ff2aafde84ed01b8b676752fbeb179b1b38b3fa82c757"
+    },
+    {
+      "path": "scripts/release-artifact-verification.mjs",
+      "physicalBytes": 80543,
+      "physicalSha256": "d620dc8f4861a3ac2873f398131dea03b8a1d71198a9ea18b0297bd610d6e712",
+      "lfBytes": 80543,
+      "lfSha256": "d620dc8f4861a3ac2873f398131dea03b8a1d71198a9ea18b0297bd610d6e712"
+    }
+  ],
+  "checks": [
+    {
+      "name": "production-lossless-parser-and-import-boundaries",
+      "status": "passed",
+      "observation": "Read the full six-path diff, helper and actual generated watchdog/import fixtures. Module-qualified DateKind String/NoEnumerate/Depth100 parser refuses unsupported host, missing capability, empty or malformed input without normalization/fallback. Dot-source guard precedes runtime mutation; same definitions/guard precede watchdog owner import/arming. Runtime/workflow parent/nested receipt imports use the helper. Remaining native5.1 parse is only the constrained source-controlled Appx request DTO, not receipt evidence. New helper is genuine shared production automation under protected scripts, not a dependency on ignored QA."
+    },
+    {
+      "name": "independent-actual-source-lossless-replay-and-type-syntax-validation",
+      "status": "passed",
+      "observation": "Executed author harness independently with only reviewer output prefixes/absolute import base redirected:3 exact raw receipt replays;5 repeated watchdog serializations;5 workflow PowerShell AST snippets;7 top-level JSON cases;8 parser,7 canonical and9 output negatives;11 actual-source local mock activation/guard cases. PS7.7 and actual native5.1.26100.10068 behavior verified. Native5.1 receipt parser rejects while constrained DTO retains types. Both changed JavaScript parsers and Electron noEmit typecheck passed. Strict original raw equality remains present, old original evidence still rejects; new-output positives are explicitly synthetic."
+    },
+    {
+      "name": "pinned-native-output-routing-and-ownership-source-model",
+      "status": "passed",
+      "observation": "Pre-ready/private-packaged Windows activation ties exact qaRoot/profile/outputRoot/capability and pinned versions, sets own-process TMP/TEMP plus real Electron temp/userData/sessionData/crashDumps/cache, and reads back actual app/session/env values. Pinned Chromium source independently confirms DevToolsStreamFile uses base CreateTemporaryFile/GetTempDir/WindowsGetTempPath, not only Electron PathService. Electron default context uses DIR_SESSION_DATA; GetPath returns null for in-memory sessions. Caller/root/native main PID/start/exe/package/profile binding and canonical verifier matching remain. Actual inventories are bounded and directory/link/type guards plus before/after empty-temp checks fail closed when executed."
+    },
+    {
+      "name": "six-source-scope-immutability-and-production-security-preservation",
+      "status": "passed",
+      "observation": "Verified all six physical and LF sizes/hashes against supplied handoff. Index unchanged; no implementation edits by Tank. Production index CSP/hash unchanged; no preload/public automation/network endpoint/script authority relaxation. Initial/final renderer/numeric/native denial, package intent, both-store cleanup, runner/watchdog/task/certificate/source/payload gates are retained. Author reports and original failed run10 evidence/history preserved. Local replay/generated scripts are ignored/untracked rootqa, not shared automation dependencies."
+    },
+    {
+      "name": "mandatory-positive-IO-stream-and-actual-tempfile-proof",
+      "status": "failed",
+      "observation": "Independent counterexample: retain successful genuine-shaped rendererHTTP200 and numeric resource.success=true/httpStatusCode200, remove resource.stream and IO.close, set output.streamFiles=[] and recompute only the synthetic raw stdout to preserve exact equality. Both assertOwnedNetworkDiagnostic and the complete current assertFinalMsixDenial guard ACCEPT this missing-positive-file proof. Main also skips census/IO.close whenever resource.stream is absent. This is an incomplete/unsupported positive result for the pinned producer, not accepted installed evidence."
+    }
+  ],
+  "blockingFinding": {
+    "location": "scripts/capture-release-ui.mjs:assertOwnedDiagnosticOutput conditional resource.stream census; electron/main.ts:probeOwnedPackagedNetwork conditional resource.stream branch",
+    "severity": "mandatory-source-contract-omission",
+    "reason": "The explicitly required fresh positive Chromium IO/temp-file proof can be absent while outputContained/tempFilesRemoved are asserted and canonical FULL acceptance succeeds. Pinned Chromium140 NetworkHandler success branch unconditionally creates DevToolsStreamFile and sets the stream handle; success without it is unsupported/incomplete and must reject. Producer/client shape or missing evidence cannot make required census vacuous.",
+    "independentReproduction": {
+      "helperEdge": "qa/tank-lossless-output-edge.json",
+      "helperEdgeSha256": "405cc0c5387ae95aed784d68023af4cc5f46ffed27c668bbe11a7b7512fe8317",
+      "fullCanonicalEdge": "qa/tank-lossless-canonical-edge.json",
+      "fullCanonicalEdgeSha256": "0bdb348cfa9c1f9ca1a4a596bd791f5694a4b35ed4fdaa5ad29061959b8dc42c",
+      "result": "accepted",
+      "rawComparatorPreserved": true,
+      "originalEvidenceModified": false,
+      "scope": "Synthetic source-contract counterexample only, not a new runtime result or acceptance report."
+    },
+    "requiredRepair": "Fail closed on positive numeric success/HTTP200 unless stream is a nonempty string, its IO.close record/handle is exact, and actual regular temp-file census under the owned root is nonempty before closing. Enforce in producer and caller/canonical output validation, preserving all root/lifetime/version/raw equality/numeric denial guards. Keep legitimate negative-138 no-stream/empty-file results valid. Add focused missing-stream and wrong-type/empty-stream positives with raw equality maintained; do not relax containment or invent file evidence."
+  },
+  "authoritativeSourcesRead": [
+    "https://raw.githubusercontent.com/chromium/chromium/140.0.7339.249/content/browser/devtools/devtools_stream_file.cc",
+    "https://raw.githubusercontent.com/chromium/chromium/140.0.7339.249/base/files/file_util_win.cc",
+    "https://raw.githubusercontent.com/chromium/chromium/140.0.7339.249/content/browser/devtools/protocol/network_handler.cc",
+    "https://raw.githubusercontent.com/electron/electron/v38.8.6/shell/browser/electron_browser_context.cc",
+    "https://raw.githubusercontent.com/electron/electron/v38.8.6/shell/browser/api/electron_api_session.cc"
+  ],
+  "independentValidation": {
+    "command": "node qa\\tank-lossless-review.mjs > qa\\tank-lossless-tests.log",
+    "report": "qa/tank-lossless-report.json",
+    "reportSha256": "940f7adf0259cbe2d1f4b887b49550441da21a9354a9ce254d668ac887a0455a",
+    "providedSuiteResult": "passed-local-metadata-replay-not-acceptance",
+    "reviewerExtraCases": "helper and full canonical missing-positive-IO counterexamples expose guard omission",
+    "syntaxAndTypecheck": "both changed mjs node --check; Electron tsc --noEmit; PS7/native5.1 runtime/helper/generated watchdog/5 workflow snippets parsed",
+    "nativeMutation": false,
+    "newDependencies": false
+  },
+  "preservedInputs": {
+    "authorHandoffSha256": "5d4c80cc4007abb5756984c25938e1ee2bb080093f4162060440992f28825dc4",
+    "authorReportSha256": "e600010d4aba057756faa158e927c9d0dd68f1416a53e49540721eb4f4212557",
+    "authorLogSha256": "3578889cd8c00f3b27ea1bcbde273a66d2330d59e6d4a5a87d13918811ffa210",
+    "priorRun10VerdictSha256": "f73360f0b81174d4934b25795853f374cd9b45a6843a88b581d3cca9b563fd67",
+    "productionIndexSha256": "86f545664e64a4b2324eb189abcca9e5f3c5405e96c6215946b9ed24f001becd"
+  },
+  "eligibility": {
+    "Dozer": "excluded after this rejected source artifact; lossless parser fixes themselves passed but the latest integrated output-proof artifact is rejected",
+    "excludedRevisionOwners": ["Switch", "Neo", "Apoc", "Trinity", "Cypher", "Morpheus", "Dozer"],
+    "nextOwner": "Coordinator must authorize a different fresh independent temporary implementation owner outside excluded set; Tank/Mouse retain independent review/result verification."
+  },
+  "remainingRealGates": [
+    "Repair/review/source-commit/fresh approval before any new actual packaging.",
+    "Fresh disposable COM-activated app must expose its own real TMP/TEMP/Electron/default-session/cache versions and root readback before children/IO.",
+    "Positive renderer/numericHTTP200 must include real nonempty stream handle, regular temp-file census before matching IO.close and empty temp after bounded cleanup; originals cannot gain this proof retroactively.",
+    "Repeat all initial/final renderer-138/native10013, exact package/scopes/both-store/profile/task/certificate cleanup, controls/liveness and complete EXE/MSIX lifecycle with exact same fresh candidate bytes.",
+    "Independently verify actual fresh artifacts/source/signatures and complete original raw evidence, then dedicated schema1 installed acceptance before final artifact-only promotion."
+  ],
+  "disclosures": {
+    "historical": "Earlier excluded-author broadcast/retraction and unknown historical framework scratch remain unverified violations, not certified passes. Dozer role was user authorized; supplied no-excluded-contact statement is not a private-conversation audit. No Tank peer messages/nesting.",
+    "localQa": "Reviewer output paths were individually ignored/untracked/no-collision preflighted under rootqa; no implementation/index/old evidence changes. Fresh actual COM/Chromium output measurements are UNEXECUTED; source mocks are not native acceptance.",
+    "automaticToolOverflow": "One combined read-only diff response exceeded tool capacity and was automatically spilled outside the repository. That tool-generated file was not opened, relocated or deleted; its placement is not certified compliant. Subsequent source reads were split and bounded."
+  },
+  "approvalIssued": false,
+  "installedAcceptance": "NOT ISSUED",
+  "finalDelivery": "BLOCKED",
+  "gitMutationPerformed": false
+}

@@ -1,0 +1,150 @@
+{
+  "kind": "karaoke-release-evidence",
+  "scope": "independent-complete-candidate-and-original-runtime-review-not-installed-acceptance",
+  "reviewer": { "identity": "Tank", "role": "independent-release-reviewer" },
+  "verdict": "REJECT",
+  "status": "failed",
+  "createdAt": "2026-12-06T14:35:18.560Z",
+  "passed": 18,
+  "total": 22,
+  "runId": "47619176087",
+  "runAttempt": "1",
+  "jobId": "145986117072",
+  "sourceCommit": "d7f7b4abf1c0d2438aa9af5fa4aab931282e834d",
+  "sourceApprovalCommit": "9392e83146ae9662ce6b450522fdfd3c0f2881a8",
+  "sourceApprovalSha256": "b264128e748aefede2a8cf887495398b9cb1c2e43a4cb812a1a762366ef6b9ad",
+  "protectedSourceSha256": "4534e35aa94c1292a03a2b55241fe929840eca18204b198606efe911e2a2d9b9",
+  "protectedFileCount": 96,
+  "packageVersion": "1.0.0",
+  "target": "full",
+  "timeline": {
+    "jobStartedAt": "2026-12-06T06:41:39Z",
+    "jobCompletedAt": "2026-12-06T07:02:55Z",
+    "installedRuntimeStartedAt": "2026-12-06T06:59:11Z",
+    "installedRuntimeCompletedAt": "2026-12-06T07:02:27Z",
+    "interpretation": "About21 minutes actual worker execution, not8 hours. Job success and retained complete observations are not independent installed acceptance."
+  },
+  "primaryEvidence": {
+    "runtimeArchive": {
+      "path": "qa/delivery-1.0.0/run-47619176087/runtime.zip",
+      "bytes": 11163035,
+      "sha256": "29b87017aeec4c5646ed19833cc48a139ab88156e45a1c8b69aec6fa9891fdaa",
+      "originalFilesIndependentlyMatched": 135
+    },
+    "candidateArchive": {
+      "path": "qa/delivery-1.0.0/run-47619176087/candidate.zip",
+      "bytes": 2248299027,
+      "sha256": "6c6ae29625f7d108f46e5a937d9c012a98ada01ac7dbbc483ae4f24e579c9a8f",
+      "originalFilesIndependentlyMatched": 576
+    },
+    "jobLogSha256": "400d9d41c734d58f00f4f40d3565bda5809542bc47c038370214f0e6edbf5538",
+    "rootObservationsSha256": "1eb84ff79ac99eac50612cc9859b50d83208e2cdee24eacf782a30b1a7429e72",
+    "msixObservationsSha256": "fb9bd2cbbff3631ec55604b6d4e362f6e30cbd3718b5b6054d78b074276906ec",
+    "watchdogSha256": "0462e1add5a007b9b91181b85b0e6ec9536a9f5e8579f94fe0e7046cb65c0a35",
+    "ownerSha256": "65ddd45bcde9ce96df4c8793c02e6ae517b8176670a01b43a45bd565901d04b9",
+    "provenanceSha256": "ef343172daea4ce5425e8ee6f0af003293bc175446ff3ef758f3a77d28d20a63"
+  },
+  "actualArtifactsIndependentlyMatchedToOriginalRuntime": [
+    {
+      "path": "qa/.release-staging-1190ba226456bd5a99941c9c/Karaoke Studio-Setup-1.0.0.exe",
+      "bytes": 467281459,
+      "sha256": "9d3fbef114e8534b59b706c036c9001dac858c6e4de70b850954a6fd3913f2e8",
+      "signing": "NotSigned"
+    },
+    {
+      "path": "qa/.release-staging-1190ba226456bd5a99941c9c/Karaoke Studio-Setup-1.0.0.msix",
+      "bytes": 500760545,
+      "sha256": "c9e5bbc18b3a2f39a9dd87a3bb274827de76b17eb93891dfd6f281501d63a8d8",
+      "signing": "disposable-development-self-signed"
+    }
+  ],
+  "candidateReadback": {
+    "status": "passed",
+    "command": "verifyCandidateRelease({root:process.cwd(),releaseDir:'qa\\\\.release-staging-1190ba226456bd5a99941c9c',requireCurrentSource:true})",
+    "observation": "Actual complete EXE/MSIX hashes/bytes match original runtime binding, raw provenance hash and independent archive files. Canonical source/approval/versions/full format/manifest/assets/content-types/blockmap/ASAR readback passes. All553 original installed payload hashes independently match actual win-unpacked and percent-decoded OPC app payload entries. No artifacts executed, installed, rebuilt, re-signed or altered.",
+    "asarSha256": "c81dfb8750eb59a2b75ac62a490475ee212839b5560f15828bb4215bf208c65e",
+    "manifestIdentity": "SteDeveloper.KaraokeStudiofrommp3",
+    "manifestPublisher": "CN=41A33F4A-C0EF-4249-830F-F0F0A7EE9122",
+    "manifestVersion": "1.0.0.0",
+    "manifestArchitecture": "x64"
+  },
+  "signatureReadback": {
+    "status": "development-signature-present-and-cryptographically-valid-not-publicly-trusted",
+    "pkcxHeader": "PKCX",
+    "signedCmsCheckSignatureTruePassed": true,
+    "certificateSha256": "89f4cc659d4c55e91e6c56bb75dcfa3413656d09b9860b51e009b7bc29d6dfe4",
+    "thumbprint": "0fcb676b015fc674b3b12c170cf563ff7dcb242b",
+    "subject": "CN=41A33F4A-C0EF-4249-830F-F0F0A7EE9122",
+    "provenanceCertificateExactMatch": true,
+    "windowsSipStatus": "UnknownError: certificate chain terminates in untrusted root",
+    "exeWindowsAuthenticodeStatus": "NotSigned",
+    "publiclyTrustedSignatureClaim": false,
+    "storeCertificationClaim": false
+  },
+  "blockingDefect": {
+    "name": "PowerShell automatic JSON date coercion destroys exact owned receipt binding",
+    "location": "scripts/windows-msix-runtime.ps1:573; downstream scripts/release-artifact-verification.mjs:1545-1552",
+    "rawProbe": "initial denied owned context; mainPID7328, rendererPID6660, nonce6ce69c69-66a8-421a-bced-9eaa85b71844",
+    "rawStdoutTimestamp": "2026-12-06T07:00:51.310Z",
+    "persistedReceiptTimestamp": "2026-12-06T07:00:51.31Z",
+    "actualDifferences": [
+      "$.attempts[0].completedAt: .310Z becomes .31Z",
+      "$.attempts[3].startedAt: .370Z becomes .37Z",
+      "$.rendererRequest.completedAt: .370Z becomes .37Z"
+    ],
+    "downstreamFailure": "Packaged positive/initial/final owned diagnostic provenance: Owned diagnostic caller/attempt interval or raw receipt differs.",
+    "cause": "ConvertFrom-Json without lossless date handling parses ISO-looking strings as System.DateTime; ConvertTo-Json reformats trailing fractional zeroes. This violates the intentionally mandatory isDeepStrictEqual(JSON.parse(attempt.stdout),probe.result). Related whole-report/watchdog/parent imports also reformat trailing-zero .NET timestamps.",
+    "independentReproduction": "Actual original raw stdout parsed on localPS7.7: default type System.DateTime serializes .310Z to .31Z; -DateKind String retains System.String and exact .310Z. No network/native installation/system mutation used.",
+    "scope": "Reject this new owned-receipt protocol artifact/installed acceptance, not the actual numeric/native network outcomes, exact intent model or completed rollback. Existing source approvals remain historical and are not rewritten.",
+    "localDiagnosticOnly": "A disposable in-memory copy replacing parsed result with JSON.parse(original exact stdout) passes the unchanged canonical final-denial/intent helper. Actual raw reports remain untouched; this diagnostic is not approval or permission to patch evidence."
+  },
+  "actualSuccessfulMeasurementsRemainSeparate": {
+    "ownedNetwork": "Positive mainPID1632/renderer3304: real Fetch HTTP200 plus raw numeric HTTP200/IO.close. InitialPID7328/renderer6660 and restartedPID6876/renderer1000: real uncanceled Fetch ERR_NETWORK_ACCESS_DENIED plus raw integer-138. Three distinct targets/nonces, exact manifest main path/hash047268f7ba9d6bd7945d4853fa892a2d9de588acd2a2465a11753e26cce11d59, native main lifetime/profile/package chain and owned context destruction/session clearance observed.",
+    "nativeSockets": "Native5.1.20348.5773 PID7704 positive443 succeeded; initialPID7044 and finalPID6384 returned connectedfalse/AccessDenied/10013 to same172.182.252.137:443; exact programSHA38f4384643b3fa0de714d2367b712c2e0fa1c89e2cfd131ae6b831ad962b1033 matched across all native hosts.",
+    "nativePackageIntent": "Four disabled contract readbacks: present typed CIMString null only for explicit omission, exact scalar manifestSID only for SID request, one rule/application/service/port/address each and exact scopes in both stores. Fourteen enabled final filters remain unchanged across final denials.",
+    "rollbackAndRunner": "All16 names have32 parent and32 SYSTEM final whole-store zero/error-free reads; all watchdog removals exact both-store inventories. Six typed profile readbacks match saved Domain/Private/Public enabledTrue; watchdog restoredtrue/errorszero. Four parent/eight SYSTEM GitHub200/in_progress/TLS transport controls observed. Source Stop-Isolation task-absence/profile guards completed; no heartbeat-packet or injected service-traffic claim.",
+    "installedMsix": "Actual native Query/Install/Query/Remove/Query, reserved full package/x64/version/publisher,553 payload matches, COM activation and native main package validation, rendered initial/restart screenshots/DOM, simultaneous EXE/MSIX windows, distinct isolated profiles/sentinels and unchanged settings hash through restart/uninstall completed. WindowsApps location is actual package location; no separate write-denial/ACL experiment was performed.",
+    "installedExe": "Actual /S /currentuser install and uninstall exit0 without visible sampled windows;50 bounded samples,553 installed payload rows, normal app DOM and screenshot. Only one own HKCU ARP entry added with Publisher/DisplayName Karaoke Studio and version1.0.0;688 original ARP records restored byte-for-byte after uninstall. Retention sentinel remains in isolated root profile.",
+    "certificateCleanup": "Exact source ownership/public-certificate/provenance guards, -RequireReceipt cleanup, -DeleteKey request, both certificate-store absence checks and final cleanup step completed. No separate persisted private-key-file absence inventory exists; do not expand this into an independently observed key-file census."
+  },
+  "remainingUnverifiedExtensions": [
+    "Interactive EXE wizard and cancellation are not exercised in original events; only silent install/uninstall.",
+    "EXE silent-offline installation was not enforced: EXE installed before MSIX exact-target isolation; no EXE offline denial/traffic proof.",
+    "Explicit QA profiles do not prove default-profile migration/live-account upgrades.",
+    "Independent private-key-file absence census and actual COM-activated CDP temporary-file placement are not separately retained observations.",
+    "Bounded process/window polling can miss transient UI/activity; ARP census is not arbitrary filesystem/network bundleware proof.",
+    "No public trusted EXE/MSIX distribution signing or Store certification."
+  ],
+  "requiredRevision": {
+    "approach": "Preserve original JSON string/number types at actual owned-probe and coupled parent/watchdog import boundaries using source-reviewed lossless JSON date handling. Keep exact raw stdout/RPC equality, numeric-138/native10013, all source/package/lifetime/profile/target/cleanup guards. Never remove the equality check, normalize arbitrary strings/timestamps at acceptance, edit raw evidence or classify CSP/timeout/generic network errors as denial.",
+    "focusedValidation": "Use real supported PS hosts and whole ConvertFrom-Json/ConvertTo-Json plus parent embedding paths with .310Z/.370Z/.1234560Z and ISO-looking non-timestamp strings; exact types/strings must roundtrip. Test absent DateKind support without unsafe fallback. Preserve independent source and JSON contract negative tests.",
+    "nextRealRun": "Fresh independent source review, exact source commit, fresh approval-only child, genuine paired/installed run and unchanged raw evidence; current failed receipts cannot be retroactively promoted.",
+    "authorLockout": "Morpheus is now excluded for this rejected new protocol artifact. Earlier approved serializer/intent fixes remain historical; the latest owned receipt/schema integration introduced timestamp-sensitive raw equality and must be revised by a different owner.",
+    "excludedRevisionOwners": ["Switch", "Neo", "Apoc", "Trinity", "Cypher", "Morpheus"],
+    "eligibleState": "No current implementation-role member in the read roster remains eligible. Coordinator must assign a fresh independent implementation owner outside excluded set; Tank and Mouse retain independent reviewer/result-verifier roles."
+  },
+  "localReviewEvidence": {
+    "correctedReport": "qa/tank-run10-corrected-report.json",
+    "correctedReportSha256": "4af9a30736a3d52564c146cf5a06f904050f1b147e9ace6bfb09f65dd15a833c",
+    "serializerReportSha256": "4ed7e0f2d6c994b914af5233a34b2eb0b3c96ea2cc9e0d323748d245dd41ac46",
+    "signatureReportSha256": "a3e9625506a129df3982d1d20465de271dc507fae61bb5c065a206c9138dc5a9",
+    "losslessDiagnosticSha256": "ead9c9d08bbc7914498d455e8d93795964e31eabcc9108dafc2d00c2b2d654ae",
+    "fixtureCorrections": "Initial local private-helper VM used a different JSON prototype realm; corrected by injecting hostJSON. The original erroneous report was retained. Candidate OPC zip lookup initially omitted URI percent decoding; corrected readback matches all553 entries. Neither correction changes actual evidence or the independently reproduced date-coercion defect."
+  },
+  "processLimits": {
+    "historicalDisclosures": "Prior prohibited broadcast/retracted no-contact statement and unverified historical framework scratch remain disclosed, not certified compliant. No peer contact/nesting during this review.",
+    "newLocalQa": "Exact new reviewer script/report paths preflighted under ignored/untracked rootqa. No QA staged/tracked, source/index/approval/history edits or privileged native mutation.",
+    "automaticToolOverflow": "Two oversized read-only tool responses were automatically spilled by the tool outside the repository. These tool-generated files were not opened, relocated or deleted; their root-QA placement is not certified. Subsequent output was bounded. This exception is not presented as a clean fresh artifact-placement pass."
+  },
+  "canonicalGates": {
+    "candidateReadback": "PASS",
+    "freshFullSourceApproval": "PASS",
+    "actualRawFinalDenialReceipt": "REJECT",
+    "installedAcceptance": "BLOCKED: no valid independent acceptance may be committed for this failed exact raw contract"
+  },
+  "installedAcceptance": "NOT ISSUED",
+  "acceptanceCommit": null,
+  "finalDelivery": "BLOCKED",
+  "promotionPerformed": false,
+  "pushPerformed": false
+}

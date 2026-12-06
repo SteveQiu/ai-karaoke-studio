@@ -1,0 +1,76 @@
+{
+  "kind": "karaoke-release-evidence",
+  "scope": "exact-committed-lossless-positive-IO-source-authorization-only",
+  "reviewer": {"identity": "Tank", "role": "independent-release-reviewer"},
+  "verdict": "APPROVE",
+  "status": "passed",
+  "passed": 3,
+  "total": 3,
+  "createdAt": "2026-12-06T20:23:22.755Z",
+  "sourceCommit": "8f688862734eb43945de7991836687b5e2a35241",
+  "sourceParent": "9392e83146ae9662ce6b450522fdfd3c0f2881a8",
+  "branch": "main",
+  "target": "full",
+  "packageVersion": "1.0.0",
+  "msixVersion": "1.0.0.0",
+  "source": {
+    "sha256": "c47448639dd5fdcee97fd0ca566abfd9aaeea252230cb315dfd2ecb1ec2e159c",
+    "fileCount": 97
+  },
+  "checks": [
+    {
+      "name": "actual-six-committed-blobs-and-independent-review-binding",
+      "status": "passed",
+      "observation": "Actual source8f688862 is immediate child of9392e831 and changes exactly6 approved implementation paths. All6 actual Git LF blob sizes/hashes and physical checkout sizes/hashes independently match unchanged precommit APPROVE reportd2e7ca96. Three authorized prior Tank process reports remain exact immutable files; historical source and installed rejections are not passed envelope evidence."
+    },
+    {
+      "name": "complete-canonical-protected-source-and-reserved-full-policy",
+      "status": "passed",
+      "observation": "snapshotProtectedCommit and snapshotProtectedSources independently agree on97 protected files and c47448639dd5fdcee97fd0ca566abfd9aaeea252230cb315dfd2ecb1ec2e159c. New shared release-json.ps1 is protected. Parent has96 files;5 protected paths differ/add, all other parent protected paths unchanged and none removed. Candidate workflow is separately committed/physically bound, not incorrectly counted as protected source. readPackageMetadata validates package/lock1.0.0; verifyWindowsInstallerPolicy(root,metadata.packageJson,{target:'full'}) passes read-only. Exact reserved identity/publisher/display and isolated development signing policy remain."
+    },
+    {
+      "name": "approved-lossless-owned-output-contract-and-real-acceptance-boundary",
+      "status": "passed",
+      "observation": "Bound latest independent source review:14 strict-raw-equality negative cases reject in helper/caller/full canonical guard;11 actual-producer-function mock branches with real task-owned filesystem census validate positive nonempty STRING handle, census before exact successful bounded IO.close, failure fallback/context destruction and fail-closed cleanup latch. Valid synthetic positive/two negative138 and strict numeric/raw mismatch guards preserved. Existing PS>=7.5 DateKind String/NoEnumerate guard, parent/runtime/watchdog lossless imports, caller/root/version/PID/package/profile/lifetime/CSP/security and complete installation/rollback/cleanup protocols remain. No mock/source result is installed acceptance."
+    }
+  ],
+  "committedFiles": [
+    {"path":"electron/main.ts","bytes":127605,"sha256":"e202ffb1f7cf0b006dc1d413cbeb5d7682a71f30b250b3b43459e6e51d2e39f1"},
+    {"path":"scripts/capture-release-ui.mjs","bytes":12977,"sha256":"e6d165f4eecaa2154a22ba6603d980f8ab1a5f36ad15d2591b047bcce7b8c775"},
+    {"path":"scripts/release-artifact-verification.mjs","bytes":80543,"sha256":"d620dc8f4861a3ac2873f398131dea03b8a1d71198a9ea18b0297bd610d6e712"},
+    {"path":"scripts/windows-msix-runtime.ps1","bytes":75771,"sha256":"dc6457321900e2d6e437005c6d6cbd91f40f52244a7012abf710511a157df3ce"},
+    {"path":"scripts/release-json.ps1","bytes":1121,"sha256":"002f0305c9f00049b68c0e7c559c9e6a89d5c771b92106b115a55241af7d4feb"},
+    {"path":".github/workflows/windows-exe-candidate.yml","bytes":36173,"sha256":"c24a08ce96d12e5ed5b53b7d4f0989431387e5bbb5b681fd794478a80ea6911e"}
+  ],
+  "priorIndependentApproval": {
+    "path": ".squad/agents/tank/source-review-1.0.0-positive-stream-precommit-20261206.json",
+    "sha256": "d2e7ca961ebc2f47004e4ef5788a55a4fa387e56da232c997c5a34210ec56f64",
+    "physicalAndLfBindings": "All6 independently matched actual physical files and committed blobs without normalization."
+  },
+  "preservedHistoricalReports": [
+    {"path":".squad/agents/tank/installed-review-1.0.0-run-47619176087-20261206.json","sha256":"f73360f0b81174d4934b25795853f374cd9b45a6843a88b581d3cca9b563fd67","verdict":"REJECT"},
+    {"path":".squad/agents/tank/source-review-1.0.0-lossless-precommit-20261206.json","sha256":"31cab6a758c84ad1adf46dfeb10da581f878e46a912e615ba2ca62060c4ff86b","verdict":"REJECT"}
+  ],
+  "reservedIdentity": {
+    "name": "SteDeveloper.KaraokeStudiofrommp3",
+    "publisher": "CN=41A33F4A-C0EF-4249-830F-F0F0A7EE9122",
+    "publisherDisplayName": "SteDeveloper",
+    "msixSigning": "disposable-development-self-signed",
+    "publiclyTrustedSignatureClaim": false,
+    "existingPublicExe": "unsigned; unchanged/not reviewed for Store readiness"
+  },
+  "validation": {
+    "command": "node qa\\tank-lossless-binding-gate.mjs",
+    "canonicalFunctions": ["snapshotProtectedCommit","snapshotProtectedSources","readPackageMetadata","verifyWindowsInstallerPolicy"],
+    "approvalCommitGate": "Run validateApproval(expectedHead,expectedBranch main,expectedTarget full,expectedSource) and assertFreshPackagingApproval on immutable exact metadata-only provisional child before persisting approval, then repeat after actual branch child commit. Require exact5 authorized metadata paths and immediate source parent.",
+    "diagnostic": "Initial reviewer assertion incorrectly included separately bound candidate workflow in protected aggregate change set and failed. Corrected set intersection plus independent exact workflow blob binding passes. This invocation error is not a source rejection.",
+    "localQa": "Only exact preflighted ignored/untracked rootqa binding script/log; no source/package/native mutation or installed proof."
+  },
+  "authorization": "Only fresh FULL candidate creation and genuine disposable-Windows measurement from this exact source after canonical fresh schema3 approval passes. Require native host PS>=7.5 lossless receipt parsing, real COM activated-process environment/session/cache/output readback, actual Chromium regular tempfile census BEFORE matching successful IO.close and empty-after cleanup, positiveHTTP200, initial/final renderer-138 and native10013, all exact scope/both-store/watchdog/runner/task/profile/certificate cleanup, complete paired EXE/MSIX lifecycle and exact-source/exact-file provenance. Independently accept actual fresh raw evidence and same package bytes before unchanged-byte final promotion; no old failed/corrected/synthetic evidence substitute.",
+  "preservedDisclosures": "All earlier contact/broadcast retractions, unknown framework/tool scratch placement and original source/native rejection records remain unchanged/unverified, not certified passes. Link remains eligible; excluded Switch/Neo/Apoc/Trinity/Cypher/Morpheus/Dozer remain excluded. No peer/nested or excluded-author advice used. Real native COM/Chromium output/lifecycle measurements remain unexecuted for this source.",
+  "pairedInstalledAcceptance": "NOT ISSUED",
+  "newNativeRuntimeEvidence": "UNEXECUTED",
+  "finalDelivery": "BLOCKED pending independent installed acceptance and final-file verification",
+  "websitePublication": "NOT REQUESTED / NOT VERIFIED",
+  "storeReadiness": "NOT VERIFIED"
+}
