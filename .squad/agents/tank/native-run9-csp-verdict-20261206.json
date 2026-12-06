@@ -1,0 +1,96 @@
+{
+  "kind": "independent-release-failure-diagnosis",
+  "reviewer": "Tank",
+  "reviewedAt": "2026-12-06T05:52:07.3032386Z",
+  "runId": "47613182654",
+  "jobId": "145967285082",
+  "sourceCommit": "d538ee2e454c11cd098c8dbc01bfbd11e2048cec",
+  "sourceApprovalCommit": "b8d5ddb4c1d066a6058aaf9e569bab7eb13a3e28",
+  "verdict": "REJECT LEGACY PACKAGED-NETWORK POSITIVE PROBE AND COMPLETE INSTALLED ACCEPTANCE",
+  "serializerAndIntentRollback": "ACTUAL INITIAL NATIVE10013 AND OWNED ROLLBACK SUCCESSFULLY MEASURED; NO NEW AUTHOR REJECTION",
+  "evidence": {
+    "archive": "qa/delivery-1.0.0/run-47613182654/runtime.zip",
+    "archiveBytes": 8055133,
+    "archiveSha256": "7c54e080b4d101aa2d0f950bec7800609e856de30f5f4f213111974639c7ba70",
+    "restoredRoot": "qa/runtime-47613182654-1",
+    "restoredFiles": 91,
+    "restorationVerification": "Each restored original file's length and SHA256 independently matched its original archive entry without re-extraction/mutation.",
+    "jobLog": "qa/delivery-1.0.0/run-47613182654/job-full.log",
+    "jobLogSha256": "c80e712d499fb5b5661c50c780e0dcff3e31d693d971212b1e2838a03709776a",
+    "msixObservationsSha256": "7f117e8f39009bc35652fb11cb5061c51c0c19da9b58a690c20dc5841d52077b",
+    "parentJournalSha256": "f19f451f55b76aadf9a6bcfffecb48e2d1b393b006bf6b63fcba94ace09db655",
+    "watchdogJournalSha256": "3600588d57b29b3536204161331064d8ac4fc38c9752b75ef561599134d77617",
+    "watchdogReceiptSha256": "8228d928f74895d6b0d76d014daec79519ab4d0358b75e9da669f1d9166b3760",
+    "ownerSha256": "2feb51ad180abc8472bf8c089b452e4a199093ebd03f79439525394ec245a6e0"
+  },
+  "rootCause": {
+    "script": "scripts/capture-release-ui.mjs",
+    "requestLines": "41-45",
+    "errorTransportLine": 30,
+    "actualError": "CDP protocol error code -32000, message CSP violation; job log line755 at 2026-12-06T05:43:28.0512121Z.",
+    "context": "Actual installed package's online positive-control window, not its denied/offline test. Three app-phase owned rules were positively removed in both stores at 05:43:24-25; positive-window start is 05:43:27.0261692Z.",
+    "request": "Network.loadNetworkResource for Page.getFrameTree's main frame on the exact karaoke://app/index.html page; URL https://api.github.com/?karaoke-isolation=<fresh crypto.randomUUID()>; options disableCache true/includeCredentials false.",
+    "policy": "Protected production index.html:8-9 has connect-src 'self'. The karaoke://app frame cannot fetch the cross-origin HTTPS API under that policy. The production scheme does not declare bypassCSP and BrowserWindow retains sandbox/contextIsolation true, nodeIntegration false.",
+    "exactDynamicIdentifiers": "Frame ID, CDP request ID and random URL nonce were not emitted before the rejected request and are not independently reconstructable from retained receipts; do not invent them.",
+    "denialClassification": "No resource.success/httpStatusCode/netError result was returned. Protocol CSP -32000 is NOT Chromium network -138 or WFP proof. Current callback correctly rejects the protocol error; the incompatible positive-probe context is the defect."
+  },
+  "actualSuccessfulMeasurements": {
+    "nativeSerializer": "Exact native Windows PowerShell 5.1.20348.5773 positive connected true; subsequent connected false, SocketError AccessDenied, NativeErrorCode10013. Same program SHA256 38f4384643b3fa0de714d2367b712c2e0fa1c89e2cfd131ae6b831ad962b1033, pinned140.82.114.5:443 and bound PID/start metadata. This is genuine initial native denial, not the earlier synthetic test.",
+    "nativePackageContracts": "All four omitted/SID and PersistentStore/ActiveStore readbacks match explicit present CIM String null/no CLR type versus exact scalar SID/System.String; all five filter/rule counts one.",
+    "msixInstall": "Actual native Appx Install and Query completed; reserved name/publisher, x64, version1.0.0.0 and full package identity match. 553 installed payload files were compared by guarded native code.",
+    "activation": "Installed package activated in the isolated positive profile. Start-App readiness/version/window URL guard and native process PackageFullName guard completed, evidenced by recorded packageFullName. This is not the later complete DOM/screenshot/restart acceptance.",
+    "unregistration": "Native Remove and post-remove Query ran. Missing retention-sentinel error occurs only after registration-absence and EXE-counterpart visibility checks in msixUninstall, so those operational guards completed; the overall uninstall/retention check correctly remains failed.",
+    "ownedRollback": "162 parent and220 watchdog journal records have zero read errors, differing fields or cleanup refusals. Watchdog restored true/reason requested/errors empty, 16 final removal receipts, matching generated-script ownership hash. Parent and watchdog each positively queried32 target/store final absences; all64 counts zero.",
+    "profilesAndTask": "Domain/Private/Public read back original True in both watchdog passes. No watchdog task cleanup error and parent measured cleanup include successful owned-task removal/final absent-task check.",
+    "certificate": "developmentCertificateCleanup measured by guarded exact-run/subject receipt removal in TrustedPeople/My, My -DeleteKey and absent-store checks. Runtime-only archive does not retain separate certificate-store/key inventory or signer receipt; no independent candidate/public-signature acceptance is inferred.",
+    "liveness": "Five watchdog HTTPS200/in_progress samples and two parent controls retained live runner TLS transports; uploads/job completion survived. No runner-loss diagnosis and no heartbeat-packet-capture claim.",
+    "exe": "Raw root measured silent install, ARP/bundleware, payload parity, rendered UI, quiet uninstall, ARP removal/data retention. These are actual raw measurements, not independently committed paired acceptance."
+  },
+  "failedOrUnperformed": {
+    "packagedOnlinePositive": "FAILED: CSP protocol rejection; no HTTP200 positive result.",
+    "initialPackagedNegative138": "UNEXECUTED",
+    "restartFinalPackagedNegative138": "UNEXECUTED",
+    "finalNativeAccessDenied10013": "UNEXECUTED",
+    "completeMsixRenderedUiRestartPersistenceCoexistenceAndDataIsolation": "UNEXECUTED",
+    "retentionSentinel": "UNINITIALIZED: msix-retention-sentinel.txt is created only in later separateDataLocations, which was not reached. Cleanup's unconditional read yields a secondary missing-file error, not proof of failed unregistration or successful retention.",
+    "completeMsixUninstallAndRetentionCheck": "FAILED/INCOMPLETE despite successful operational Remove/Query guards.",
+    "pairedInstalledAcceptance": "BLOCKED; both raw root/MSIX observations incomplete."
+  },
+  "safeRepairRequirements": [
+    "Preserve production index/frame CSP, sandbox/context isolation and normal URL matching. Do not add broad production connect-src permissions, use Page.setBypassCSP, turn webSecurity off, or accept CSP/timeout/generic network errors as -138.",
+    "Use a separately owned, private-automation-gated diagnostic WebContents inside the actual installed package, created through documented Electron main-process APIs, with a narrow explicit probe-only CSP permitting only the approved HTTPS endpoint. Do not rely on an external helper/proxy or assume unsupported CDP target creation. Existing production page policy remains unchanged.",
+    "Bind diagnostic WebContents/target/frame IDs and unique nonce to the current main/renderer process identity, start time, executable hash, expected package full name and profile. Enforce one exact owned target. Create fresh context after restart and close it in owned finally cleanup; do not reuse a stale or foreign target.",
+    "Require credentialless, cache-disabled unique-URL HTTP200 positive control in the isolated positive profile, then actual resource success false/netError integer -138 in initial and restarted offline phases. Do not fabricate numeric -138 by mapping arbitrary message strings. Preserve original/final native AccessDenied10013 and all existing scope/liveness/provenance gates.",
+    "Record attempted method, URL, target/frame/profile/process binding and RPC error before/around await into ignored root-qa receipts so future CSP/transport failures retain exact context; rejection remains fail closed.",
+    "If cleanup reporting is adjusted, track whether retention fixture was actually initialized and record operational removal/registration absence separately. Missing fixture must remain unexecuted/incomplete, never be synthesized or promoted to a retention pass.",
+    "Validate the proposed diagnostic context's exact CSP/ownership behavior before independent source approval and a fresh genuine full Windows run. The proposed approach has not been implemented or natively accepted here."
+  ],
+  "apiReference": {
+    "url": "https://www.electronjs.org/docs/latest/api/debugger",
+    "observation": "Primary documentation supports main-process WebContents debugger attach/sendCommand as a CDP transport. It does not establish a completed repair or successful network/WFP result."
+  },
+  "artifactOwnership": {
+    "legacyCaptureBytes": 3193,
+    "legacyCaptureSha256": "87e3117739c6196835f4514f13e0e66f7826c97c8c6d16d4f38eb37b40cff951",
+    "byteIdenticalAt": [
+      "0aca02801dde532b34cfaca862d12df89e2d099a",
+      "223803082560eb1dbd4112fc5752f6cee9ca526f",
+      "d538ee2e454c11cd098c8dbc01bfbd11e2048cec"
+    ],
+    "attribution": "Legacy capture networking body from the earlier scoped-isolation artifact, not the approved five-line Morpheus serializer revision. That serializer now has actual native10013 evidence. Historical scoped-isolation author Apoc is already excluded.",
+    "eligibleRevisionOwner": "Morpheus remains eligible for a separately authorized capture-context repair; no new Morpheus lockout.",
+    "excludedAuthors": ["Switch", "Neo", "Apoc", "Trinity", "Cypher"],
+    "coverageDisclosure": "Prior transport/socket mocks did not measure a real production frame CSP. Their success was never genuine packaged positive/negative acceptance."
+  },
+  "candidate": {
+    "remoteArtifactId": "15972513095",
+    "reportedArchiveBytes": 2248265764,
+    "reportedArchiveSha256": "681568257a4f3b44b91268a9c1431f5062c67f6a3595c8bd7fdf237992b8c12e",
+    "downloadedOrIndependentlyAccepted": false,
+    "rawReportedMsixBytes": 500755364,
+    "rawReportedMsixSha256": "d5b98c14e8231072315e31eb5ee4f9698322b7784202c1015d872dfebaee1f23"
+  },
+  "installedAcceptance": "NOT ISSUED",
+  "finalDelivery": "BLOCKED",
+  "preservation": "Actual91 original files/archives/logs and all source/history/index preserved. Direct read-only inspection/archive hashing only; no new QA script required. Only this explicitly authorized Tank process diagnosis created. No source edit, staging/commit, peer contact/delegation, live installed/native mutation or candidate promotion."
+}

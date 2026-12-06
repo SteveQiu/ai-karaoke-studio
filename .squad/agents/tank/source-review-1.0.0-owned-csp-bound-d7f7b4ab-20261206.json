@@ -1,0 +1,104 @@
+{
+  "kind": "karaoke-release-evidence",
+  "scope": "exact-committed-owned-network-diagnostic-source-authorization-for-genuine-full-windows-run",
+  "reviewer": { "identity": "Tank", "role": "independent-release-reviewer" },
+  "verdict": "APPROVE",
+  "status": "passed",
+  "passed": 3,
+  "total": 3,
+  "createdAt": "2026-12-06T06:38:20.160Z",
+  "sourceCommit": "d7f7b4abf1c0d2438aa9af5fa4aab931282e834d",
+  "sourceParent": "b8d5ddb4c1d066a6058aaf9e569bab7eb13a3e28",
+  "branch": "main",
+  "packageVersion": "1.0.0",
+  "msixVersion": "1.0.0.0",
+  "target": "full",
+  "source": {
+    "sha256": "4534e35aa94c1292a03a2b55241fe929840eca18204b198606efe911e2a2d9b9",
+    "fileCount": 96
+  },
+  "checks": [
+    {
+      "name": "actual-five-file-source-child-and-immutable-review-binding",
+      "status": "passed",
+      "observation": "Actual main source HEAD is sole child of b8d5ddb4c1d066a6058aaf9e569bab7eb13a3e28 and changes exactly the five independently reviewed paths. Every actual Git LF blob size/hash and physical checkout size/hash matches the unchanged prior report. Prior source-review and actual run9 rejection hashes were independently rechecked; neither file was modified."
+    },
+    {
+      "name": "complete-canonical-source-and-reserved-full-policy-verification",
+      "status": "passed",
+      "observation": "Production snapshotProtectedCommit and snapshotProtectedSources independently match:96 protected files, aggregate4534e35aa94c1292a03a2b55241fe929840eca18204b198606efe911e2a2d9b9. Parent/current protected path sets match; only the five reviewed blobs differ and all91 other protected files are unchanged. readPackageMetadata validates package/lock1.0.0; verifyWindowsInstallerPolicy(root,metadata.packageJson,{target:'full'}) passes read-only NSIS/MSIX policy. Reserved identity/publisher/display and isolated development signing are unchanged. Independently verified separately bound candidate workflow against its parent and accepted fingerprint."
+    },
+    {
+      "name": "owned-renderer-source-proof-and-real-acceptance-boundary-preserved",
+      "status": "passed",
+      "observation": "Bound the independent65/65 source checks including actual local Electron38.8.6 owned renderer and numeric CDP loopbackHTTP200, endpoint/CSP negatives, isolated session/sandbox and cleanup observations. These use an explicit noninstalled authorization facade and never establish installed WFP acceptance. Whole-source reviewed authorization ties private activation/capability and immutable main PID/start/path to native runtime GetPackageFullName, not a standalone echoed package string. Actual renderer request/frame/nonce/completion is mandatory alongside raw numeric result. Initial/restarted-138 and native10013, positive controls, original/final rule/rollback/runner/certificate/registration and exact-source/payload gates are retained. Unchanged production CSP/UI remains separate from narrowly permitted diagnostic context."
+    }
+  ],
+  "committedFiles": [
+    {
+      "path": "electron/main.ts",
+      "bytes": 118760,
+      "sha256": "380eb73825c3b16efc3344f443d28f3faae0cd6b312995ca5604e88a276a8c04"
+    },
+    {
+      "path": "scripts/capture-release-ui.mjs",
+      "bytes": 8808,
+      "sha256": "c665a3fc7febbbdc629dbf9997753302718510a5b51c3214fa54a201fd112c43"
+    },
+    {
+      "path": "scripts/windows-msix-runtime.ps1",
+      "bytes": 74540,
+      "sha256": "6a73f523a11e0a01eaa6bbe07cb589bb7e1bd32f191213e5d5196787f0cbe07d"
+    },
+    {
+      "path": "scripts/release-artifact-verification.mjs",
+      "bytes": 80261,
+      "sha256": "5b499a1569d865eb44685fe778135df61a15a97ebfa676c3152d7d8352b57bbb"
+    },
+    {
+      "path": "README.md",
+      "bytes": 62581,
+      "sha256": "1e51ed681348a29fcbd90afa2b9b2a913b155abbb7c3ca73bc1dee7ae8c2c7d8"
+    }
+  ],
+  "priorIndependentReview": {
+    "path": ".squad/agents/tank/source-review-1.0.0-owned-csp-precommit-20261206.json",
+    "sha256": "35a86d3a36d5513b8b94de2109e8d2cdb4a85c450e0f8bf188c1faa68f2b65fc",
+    "status": "Unchanged source-only APPROVE,65 independent cases; not installed acceptance."
+  },
+  "preservedHistoricalDiagnosis": {
+    "path": ".squad/agents/tank/native-run9-csp-verdict-20261206.json",
+    "sha256": "71448d28a8b3364517785d6f7e839e3665498b6c7b91221d5097dc06e28f877b",
+    "scope": "Historical rejected production-frame CSP positive control/incomplete installed acceptance; actual native10013, partial installation and rollback remain separately reported. Not passed envelope evidence."
+  },
+  "workflow": {
+    "path": ".github/workflows/windows-exe-candidate.yml",
+    "bytes": 36000,
+    "sha256": "4a799d8b5e7bdb5afff1a387d308f9ba7c26cd312928635ee96d9e9f105e9ccf",
+    "unchangedFromSourceParent": true
+  },
+  "reservedIdentity": {
+    "name": "SteDeveloper.KaraokeStudiofrommp3",
+    "publisher": "CN=41A33F4A-C0EF-4249-830F-F0F0A7EE9122",
+    "publisherDisplayName": "SteDeveloper",
+    "msixSigning": "disposable-development-self-signed",
+    "publiclyTrustedSignatureClaim": false
+  },
+  "preservedDisclosures": {
+    "historicalBroadcast": "Earlier prohibited Morpheus broadcast/retracted no-contact statement remains disclosed, not certified compliant. No Tank peer messages/nested work; current author no-new-contact statement is not a private-conversation audit.",
+    "historicalDiscoveryRequest": "Earlier disclosed fixed credentialless GitHub nonce request remains historical browser-loader discovery, not renderer/WFP proof. Current independent local execution was loopback-only.",
+    "historicalFrameworkScratch": "Earlier default-location Chromium IO scratch exact filename/location and root placement remain UNVERIFIED. IO.close/delete-on-close claims do not prove historical root-QA placement. No outside-root inspection, inferred cleanup or deletion performed.",
+    "currentAndFutureScratch": "Prior reviewer43 generated paths were exactly ignored/untracked under rootqa, configured streams empty. No new QA files are created by this read-only source-binding operation. Actual activated-package TEMP/TMP inheritance, temporary stream placement and cleanup must be accounted by the fresh genuine runtime, not inferred from local mocks.",
+    "eligibleRevisionOwner": "Morpheus",
+    "excludedRevisionOwners": ["Switch", "Neo", "Apoc", "Trinity", "Cypher"]
+  },
+  "authorization": "Authorize fresh schema3 FULL paired candidate packaging and real disposable-Windows installed verification from this exact committed source after canonical approval gate passes. Require genuine owned-renderer and numeric HTTP200, original/final renderer denial plus raw integer-138 and native AccessDenied10013, exact package/target/source/byte bindings, complete MSIX UI/restart/persistence/coexistence/data isolation/uninstall/registration/initialized retention and both-store/profile/task/certificate/context cleanup with runner controls. Independently accept exact EXE/MSIX hashes before promotion/final delivery. No local facade/loopback/mocks, historical partial results, unverified scratch or old failed candidate can substitute for fresh complete installed acceptance.",
+  "newInstalledWfpAcceptance": "UNEXECUTED",
+  "msixInstalledAcceptance": "UNEXECUTED",
+  "pairedInstalledAcceptance": "NOT ISSUED",
+  "finalDelivery": "BLOCKED",
+  "websitePublication": "NOT REQUESTED / NOT VERIFIED",
+  "storeSubmissionReadiness": "NOT VERIFIED",
+  "validationDiagnostics": "An initial read-only helper call incorrectly supplied readPackageMetadata wrapper to verifyWindowsInstallerPolicy and rejected missing build configuration; corrected canonical packageJson argument rerun passed. This invocation error is not a source/native-artifact rejection.",
+  "limitations": "Actual committed bytes, canonical protected snapshots and metadata/FULL installer policy independently verified without native network/firewall/Appx/certificate/task/installer mutation, signing/packaging/build, source/history/previous-report edits, peer contact or push. Only authorized source-review process metadata may be committed. No QA is committed and no new installed acceptance is asserted."
+}

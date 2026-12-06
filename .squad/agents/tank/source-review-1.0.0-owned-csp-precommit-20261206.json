@@ -1,0 +1,126 @@
+{
+  "kind": "karaoke-release-evidence",
+  "scope": "independent-precommit-owned-diagnostic-source-review-only",
+  "reviewer": { "identity": "Tank", "role": "independent-release-reviewer" },
+  "verdict": "APPROVE",
+  "status": "passed",
+  "passed": 4,
+  "total": 4,
+  "createdAt": "2026-12-06T06:33:32.047Z",
+  "baselineCommit": "b8d5ddb4c1d066a6058aaf9e569bab7eb13a3e28",
+  "sourceCommit": null,
+  "revisionOwner": "Morpheus",
+  "target": "full",
+  "packageVersion": "1.0.0",
+  "msixVersion": "1.0.0.0",
+  "reviewedFiles": [
+    {
+      "path": "electron/main.ts",
+      "physicalBytes": 118760,
+      "physicalSha256": "380eb73825c3b16efc3344f443d28f3faae0cd6b312995ca5604e88a276a8c04",
+      "lfBytes": 118760,
+      "lfSha256": "380eb73825c3b16efc3344f443d28f3faae0cd6b312995ca5604e88a276a8c04"
+    },
+    {
+      "path": "scripts/capture-release-ui.mjs",
+      "physicalBytes": 8808,
+      "physicalSha256": "c665a3fc7febbbdc629dbf9997753302718510a5b51c3214fa54a201fd112c43",
+      "lfBytes": 8808,
+      "lfSha256": "c665a3fc7febbbdc629dbf9997753302718510a5b51c3214fa54a201fd112c43"
+    },
+    {
+      "path": "scripts/windows-msix-runtime.ps1",
+      "physicalBytes": 75682,
+      "physicalSha256": "3b97982777c695a570e0403bf60d89ecfb5d0b55b561ad70f6698f3a58e383f3",
+      "lfBytes": 74540,
+      "lfSha256": "6a73f523a11e0a01eaa6bbe07cb589bb7e1bd32f191213e5d5196787f0cbe07d"
+    },
+    {
+      "path": "scripts/release-artifact-verification.mjs",
+      "physicalBytes": 80261,
+      "physicalSha256": "5b499a1569d865eb44685fe778135df61a15a97ebfa676c3152d7d8352b57bbb",
+      "lfBytes": 80261,
+      "lfSha256": "5b499a1569d865eb44685fe778135df61a15a97ebfa676c3152d7d8352b57bbb"
+    },
+    {
+      "path": "README.md",
+      "physicalBytes": 62581,
+      "physicalSha256": "1e51ed681348a29fcbd90afa2b9b2a913b155abbb7c3ca73bc1dee7ae8c2c7d8",
+      "lfBytes": 62581,
+      "lfSha256": "1e51ed681348a29fcbd90afa2b9b2a913b155abbb7c3ca73bc1dee7ae8c2c7d8"
+    }
+  ],
+  "checks": [
+    {
+      "name": "minimal-private-main-integration-and-end-to-end-native-authority",
+      "status": "passed",
+      "observation": "Reviewed the complete five-file diff and directly dependent private automation/control/startup paths. Main integration uses documented WebContentsView, not unsupported target creation or public preload/renderer IPC. Private automation, packaged Windows, explicit activation flag, timing-safe capability, nonce/replay/concurrency limit, main PID/native metric lifetime and own executable/profile restrict authority. URL and script are fixed except a validated UUID; no arbitrary script, endpoint or file-read authority is added. Package string in the main receipt is an activation-argument comparison, not a new native API assertion: actual registered identity is independently established by runtime Start-App GetPackageFullName for the activated process, whose PID/start/path remain checked before and after every probe. Only that complete caller/native chain is authorized, never a standalone echoed package claim."
+    },
+    {
+      "name": "owned-renderer-context-and-strict-dual-outcome-proof",
+      "status": "passed",
+      "observation": "Fresh in-memory session, sandbox/context isolation/web security, absent Node/preload, denied permissions/navigation/windows/downloads and nonce-only renderer request preserve production UI policy. Inert hashed script fully consumes a credentialless uncached fetch. Actual renderer request/frame/URL/type/completion plus WebContents target/PID/native metric lifetime bind the context. Source and verifier reject browser-only proof, CSP/generic/text-only failures and mismatched numeric results; raw -138 corroboration never replaces the real renderer event. Caller/raw stdout/RPC intervals, separate positive profile and fresh initial/restarted nonce/target requirements remain fail closed."
+    },
+    {
+      "name": "owned-deadlines-cleanup-and-existing-installation-guards",
+      "status": "passed",
+      "observation": "Twenty-second operation deadline destroys the owned executable stream/context; bounded debugger/IO/content/session cleanup and failure latch prevent cleanup failures/replay from becoming accepted results. Ordinary UI capture and production index CSP are unchanged. Initial/final actual native AccessDenied10013, numeric app -138, native Appx activation, exact omitted/SID filter structure, parent/SYSTEM rollback, profiles/tasks/certificate lifecycle and immutable source/payload gates are retained. End-to-end verifier requires all three positive/initial/restarted owned receipts, exact raw caller agreement and native/rollback contracts. No workflow/package/preload changes occurred."
+    },
+    {
+      "name": "independent-source-contract-and-real-loopback-validation",
+      "status": "passed",
+      "observation": "Independently executed all65 cases against actual current source, including an actual Electron38.8.6/Chromium140.0.7339.249 owned renderer plus numeric CDP HTTP200 on a controlled loopback endpoint. Exactly two local requests, no cookies/authorization, native same-origin wrong-path interception and different-origin CSP rejection, no Node globals, owned destruction/session clearance and zero remaining configured IO stream files. Main package/window authorization facade is explicitly synthetic; this is not installed WFP acceptance. Electron noEmit typecheck, both JavaScript parsers, PS7/native5.1 source ASTs and both diff whitespace checks passed."
+    }
+  ],
+  "independentValidation": {
+    "passed": 65,
+    "failed": 0,
+    "report": "qa/tank-csp-report.json",
+    "reportSha256": "0a3ef69be8b2489cb414fdd59edb25398ef4a00017b0eaf83c43d3f198799d97",
+    "nativeLoopbackReport": "qa/tank-csp-electron-report.json",
+    "nativeLoopbackReportSha256": "b21ff9d0fdee47c3b1dbf36ced62cb7224a68653052cf40a4e4de8995adfc561",
+    "execution": "Author harness read into memory; only reviewer output prefixes, absolute import base and owned-PID timeout fallback redirected. Actual production extraction/validators/assertions retained; generated native fixture substitutes only a controlled loopback origin and explicit noninstalled authorization facade.",
+    "typecheck": "node_modules/.bin/tsc.cmd -p tsconfig.electron.json --noEmit",
+    "syntax": "node --check both changed mjs files; PS7 and native5.1 Parser.ParseFile runtime.",
+    "newLocalRequests": "Loopback-only; two controlled HTTP requests, no public endpoint request.",
+    "privilegedNativeMutation": false,
+    "genuineInstalledWfpAcceptance": "UNEXECUTED"
+  },
+  "unchangedProductionPolicy": {
+    "path": "index.html",
+    "bytes": 568,
+    "sha256": "86f545664e64a4b2324eb189abcca9e5f3c5405e96c6215946b9ed24f001becd",
+    "policy": "Production connect-src 'self', ordinary UI window/preferences and capture URL matching retained; no bypassCSP/webSecurity disable."
+  },
+  "authoritativeSourcesRead": [
+    "https://raw.githubusercontent.com/electron/electron/v38.8.6/docs/api/web-contents-view.md",
+    "https://raw.githubusercontent.com/electron/electron/v38.8.6/docs/api/structures/process-metric.md",
+    "https://raw.githubusercontent.com/chromium/chromium/140.0.7339.249/content/browser/devtools/protocol/network_handler.cc"
+  ],
+  "sourceEvidenceInterpretation": "Pinned Chromium implementation independently inspected: LoadNetworkResource checks frame ownership/CSP and builds its HTTP factory using that frame/process; direct actual renderer evidence remains mandatory even if browser loader bypasses Electron WebRequest interception.",
+  "preservedHistoricalDiagnosis": {
+    "path": ".squad/agents/tank/native-run9-csp-verdict-20261206.json",
+    "sha256": "71448d28a8b3364517785d6f7e839e3665498b6c7b91221d5097dc06e28f877b",
+    "archiveSha256": "7c54e080b4d101aa2d0f950bec7800609e856de30f5f4f213111974639c7ba70",
+    "status": "Unchanged historical rejection; real initial native10013/partial installation/rollback are not new complete installed acceptance."
+  },
+  "processDisclosuresAndLimits": {
+    "earlierBroadcast": "Prior prohibited Morpheus broadcast/retracted no-contact statement remains disclosed, not certified compliant. No peer contact/nested work occurred in Tank review; current author no-new-contact statement is not a private-conversation audit.",
+    "authorDiscoveryRequest": "Disclosed earlier one fixed credentialless public GitHub request with nonce after browser-loader interception assumptions failed; no repo/user content sent. Not installed or renderer proof. Original discovery retained, not replaced by the current loopback results.",
+    "historicalFrameworkScratch": "Earlier Chromium default-location CDP scratch exact filename/location is unknown and root placement UNVERIFIED. IO.close/upstream delete-on-close is not proof of historical root-QA placement. No outside-root search, inferred inventory or unowned deletion performed; historical hygiene is not a passing claim.",
+    "currentReviewerScratch": "Local Electron child TMP/TEMP explicitly set to preflighted root qa/tank-csp-streams; empty after run. Source workflow also configures root-QA TEMP/TMP, but actual activated-package inheritance/stream placement must be accounted in the next genuine Windows result rather than inferred from local QA.",
+    "eligibleRevisionOwner": "Morpheus remains eligible after source APPROVE.",
+    "excludedRevisionOwners": ["Switch", "Neo", "Apoc", "Trinity", "Cypher"]
+  },
+  "authorization": "SOURCE REVIEW APPROVE ONLY. Coordinator may commit exactly the five reviewed source paths; exclude process reports/QA. Tank must then independently verify actual committed LF blobs/protected aggregate and issue a fresh dedicated approval-only child. This record does not authorize uncommitted source packaging, installed acceptance or prior failed candidate promotion.",
+  "remainingRealGates": [
+    "Fresh genuine canonical paired packaging and disposable-Windows installed package/native caller/renderer bindings.",
+    "Actual fixed public endpoint HTTP200 from both owned renderer and numeric corroboration, then initial and restarted renderer denial plus raw integer-138; repeat original/final native AccessDenied10013.",
+    "Full MSIX DOM/screenshot/restart/persistence/coexistence/data isolation, actually initialized retention fixture, uninstall and registration absence.",
+    "Re-measured exact-owned both-store/profile/task/certificate cleanup, controls/liveness, bounded context cleanup and actual activated-app temporary-output root placement.",
+    "Separately independently accepted exact-byte EXE/MSIX installed evidence before final pairing/delivery; local facade/loopback/mocks never substitute for it."
+  ],
+  "installedAcceptance": "UNEXECUTED",
+  "finalDelivery": "BLOCKED",
+  "qaPolicy": "Reviewer output/profile/stream paths preflighted under ignored/untracked root qa; known profile children preflighted and actual generated children inspected at handoff. No QA staged/tracked or shared source importing ignored QA. Original author/actual evidence and historical process reports preserved. Historical unknown framework scratch remains explicitly blocked/unverified, not fresh compliance."
+}

@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 3,
+  "kind": "karaoke-release-approval",
+  "reviewer": { "identity": "Tank", "role": "independent-release-reviewer" },
+  "verdict": "APPROVE",
+  "packageVersion": "1.0.0",
+  "msixVersion": "1.0.0.0",
+  "target": "full",
+  "branch": "main",
+  "targetCommit": "d7f7b4abf1c0d2438aa9af5fa4aab931282e834d",
+  "source": {
+    "sha256": "4534e35aa94c1292a03a2b55241fe929840eca18204b198606efe911e2a2d9b9",
+    "fileCount": 96
+  },
+  "evidence": [
+    {
+      "name": "independent-owned-renderer-and-dual-network-proof-source-review",
+      "path": ".squad/agents/tank/source-review-1.0.0-owned-csp-precommit-20261206.json",
+      "sha256": "35a86d3a36d5513b8b94de2109e8d2cdb4a85c450e0f8bf188c1faa68f2b65fc",
+      "status": "passed",
+      "passed": 4,
+      "total": 4,
+      "createdAt": "2026-12-06T06:33:32.047Z"
+    },
+    {
+      "name": "actual-committed-owned-diagnostic-and-full-policy-binding",
+      "path": ".squad/agents/tank/source-review-1.0.0-owned-csp-bound-d7f7b4ab-20261206.json",
+      "sha256": "49c52ef22d609cfed9a3c8b386f469b0c9aff957f314084cd87520d4ad14b1f3",
+      "status": "passed",
+      "passed": 3,
+      "total": 3,
+      "createdAt": "2026-12-06T06:38:20.160Z"
+    }
+  ],
+  "createdAt": "2026-12-06T06:39:22.698Z",
+  "expiresAt": "2026-12-07T06:39:22.698Z"
+}
