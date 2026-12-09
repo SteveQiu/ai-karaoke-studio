@@ -1,0 +1,95 @@
+{
+  "kind": "karaoke-release-evidence",
+  "scope": "exact-committed-Sparks-FULL-diagnostic-source-authorization-only",
+  "reviewer": {"identity": "Tank", "role": "independent-release-reviewer"},
+  "verdict": "APPROVE",
+  "status": "passed",
+  "passed": 4,
+  "total": 4,
+  "createdAt": "2026-12-09T22:41:11.2392674Z",
+  "sourceCommit": "dc4af1eb60183087c3ccb4f658b0f17b1069925c",
+  "sourceParent": "c3200ee87a2de6b1a50ac9480959afb9a72f43ff",
+  "branch": "main",
+  "target": "full",
+  "packageVersion": "1.0.0",
+  "msixVersion": "1.0.0.0",
+  "source": {"sha256": "e7bde489755927cf63c9f04fd3e2695f99b8baf977d67e641bb35ec317b8049d", "fileCount": 99},
+  "checks": [
+    {
+      "name": "exact-thirteen-path-canonical-source-binding",
+      "status": "passed",
+      "observation": "The actual source commit has the single stated parent and Sparks author. Its exact thirteen-path delta equals the reviewed prospective inventory: six production diagnostic paths, four benign coordinator-authorized team metadata paths, and three genuine Tank historical/current process records. Every canonical committed blob was read with git cat-file and checked against independent expected SHA-256 and length. All physical files match the reviewed bytes; PowerShell committed LF representation matches the reviewed LF hashes. No source was changed to obtain this binding."
+    },
+    {
+      "name": "complete-protected-source-and-full-installer-policy",
+      "status": "passed",
+      "observation": "Canonical snapshotProtectedCommit and physical/index/attribute-validating snapshotProtectedSources agree on all ninety-nine protected inputs and aggregate e7bde489755927cf63c9f04fd3e2695f99b8baf977d67e641bb35ec317b8049d. Parent contains ninety-seven; exactly the reviewed six paths differ, including two new genuine production helpers, with no protected deletion. Package/lock 1.0.0, reserved identity/publisher/display, disposable-development-self-signed configuration and read-only FULL verifyWindowsInstallerPolicy pass. Registry bytes are unchanged from the parent."
+    },
+    {
+      "name": "independent-review-controls-and-preserved-gates",
+      "status": "passed",
+      "observation": "The committed precommit APPROVE report and its raw validation reports match their independent complete-byte bindings. Thirty-four distinct actual-body/real-filesystem inert controls and PS/Node/TS/C# static validation were previously executed in this same review, not rerun or fabricated as native evidence here. All thirty-six author/historical inputs retain their original bytes, hashes and exact last-write ticks. Held-handle live-parent/creation validation, retained collector/app owners, bounded partial raw capture and continuation/removal refusal address the three prior source rejections. Positive HTTP200 still rejects; the actual run12 startup creator remains UNKNOWN."
+    },
+    {
+      "name": "unchanged-schema-and-diagnostic-only-authorization-boundary",
+      "status": "passed",
+      "observation": "The unchanged validateApproval schema permits independent source evidence with source-gate pass counts; it does not require or imply passed installed runtime. assertFreshPackagingApproval requires schema3 FULL/MSIX. No diagnostic field is invented in the exact-key envelope, and no policy/source/registry gate is weakened. Four passed counts describe these source-binding checks only, not the eleven blocked native cases. Existing candidate provenance remains CANDIDATE/publishable=false with unexecuted installed acceptance; finalization still requires separate committed exact-artifact disposable installed acceptance. This report authorizes only genuine candidate creation and bounded disposable diagnostic measurement, never final promotion or release acceptance."
+    }
+  ],
+  "reviewedCommittedPaths": [
+    ".squad/agents/sparks/charter.md",
+    ".squad/agents/sparks/history.md",
+    ".squad/agents/tank/native-run12-owned-diagnostic-verdict-20261206.json",
+    ".squad/agents/tank/source-review-1.0.0-owned-temp-instrumentation-precommit-20261206.json",
+    ".squad/agents/tank/source-review-1.0.0-sparks-owned-temp-precommit-20261209.json",
+    ".squad/routing.md",
+    ".squad/team.md",
+    "electron/main.ts",
+    "electron/owned-temp-lifecycle.ts",
+    "scripts/capture-release-ui.mjs",
+    "scripts/owned-temp-lifecycle.ps1",
+    "scripts/release-artifact-verification.mjs",
+    "scripts/windows-msix-runtime.ps1"
+  ],
+  "sourceReview": {
+    "path": ".squad/agents/tank/source-review-1.0.0-sparks-owned-temp-precommit-20261209.json",
+    "bytes": 16181,
+    "sha256": "cd4c4e892fe8bee4b256344190ea2419e7d64c6909bacaab3a796a4bc8c3a941",
+    "meaning": "Exact source-only APPROVE, complete six physical/LF bindings, four metadata bindings, three prior-rejection dispositions and material unexecuted gaps."
+  },
+  "bindingEvidence": {
+    "path": "qa\\tank-owned-temp-sparks-binding-20261209.json",
+    "bytes": 3470,
+    "sha256": "bc45faed1c83b32bf5b5330ac1f25a6ef85f82d3e001814bf9aaaaf02f75cdbc",
+    "kind": "Ignored local source-binding validation, not native or installed evidence."
+  },
+  "registry": {
+    "path": ".squad/reviewers.json",
+    "sha256": "620dac1275e55c55ef699a123074ca900014b7fea0793bbeb8efc46f1dddce2d",
+    "author": "Tank Reviewer <tank@squad.local>",
+    "committer": "Tank Reviewer <tank@squad.local>",
+    "requiredTrailers": {"Reviewed-by": "Tank <tank@squad.local>", "Reviewer-Role": "independent-release-reviewer"}
+  },
+  "validationCommands": [
+    "node qa\\tank-owned-temp-sparks-binding-20261209.mjs",
+    "node qa\\tank-owned-temp-sparks-binding-20261209.mjs <immutable-proposed-approval-commit>",
+    "node qa\\tank-owned-temp-sparks-binding-20261209.mjs <persisted-approval-HEAD>"
+  ],
+  "approvalPersistenceRequirement": "Before advancing main, validate the immutable two-new-metadata-path approval child with actual unchanged production validateApproval(expectedHead,expectedSource,main,full) and assertFreshPackagingApproval. Then persist only that validated child by compare-and-swap against the exact source HEAD, and repeat validation. No product/source edits, QA staging, history append, push or dispatch.",
+  "authorization": "Fresh schema3 FULL source approval permits actual paired candidate generation and genuine bounded disposable Windows DIAGNOSTIC measurement through the canonical approved workflow only. This intentionally blocked diagnostic source cannot pass the positive-control or final installed gates. Capture and preserve original producer baseline/private response and nativeBefore/nativeAfter raw, exact collector PID/start and confirmed termination. Run the eleven inert C# body cases on the authorized disposable runner; actual native APIs and compiler child lifecycle still require measurement. Fail closed on incomplete/overflowed/timed-out raw, uncertain parent/creation provenance or unresolved process owners. Never infer creator or stream association from a handle user. Obtain and independently review genuine disposable evidence before designing the complete ownership/stream repair; that future source needs its own fresh review/approval.",
+  "unexecutedOrBlocked": [
+    "Eleven native C# actual-body mocks were blocked by shared-host Application Control, not passed or bypassed.",
+    "No native collector, actual process ownership/API, compiler-child lifecycle or complete child-tree termination measurement was executed on the shared host.",
+    "Real startup temp creator and exact stream attribution/close/whole-app-stop lifecycle remain unproven.",
+    "No fresh paired candidates, rendered installed UI, offline/restart/lifecycle acceptance or final files are supplied by this approval.",
+    "No publication, public-trust, Store-readiness or certification claim."
+  ],
+  "preservedDisclosures": "Prior native/source rejections, unknown startup creator, HTTP200 blocking, strict excluded-author lockouts and historical scratch/tool-output placement disclosures remain unchanged. No rejected author or nested agent was consulted. Sparks remains eligible.",
+  "sourceDiagnosticGate": "APPROVE exact committed source only",
+  "nativeEvidence": "UNEXECUTED; DISPOSABLE WINDOWS REQUIRED",
+  "ownershipRepair": "BLOCKED pending primary disposable native evidence",
+  "pairedInstalledAcceptance": "NOT ISSUED",
+  "finalDelivery": "BLOCKED",
+  "websitePublication": "NOT ATTEMPTED",
+  "storeReadiness": "NOT VERIFIED"
+}
