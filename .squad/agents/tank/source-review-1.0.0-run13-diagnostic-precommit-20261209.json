@@ -1,0 +1,138 @@
+{
+  "schemaVersion": 1,
+  "kind": "independent-source-review-process-attestation",
+  "reviewer": {"identity": "Tank", "role": "independent-release-reviewer"},
+  "implementationAuthor": "Sparks",
+  "reviewedAt": "2026-12-09T23:47:03.5691317Z",
+  "baselineHead": "9de742db4ed8a14542c0e78a4f903965341e9b68",
+  "reviewedSourceCommit": null,
+  "version": "1.0.0",
+  "verdict": "APPROVE",
+  "status": "passed",
+  "scope": "Exact two-path run13 diagnostic revision only; precommit source review, not ownership/stream repair, native safety certification, installed acceptance or delivery.",
+  "readyForSourceCommit": true,
+  "releaseApprovalEnvelopeIssued": false,
+  "diagnosticExecutionAuthorizedByThisReport": false,
+  "findings": [],
+  "summary": "The revision addresses the specific run13 observability/profile-binding requirements without weakening fail-closed ownership acceptance. Forty-one distinct inert controls passed, including six independently authored checks. Exact production C# statically compiles; its new native branches and eleven previously blocked native-body cases remain unexecuted. An actual source commit and subsequent independent canonical binding/approval are required before a fresh disposable diagnostic.",
+  "sourceBindings": [
+    {
+      "path": "scripts\\owned-temp-lifecycle.ps1",
+      "baselineBlob": "3e89c5fed6310be2083b8b77f70faea004967c63",
+      "bytes": 23416,
+      "sha256": "4f61045f2eb28f5856916e317b8fb0b7fd8bc1c4ab4dc9ac9d9dc7612fa33a96",
+      "lfBytes": 23042,
+      "lfSha256": "a6da3f1b6d39e2d01e2fcedd55eade7a88f026f98705fb3d484a24b88366fca2"
+    },
+    {
+      "path": "scripts\\windows-msix-runtime.ps1",
+      "baselineBlob": "b1058b01babf297d595e7a5bee42488acb21b39d",
+      "bytes": 97168,
+      "sha256": "5782f27b9395ff809c8cb5be797430d99cb927283911e11450fe2d47608629e7",
+      "lfBytes": 95687,
+      "lfSha256": "818a820632b8ca425f0f8eb60fc8f6dd147bfcaa7739a232fef76f1f26076e0a"
+    }
+  ],
+  "requirementDisposition": [
+    {
+      "requirement": "Retain exact native duplication errors and continue a bounded explicitly partial scan",
+      "status": "ADDRESSED AT STATIC SOURCE LEVEL",
+      "observation": "Each retained handle row includes exact owner PID/start, held-parent PID/start and observed native parent, handle value, type index, granted access, attributes, operation and chain-validation times. DuplicateHandle failure saves immediate GetLastWin32Error before further native work; FILE_ID_INFO failure preserves its immediate Win32 code through Win32Exception. Failed duplication validates the same retained live chain again and continues once per snapshotted handle; no reopened PID authorization, retry of recycled values, error-code whitelist or inferred cause. Any duplicate/disk-identity/unknown-type gap keeps complete=false and coverage=incomplete, even if a matching handle-user is later observed. Row/table/process/file/deadline limits remain explicit. Final file/lifetime checks are separate flags.",
+      "limitation": "Native error capture, scan continuation and timing were not executed here. A matching handle user in partial evidence is not creator/stream proof."
+    },
+    {
+      "requirement": "Retain failed parsed diagnostics and original stderr without success laundering",
+      "status": "ADDRESSED WITH ACTUAL-BODY INERT CONTROLS",
+      "observation": "Read-OwnedTempObservation clears stale result/diagnosticResult, retains exact stdout/stderr and separately marks request-bound diagnosticResult only after transport/request/root/process-tree/time/file checks. Original run13 before/after failed raw parses into four initial process witnesses while remaining failed and ownership-unaccepted. Arbitrary nonempty stderr, incomplete raw, unconfirmed collector exit, partial coverage and contradictory completion flags cannot populate a successful live result. Progress suppression is first in the encoded bridge and also in the helper. No original progress/failed raw was modified."
+    },
+    {
+      "requirement": "Bind correct profile and readonly child-exit receipts to the retained app lifetime",
+      "status": "ADDRESSED WITH ACTUAL-BODY INERT CONTROLS",
+      "observation": "Start-App records appScope PID/start/program/package/profile/outputRoot/QA root. Probe and Stop use retained scope despite a changed outer profile. Stop matches original attempts to that exact scope and reads initial child rows from request-bound failed diagnostics without treating them as accepted ownership. Query absence, reused PID, same still-live lifetime and access/query error have distinct receipts; unknown errors do not establish exit. Unresolved root/child evidence retains the exact app owner and blocks restart/removal. wholeTreeExitVerified remains false."
+    },
+    {
+      "requirement": "Collect a distinct post-stop native file-only census, even while observed child exit is unresolved",
+      "status": "ADDRESSED AT STATIC SOURCE AND INERT CALLER LEVEL",
+      "observation": "After confirmed root exit, Stop requests post-stop-files mode with exact retained positive/offline scope and root lifetime. CollectStoppedFiles invokes no process opening/duplication; it records and rereads regular single-link nonreparse FILE_ID/times/length with distinct kind and file-only coverage. It explicitly does not verify exit/tree/creator. Post-stop DTOs never populate live result, cannot replace a live native witness, and failed binding/recheck/raw/collector cleanup blocks cleanup claims. Unknown remaining files are retained, never deleted or whitelisted.",
+      "limitation": "Actual post-stop FILE_ID API behavior, correct-profile runtime observations and complete child/compiler cleanup remain unmeasured."
+    },
+    {
+      "requirement": "Preserve unknown-baseline, explicit HTTP200 blocking and previous process-owner safety contracts",
+      "status": "PRESERVED",
+      "observation": "The other four diagnostic paths are byte-identical to their prior reviewed bindings: electron/main.ts, electron/owned-temp-lifecycle.ts, scripts/capture-release-ui.mjs and scripts/release-artifact-verification.mjs. Actual Node producer/caller controls retain unknown-baseline refusal, cleanup latch and complete private error response; positive HTTP200 acceptance remains explicitly blocked. Native retained-handle live-parent/creation validation still brackets duplication, including failed attempts. Existing bounded collector cleanup/raw caps/exact-owner retention, private-probe refusal, package-removal refusal and no-whole-tree claims remain."
+    }
+  ],
+  "validation": [
+    {
+      "command": "& .\\qa\\tank-run13-revision-review.ps1",
+      "result": "PASS: exact physical/LF bindings and baseline blob IDs for both changed and four unchanged diagnostic paths; all eight supplied author evidence hashes; twenty-five actual PowerShell body inert cases and ten actual producer/caller/real-filesystem Node cases. Both PowerShell AST parses, both Node syntax checks, Electron tsc noEmit/incremental=false and exact C# static compilation passed. Ninety-three original files and empty index preserved.",
+      "evidence": {"path": "qa\\tank-run13-revision-review.json", "bytes": 6135, "sha256": "61bfd53f7f180fe00c3ae89a0fb58850d9676d53bc3f09054776697fbc6225d3"}
+    },
+    {
+      "command": "& .\\qa\\tank-run13-revision-extra.ps1",
+      "result": "PASS: six independently authored actual-parser controls: wrong post-stop lifetime, missing post-stop file recheck, valid file-only DTO never becoming live result, incomplete raw EOF, native interval outside wrapper and partial handle-user evidence never promoted to ownership. Setup replays twenty-five existing cases; repeats are not counted again. Forty-one distinct inert cases overall.",
+      "evidence": {"path": "qa\\tank-run13-revision-extra.json", "bytes": 1270, "sha256": "95e78f48e25c3360d24145f9ff85446a3c959340b8c8b069827cbc1351c056d4"}
+    },
+    {
+      "command": "Existing csc /target:library /platform:x64 with exact AST-extracted C#",
+      "result": "PASS STATIC COMPILATION ONLY. Input is 20011 bytes, SHA-256 fc08a1cf42dcb8d1c84424927a169a2209194c3396f921d26781bceccd3c1449. Compiler TMP/TEMP confined to preflighted root qa; DLL never loaded. No native-body/API execution or Application Control workaround."
+    },
+    {
+      "command": "Independent prior Tank raw-evidence reanchoring",
+      "result": "PASS: authentic run13 verdict binds unchanged original independent qa/tank-run13-check.json; its prior immutable inventory independently rechecks all91 restored entries, original archive and primary reports. Original private response and both native stdout hashes match the authentic verdict. This is separate from trusting Sparks' preservation manifest."
+    }
+  ],
+  "handoff": {
+    "path": "qa\\sparks-run13-handoff.json",
+    "bytes": 12682,
+    "sha256": "9d70c7972389b198bb4eaadf2e37bfa2f214834f58a85745bc6f90a94374c470"
+  },
+  "preservedPrimaryVerdict": {
+    "path": ".squad\\agents\\tank\\native-run13-owned-temp-diagnostic-verdict-20261209.json",
+    "bytes": 13884,
+    "sha256": "3381c18e15ea088fdae5625b2b5ec0b582a3138783f72aaad4c02e1b663e6f78",
+    "meaning": "Authentic historical PRIMARY INCOMPLETE diagnostic verdict, not acceptance. Unchanged and still untracked pending the prospective source commit."
+  },
+  "prospectiveSourceCommitInventory": [
+    "scripts/owned-temp-lifecycle.ps1",
+    "scripts/windows-msix-runtime.ps1",
+    ".squad/agents/tank/native-run13-owned-temp-diagnostic-verdict-20261209.json",
+    ".squad/agents/tank/source-review-1.0.0-run13-diagnostic-precommit-20261209.json"
+  ],
+  "inventoryClassification": "Two production diagnostic source changes plus authentic historical native verdict and this genuine nonexecutable source-review process attestation only. All QA scripts/reports/fixtures/compiler files remain ignored and untracked; no history/governance/other source changes are authorized by this review.",
+  "unexecutedOrUnknown": [
+    "Eleven previously blocked native actual-body cases remain UNEXECUTED, not passed. New C# error/scan-continuation/file-only mode branches were statically compiled only.",
+    "Real run13 DuplicateHandle native error cause remains UNKNOWN; original failed evidence cannot retroactively acquire the new fields.",
+    "Startup file creator and contemporaneous handle user remain UNKNOWN/NOT OBTAINED in genuine run13. A future handle user alone cannot prove creator or stream association.",
+    "Actual native bounds/access/error behavior, correct-profile post-stop FILE_ID census, exact child exit observations and compiler/whole-tree lifetime cleanup require fresh authorized disposable evidence.",
+    "No baseline exemption, complete stream attribution/IO.close repair, renderer/CDP200, complete final denial/rollback, installed lifecycle acceptance or final package readback is provided."
+  ],
+  "nextPermittedAction": "Commit exactly the four-path prospective inventory if otherwise authorized. Supply the actual source SHA for independent canonical blob/aggregate binding and fresh schema3 FULL diagnostic source approval. Only then run a genuine fresh bounded disposable diagnostic preserving original per-handle errors/partial coverage, private/raw native response, child-exit receipts and actual-scope native post-stop FILE_ID census. This precommit report does not authorize dispatch or packaging.",
+  "ownerEligibility": {
+    "Sparks": "Remains eligible; no current source rejection or new lockout.",
+    "excludedAuthorsRemain": ["Switch", "Neo", "Apoc", "Trinity", "Cypher", "Morpheus", "Dozer", "Link"],
+    "excludedAuthorsConsulted": false,
+    "nestedAgents": false
+  },
+  "hygiene": {
+    "qaPreflightAndHandoff": "Every new QA script/file/fixture/output/compiler path preflighted ignored/untracked under root qa. Actual outputs rechecked; no tracked QA matches, no QA leakage in either diff, index remains empty. Node-owned fixtures cleaned by their harness; compiler scratch has no generated spill children.",
+    "originalEvidence": "Ninety-three original files retain SHA-256/length/last-write identity against the manifest; archive and original91/private/native observations additionally reanchored independently to prior genuine Tank evidence.",
+    "sourceOrIndexMutationByTank": false,
+    "stageCommitPushDispatchOrApprovalEnvelope": false,
+    "nativeLocalExecutionOrSystemMutation": false,
+    "peerContact": false,
+    "automaticReadOnlyToolOverflow": "C:\\Users\\qiuyu\\AppData\\Local\\Temp\\1796859776025-copilot-tool-output-16992-b8fa3ed5-2cea-4eeb-aac6-fa26e051a72d.txt; framework-generated diff overflow, not user-authored scratch. Unaccessed/unmodified and not claimed root-QA compliant. Subsequent reads narrowed."
+  },
+  "gates": {
+    "diagnosticSource": "APPROVE EXACT PRECOMMIT BYTES ONLY",
+    "canonicalApprovalEnvelope": "NOT ISSUED; NEEDS ACTUAL SOURCE COMMIT",
+    "nativeMeasurement": "NOT EXECUTED FOR REVISION",
+    "ownershipRepair": "BLOCKED PENDING PRIMARY EVIDENCE",
+    "positiveHTTP200": "EXPLICITLY BLOCKED",
+    "wholeTreeExit": "NOT VERIFIED",
+    "installedAcceptance": "NOT ISSUED",
+    "pairedDelivery": "INCOMPLETE",
+    "publication": "NOT ATTEMPTED",
+    "storeReadiness": "NOT ASSESSED"
+  }
+}

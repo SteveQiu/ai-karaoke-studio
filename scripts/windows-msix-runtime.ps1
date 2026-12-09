@@ -214,15 +214,17 @@ function Automation([string]$PipeName, [string]$Action) {
 }
 function Stop-App {
   if ($script:app) {
-    $stop = @{ pid = $script:app.Id; startTicks = $script:appStart; profile = $profile
+    $scope = $script:appScope
+    $stop = @{ pid = $script:app.Id; startTicks = $script:appStart; profile = $scope.profile; outputRoot = $scope.outputRoot
       startedAt = [DateTime]::UtcNow.ToString('o'); observedLifetimesExited = $false
-      wholeTreeExitVerified = $false; tempEmpty = $false; rootExitConfirmed = $false; terminationErrors = @() }
+      wholeTreeExitVerified = $false; tempEmpty = $false; rootExitConfirmed = $false; terminationErrors = @()
+      childExits = @(); childWitnessErrors = @()
+      limitations = @('Only exact children witnessed in request-bound diagnostics are checked; no complete tree/creator proof.',
+        'Collector root termination is checked separately; compiler subprocess/whole-tree cleanup is not verified.') }
     $evidence.observations.ownedTempAppStops += @($stop)
-    $knownChildren = @($evidence.observations.offline.packagedProbeAttempts |
-      Where-Object { $_.expected.pid -eq $stop.pid -and $_.expected.startTicks -eq $stop.startTicks } |
-      ForEach-Object { @($_.nativeBefore.result.processes) + @($_.nativeAfter.result.processes) } |
-      Where-Object { $_ -and $_.pid -ne $stop.pid })
     try {
+      if (!$scope -or $scope.pid -ne $stop.pid -or $scope.startTicks -ne $stop.startTicks -or
+          $scope.outputRoot -cne (Join-Path $scope.profile 'owned-network-output')) { throw 'Retained app lifetime/scope binding missing or changed.' }
       for ($retry = 0; $retry -lt 2 -and !$stop.rootExitConfirmed; $retry++) {
         try {
           if (!$script:app.HasExited) {
@@ -235,28 +237,45 @@ function Stop-App {
         } catch { $stop.terminationErrors += $_.ToString() }
       }
       if (!$stop.rootExitConfirmed) { throw 'Owned packaged app exit unconfirmed; exact owner retained for cleanup retry.' }
-      foreach ($child in $knownChildren) {
-        $remainingChild = Get-Process -Id $child.pid -ErrorAction SilentlyContinue
-        if ($remainingChild -and $remainingChild.StartTime.ToUniversalTime().Ticks.ToString() -ceq $child.startTicks) {
-          $stop.error = 'An exact previously witnessed owned child remains after app stop.'
-          throw $stop.error
+      $knownChildren = @{}
+      foreach ($attempt in @($evidence.observations.offline.packagedProbeAttempts)) {
+        if ($attempt.expected.pid -ne $scope.pid -or $attempt.expected.startTicks -ne $scope.startTicks -or
+            $attempt.expected.profile -cne $scope.profile -or $attempt.expected.outputRoot -cne $scope.outputRoot -or
+            $attempt.expected.qaRoot -cne $scope.qaRoot -or $attempt.expected.program -cne $scope.program -or
+            $attempt.expected.packageFullName -cne $scope.packageFullName) { continue }
+        foreach ($observation in @($attempt.nativeBefore, $attempt.nativeAfter)) {
+          if (!$observation) { continue }
+          Read-OwnedTempObservation $observation $attempt.expected
+          if (!$observation.diagnosticRequestBound) {
+            $stop.childWitnessErrors += 'A matching native diagnostic could not bind its witnessed process rows.'
+            continue
+          }
+          foreach ($child in @($observation.diagnosticResult.processes | Where-Object { $_.pid -ne $scope.pid })) {
+            $key = "$($child.pid):$($child.startTicks)"
+            if ($knownChildren.Count -ge 128 -and !$knownChildren.ContainsKey($key)) { throw 'Witnessed child lifetime bound exceeded.' }
+            $knownChildren[$key] = $child
+          }
         }
       }
-      $stop.observedLifetimesExited = $true
-      $tempRoot = Join-Path $profile 'owned-network-output\temp'
-      Assert-QaPath $tempRoot
-      $stop.files = @()
-      $deadline = [DateTime]::UtcNow.AddSeconds(5)
-      foreach ($entry in [IO.Directory]::EnumerateFileSystemEntries($tempRoot)) {
-        if ($stop.files.Count -ge 256 -or [DateTime]::UtcNow -gt $deadline) { throw 'Post-stop temp census bound exceeded.' }
-        $item = Get-Item -LiteralPath $entry -Force -ErrorAction Stop
-        $stop.files += @{ path = $item.FullName; directory = $item.PSIsContainer
-          bytes = $(if ($item.PSIsContainer) { 0 } else { $item.Length })
-          creationTicks = $item.CreationTimeUtc.Ticks.ToString(); writeTicks = $item.LastWriteTimeUtc.Ticks.ToString()
-          reparse = [bool]($item.Attributes -band [IO.FileAttributes]::ReparsePoint) }
+      $childDeadline = [DateTime]::UtcNow.AddSeconds(5)
+      foreach ($child in $knownChildren.Values) {
+        if ([DateTime]::UtcNow -gt $childDeadline) { $stop.childWitnessErrors += 'Child exit observation deadline exceeded.'; break }
+        $stop.childExits += @(Measure-OwnedChildExit $child)
       }
-      $stop.completedAt = [DateTime]::UtcNow.ToString('o')
+      $stop.observedLifetimesExited = !$stop.childWitnessErrors.Count -and
+        !@($stop.childExits | Where-Object { !$_.exactLifetimeAbsent }).Count
+      $expected = @{ pid = $scope.pid; startTicks = $scope.startTicks; profile = $scope.profile
+        outputRoot = $scope.outputRoot; qaRoot = $scope.qaRoot; program = $scope.program
+        packageFullName = $scope.packageFullName; mode = 'post-stop-files'; rootExitConfirmed = $true }
+      $stop.nativeFiles = Invoke-OwnedTempCensus $expected
+      if ($stop.nativeFiles.exitConfirmed -cne $true) { throw 'Post-stop file collector exit unconfirmed; exact collector owner retained.' }
+      if ($stop.nativeFiles.error -or !$stop.nativeFiles.diagnosticRequestBound -or
+          $stop.nativeFiles.diagnosticResult.complete -cne $true) { throw 'Post-stop native file census incomplete; raw evidence retained.' }
+      $stop.files = @($stop.nativeFiles.diagnosticResult.files)
       $stop.tempEmpty = $stop.files.Count -eq 0
+      if (!$stop.observedLifetimesExited) {
+        throw 'Previously witnessed child exit is unresolved; correct-scope native census retained without cleanup claim.'
+      }
       if (!$stop.tempEmpty) { throw 'Temporary entries remain after exact owned app/observed-child exit; no files deleted.' }
     } catch {
       $stop.error = $_.ToString()
@@ -264,7 +283,7 @@ function Stop-App {
     } finally {
       $stop.completedAt = [DateTime]::UtcNow.ToString('o')
       $stop.ownerRetained = !$stop.observedLifetimesExited
-      if (!$stop.ownerRetained) { $script:app.Dispose(); $script:app = $null }
+      if (!$stop.ownerRetained) { $script:app.Dispose(); $script:app = $null; $script:appScope = $null }
     }
   }
 }
@@ -274,11 +293,15 @@ function Start-App([switch]$Restart) {
   $env:KARAOKE_NETWORK_PROBE_CAPABILITY = ([guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N'))
   $qaRoot = Join-Path $pwd 'qa'
   $outputRoot = Join-Path $profile 'owned-network-output'
+  $script:appScope = @{ profile = $profile; outputRoot = $outputRoot; qaRoot = $qaRoot
+    program = $installedExecutable; packageFullName = $script:installed.PackageFullName; pid = $null; startTicks = $null }
   $arguments = "--user-data-dir=`"$profile`" --enable-private-automation --enable-owned-network-probe --owned-network-probe-capability=$env:KARAOKE_NETWORK_PROBE_CAPABILITY --owned-network-probe-package=$($script:installed.PackageFullName) --owned-network-probe-qa-root=`"$qaRoot`" --owned-network-probe-output-root=`"$outputRoot`" --remote-debugging-address=127.0.0.1 --remote-debugging-port=0"
   $activation = "$($script:installed.PackageFamilyName)!$($pkg.build.appx.applicationId)"
   $script:app = [PackageIdentity]::Activate($activation, $arguments)
   $null = $script:app.Handle
   $script:appStart = $script:app.StartTime.ToUniversalTime().Ticks
+  $script:appScope.pid = $script:app.Id
+  $script:appScope.startTicks = $script:appStart
   $deadline = [DateTime]::UtcNow.AddSeconds(60)
   do {
     Start-Sleep -Milliseconds 500
@@ -291,6 +314,8 @@ function Start-App([switch]$Restart) {
   $name = [Text.StringBuilder]::new([int]$length)
   if ([PackageIdentity]::GetPackageFullName($script:app.Handle, [ref]$length, $name) -ne 0 -or $name.ToString() -cne $script:installed.PackageFullName) { throw 'Launched process package identity differs from installed MSIX.' }
   $evidence.observations.packageFullName = $name.ToString()
+  if ($script:app.Path -ine $installedExecutable) { throw 'Activated app image differs from the installed executable.' }
+  $script:appScope.program = $script:app.Path
   return $state
 }
 function Capture-Ui([string]$Output) {
@@ -681,6 +706,107 @@ function Stop-OwnedTempCollector {
     $script:ownedTempCollector = $null
   }
 }
+function Read-OwnedTempObservation($Observation, $Expected) {
+  $null = $Observation.Remove('result')
+  $null = $Observation.Remove('diagnosticResult')
+  $Observation.diagnosticRequestBound = $false
+  $Observation.diagnosticPurpose = 'diagnostic-only-not-ownership-acceptance'
+  try {
+    if ($Observation.exitConfirmed -cne $true -or
+        $Observation.stdoutCapture.eof -cne $true -or $Observation.stderrCapture.eof -cne $true -or
+        $Observation.stdoutCapture.truncated -or $Observation.stderrCapture.truncated -or
+        $Observation.stdoutCapture.error -or $Observation.stderrCapture.error -or
+        $Observation.stdout -isnot [string] -or $Observation.stdout.Length -gt 2097152 -or
+        $Observation.collector.programSha256 -cnotmatch '\A[0-9a-f]{64}\z' -or
+        !$Observation.collector.pid -or !$Observation.collector.startTicks -or
+        ($Observation.expected | ConvertTo-Json -Depth 8 -Compress) -cne ($Expected | ConvertTo-Json -Depth 8 -Compress)) {
+      throw 'Native diagnostic transport/collector/request binding incomplete.'
+    }
+    $native = $Observation.stdout | ConvertFrom-ReleaseJson
+    $postStop = $Expected.mode -ceq 'post-stop-files'
+    $kind = if ($postStop) { 'owned-temp-native-post-stop-files' } else { 'owned-temp-native-observation' }
+    if ($native.kind -cne $kind -or $native.root -cne (Join-Path $Expected.outputRoot 'temp') -or
+        $native.ownership -cne 'unproven-stream-association' -or $native.complete -isnot [bool] -or
+        $native.fileIdKind -cne 'FILE_ID_INFO-volume64-file128-le' -or $native.fileTimeEpoch -cne '1601-01-01') {
+      throw 'Native diagnostic kind/root/identity contract differs.'
+    }
+    $Observation.diagnosticResult = $native
+    $started = [DateTimeOffset]::Parse($native.startedAt)
+    $completed = [DateTimeOffset]::Parse($native.completedAt)
+    if ($completed -lt $started -or ($completed - $started).TotalSeconds -gt 10 -or
+        $started -lt [DateTimeOffset]::Parse($Observation.startedAt) -or
+        $completed -gt [DateTimeOffset]::Parse($Observation.completedAt)) { throw 'Native diagnostic interval differs.' }
+    if ($postStop) {
+      if ($Expected.rootExitConfirmed -isnot [bool] -or $Expected.rootExitConfirmed -cne $true -or
+          $native.stoppedPid -ne $Expected.pid -or $native.stoppedStartTicks -cne [string]$Expected.startTicks -or
+          @($native.processes).Count -or $native.handleTableScanComplete -or $native.processLifetimesRechecked) {
+        throw 'Post-stop file-only diagnostic binding differs.'
+      }
+    } else {
+      $seen = @{}
+      if (!@($native.processes).Count -or @($native.processes).Count -gt 64 -or
+          $native.processes[0].pid -ne $Expected.pid -or $native.processes[0].parentPid -ne 0 -or
+          $native.processes[0].startTicks -cne [string]$Expected.startTicks) { throw 'Native diagnostic root lifetime differs.' }
+      foreach ($process in $native.processes) {
+        if ($process.pid -le 0 -or $process.pid -gt [uint32]::MaxValue -or $seen.ContainsKey([string]$process.pid) -or
+            $process.startTicks -isnot [string] -or $process.startTicks -cnotmatch '\A[0-9]{1,19}\z' -or
+            [long]$process.startTicks -le 0 -or $process.program -ine $Expected.program -or
+            $process.packageFullName -cne $Expected.packageFullName) { throw 'Native diagnostic process identity differs.' }
+        if ($seen.Count -and (!$seen.ContainsKey([string]$process.parentPid) -or
+            [long]$process.startTicks -le [long]$seen[[string]$process.parentPid].startTicks)) {
+          throw 'Native diagnostic child/parent lifetime binding differs.'
+        }
+        $seen[[string]$process.pid] = $process
+      }
+    }
+    if ($null -eq $native.files -or @($native.files).Count -gt 256) { throw 'Native diagnostic file census bound differs.' }
+    foreach ($file in $native.files) {
+      if ($file.path -isnot [string] -or (Join-Path $native.root ([IO.Path]::GetFileName($file.path))) -cne $file.path -or
+          $file.fileId -cnotmatch '\A[0-9a-f]{48}\z' -or $file.fileId.Substring(16) -ceq ('0' * 32) -or
+          $file.links -ne 1 -or $file.bytes -lt 0) { throw 'Native diagnostic file identity/type differs.' }
+    }
+    $Observation.diagnosticRequestBound = $true
+    if ($native.complete -ceq $true) {
+      if ($native.fileCensusRechecked -cne $true -or ($postStop -and
+          $native.coverage -cne 'file-census-only-no-handle-or-tree-proof')) { throw 'Native file recheck/coverage incomplete.' }
+      if (!$postStop -and ($native.handleTableScanComplete -cne $true -or $native.processLifetimesRechecked -cne $true -or
+          $native.duplicateFailures -ne 0 -or $native.unreadableOwnedDiskHandles -ne 0 -or $native.unknownFileTypes -ne 0 -or
+          $native.inspectedOwnedHandles -gt 2048 -or @($native.handles).Count -ne $native.inspectedOwnedHandles -or
+          $native.coverage -cne 'all-snapshotted-owned-handles-rechecked-not-creator-proof')) {
+        throw 'Native complete flag contradicts handle coverage/rechecks.'
+      }
+    }
+    if ($Observation.exitCode -ne 0 -or $Observation.stderr -or $native.complete -cne $true -or $native.error) {
+      throw 'Native census failed/incomplete; parsed diagnostic and original raw retained without ownership acceptance.'
+    }
+    if (!$postStop -and !$Observation.error) { $Observation.result = $native }
+  } catch {
+    $Observation.diagnosticError = $_.ToString()
+    if (!$Observation.error) { $Observation.error = $Observation.diagnosticError }
+  }
+}
+function Measure-OwnedChildExit($Child) {
+  $exit = @{ pid = $Child.pid; startTicks = $Child.startTicks; observedAt = [DateTime]::UtcNow.ToString('o')
+    exactLifetimeAbsent = $false; status = 'unresolved' }
+  $process = $null
+  try {
+    $process = Get-Process -Id $Child.pid -ErrorAction Stop
+    $null = $process.Handle
+    if ($process.HasExited) { $exit.status = 'queried-process-exited'; $exit.exactLifetimeAbsent = $true }
+    else {
+      $exit.actualStartTicks = $process.StartTime.ToUniversalTime().Ticks.ToString()
+      if ($exit.actualStartTicks -cne $Child.startTicks) {
+        $exit.status = 'pid-reused-original-lifetime-absent'; $exit.exactLifetimeAbsent = $true
+      } else { $exit.status = 'exact-witnessed-lifetime-still-live' }
+    }
+  } catch {
+    $exit.error = $_.ToString(); $exit.errorId = $_.FullyQualifiedErrorId
+    if ($_.FullyQualifiedErrorId -ceq 'NoProcessFoundForGivenId,Microsoft.PowerShell.Commands.GetProcessCommand') {
+      $exit.status = 'pid-not-present'; $exit.exactLifetimeAbsent = $true
+    }
+  } finally { if ($process) { $process.Dispose() } }
+  return $exit
+}
 function Invoke-OwnedTempCensus($Expected) {
   if ($script:ownedTempCollector) { throw 'Unresolved exact collector owner; further collection refused.' }
   $observation = @{ expected = $Expected; startedAt = [DateTime]::UtcNow.ToString('o')
@@ -696,7 +822,7 @@ function Invoke-OwnedTempCensus($Expected) {
   $request = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes(($Expected | ConvertTo-Json -Compress)))
   $helper = Join-Path $PSScriptRoot 'owned-temp-lifecycle.ps1'
   $helperEncoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($helper))
-  $bridge = "& ([Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('$helperEncoded'))) -BindingJson ([Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('$request')))"
+  $bridge = "`$ProgressPreference = 'SilentlyContinue'; & ([Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('$helperEncoded'))) -BindingJson ([Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('$request')))"
   $process = [Diagnostics.Process]::new()
   $process.StartInfo.FileName = $nativeHost
   $process.StartInfo.UseShellExecute = $false
@@ -743,31 +869,26 @@ function Invoke-OwnedTempCensus($Expected) {
     $observation.exitError = 'Native census exit unconfirmed; further probes blocked.'
     if (!$observation.error) { $observation.error = $observation.exitError }
   }
-  if (!$observation.error) {
-    try {
-      if (!$observation.stdoutCapture.eof -or !$observation.stderrCapture.eof -or
-          $observation.stdoutCapture.truncated -or $observation.stderrCapture.truncated -or
-          $observation.stdoutCapture.error -or $observation.stderrCapture.error) { throw 'Native census raw output incomplete/overflowed.' }
-      if ($observation.exitCode -ne 0 -or $observation.stderr) { throw 'Native census failed; raw evidence retained.' }
-      $observation.result = $observation.stdout | ConvertFrom-ReleaseJson
-    } catch { $observation.error = $_.ToString() }
-  }
+  Read-OwnedTempObservation $observation $Expected
   return $observation
 }
 function Probe-PackagedApp {
   if ($script:ownedTempCollector) { throw 'Unresolved exact collector owner; private probe refused.' }
+  $scope = $script:appScope
   if (!$app -or $app.HasExited -or $app.StartTime.ToUniversalTime().Ticks -ne $appStart -or
-      $app.Path -ine $installedExecutable) { throw 'Packaged network probe process identity changed.' }
+      $app.Path -ine $installedExecutable -or !$scope -or $scope.pid -ne $app.Id -or $scope.startTicks -ne $appStart) {
+    throw 'Packaged network probe process identity/scope changed.'
+  }
   $expected = @{ nonce = [guid]::NewGuid().ToString(); pid = $app.Id; startTicks = $appStart
-    program = $app.Path; profile = $profile; packageFullName = $installed.PackageFullName
-    qaRoot = (Join-Path $pwd 'qa'); outputRoot = (Join-Path $profile 'owned-network-output')
+    program = $app.Path; profile = $scope.profile; packageFullName = $scope.packageFullName
+    qaRoot = $scope.qaRoot; outputRoot = $scope.outputRoot
     programSha256 = (Get-FileHash $app.Path).Hash.ToLowerInvariant() }
   $attempt = @{ expected = $expected; startedAt = [DateTime]::UtcNow.ToString('o') }
   if (!$evidence.observations.offline.ContainsKey('packagedProbeAttempts')) { $evidence.observations.offline.packagedProbeAttempts = @() }
   $evidence.observations.offline.packagedProbeAttempts += @($attempt)
   $attempt.nativeBefore = Invoke-OwnedTempCensus $expected
   if ($attempt.nativeBefore.exitConfirmed -cne $true) { throw 'Pre-probe collector exit unconfirmed; private RPC and further census blocked.' }
-  $answer = node scripts\capture-release-ui.mjs $profile --network-probe ($expected | ConvertTo-Json -Compress)
+  $answer = node scripts\capture-release-ui.mjs $expected.profile --network-probe ($expected | ConvertTo-Json -Compress)
   $probeExit = $LASTEXITCODE
   $attempt.stdout = $answer
   $attempt.completedAt = [DateTime]::UtcNow.ToString('o')
@@ -779,7 +900,7 @@ function Probe-PackagedApp {
     throw 'Packaged process changed during owned diagnostic.'
   }
   return @{ measuredAt = [DateTime]::UtcNow.ToString('o'); pid = $app.Id; startTicks = $appStart; program = $app.Path
-    packageFullName = $installed.PackageFullName; profile = $profile; programSha256 = $expected.programSha256
+    packageFullName = $scope.packageFullName; profile = $scope.profile; programSha256 = $expected.programSha256
     result = ($answer | ConvertFrom-ReleaseJson) }
 }
 function Measure-FinalIsolation([string]$Address) {
@@ -1148,7 +1269,7 @@ function Stop-Isolation {
     $evidence.observations.offline.endedAt = [DateTime]::UtcNow.ToString('o')
   }
 }
-$isolation = $null; $installed = $null; $app = $null
+$isolation = $null; $installed = $null; $app = $null; $appScope = $null
 try {
   Add-Type -AssemblyName System.Drawing
   Add-Type -AssemblyName System.IO.Compression.FileSystem

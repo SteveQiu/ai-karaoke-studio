@@ -1,0 +1,169 @@
+{
+  "schemaVersion": 1,
+  "kind": "independent-primary-native-diagnostic-process-verdict",
+  "reviewer": {"identity": "Tank", "role": "independent-release-reviewer"},
+  "createdAt": "2026-12-09T23:09:58.3638836Z",
+  "scope": "Narrow interpretation of original run13 native/private diagnostic evidence only. Not a complete acceptance review or a rejection of intentionally blocked diagnostic source.",
+  "verdict": "PRIMARY NATIVE EVIDENCE INCOMPLETE; OWNERSHIP/STREAM ACCEPTANCE REPAIR REMAINS BLOCKED",
+  "runId": "48423313309",
+  "runAttempt": 1,
+  "runtimeArtifactId": "16344666629",
+  "sourceCommit": "dc4af1eb60183087c3ccb4f658b0f17b1069925c",
+  "sourceApprovalCommit": "9de742db4ed8a14542c0e78a4f903965341e9b68",
+  "sourceApprovalSha256": "51beaab4b350e0288e7f83b40137e90450907f731f887016171b753ea755ce24",
+  "archive": {
+    "path": "qa\\delivery-1.0.0\\run-48423313309\\runtime.zip",
+    "bytes": 8090642,
+    "sha256": "2a5f3e8f05cbceaf053200e84222522db713a802a105457d41ae013daa0cfe79",
+    "originalEntries": 91,
+    "independentlyMatchedRestoredEntries": 91,
+    "method": "Independent Python zipfile complete digest, central-directory cardinality, safe relative entry names and full byte-for-byte comparison of every original entry to restored files; exact restored membership, no extraction or evidence mutation.",
+    "trustedExpectedIdentity": "User-supplied official archive digest/length/count independently match actual bytes and retained official API metadata. No fresh GitHub fetch or new download was performed by Tank."
+  },
+  "primaryReports": [
+    {"path": "qa\\runtime-48423313309-1\\msix\\observations.json", "bytes": 100005, "sha256": "1acf5ceaa651d29449b1fb52b950bd392aa3708f0ab02c1b964091cc26d7b06a"},
+    {"path": "qa\\runtime-48423313309-1\\observations.json", "bytes": 2409505, "sha256": "001a40960624d6d58c5266d6aa27a683f04733ecdebd9dccd1986a695c233908"}
+  ],
+  "actualMainFailure": {
+    "phase": "baseline-census",
+    "producerError": "Error: Owned diagnostic temporary baseline ownership/lifecycle is unproven; native witness review required.",
+    "cleanupError": "Error: Owned diagnostic temporary baseline ownership/lifecycle is unproven; native witness review required.",
+    "callerExitCode": 2,
+    "originalPrivateStdoutBytes": 18417,
+    "originalPrivateStdoutSha256": "ca5568b84dea149f881f3380ef1588bc19bbe163107f523d081870160a2a2894",
+    "attempts": [],
+    "programHashCompletedInProducer": false,
+    "rendererOrCdpRequestOccurred": false,
+    "meaning": "The intended fail-closed unknown/nonempty baseline guard fired before executable hashing, diagnostic renderer/session allocation, renderer fetch, Network.loadNetworkResource or IO.close. Positive HTTP200 was not measured, and the later explicit positive-acceptance block was not reached. Caller retained the complete original private receipt before failing.",
+    "cleanupFlags": "destroyed=false/sessionCleared=false concern resources never allocated in this failed attempt, not demonstrated leaked diagnostic contexts. Baseline remains in the producer final census; cleanup is incomplete."
+  },
+  "startupFile": {
+    "basename": "40fa4d97-3fac-4f3a-ad2d-1045fc22d1b1.tmp",
+    "profile": "network-positive-profile",
+    "bytes": 0,
+    "links": 1,
+    "nativeFileIdKind": "FILE_ID_INFO-volume64-file128-le",
+    "nativeFileId": "40d2d522f7d52220e56c0000000002000000000000000000",
+    "nativeCreationTicks1601": "134413310195241735",
+    "nativeWriteTicks1601": "134413310195241735",
+    "nativeAccessTicks1601": "134413310195241735",
+    "nodeIdentity": "584438336:562949953449189",
+    "nodeBirthtimeNs1970": "1796857419524173500",
+    "nodeMtimeNs1970": "1796857419524173500",
+    "nodeCtimeNs1970": "1796857419525184600",
+    "beforeAfter": "Both partial native snapshots report the same path/FILE_ID/length/link/times. Producer baseline and final Node census also report the same path/Node identity/length/times. Native and Node identity representations remain distinct.",
+    "nativeHandleOwners": [],
+    "handleUserConclusion": "NOT OBTAINED. Empty handleOwners in an aborted scan does not prove that no process holds the file.",
+    "creatorConclusion": "UNKNOWN. UUID, zero length, matching path/time, package identity and even a future handle-user observation cannot alone establish creator or Chromium stream association.",
+    "archivePresence": "File absent from original 91-entry archive. This is not a successful post-stop native census or proof of its deletion time/cause."
+  },
+  "collectorObservations": {
+    "common": {
+      "program": "C:\\Windows\\system32\\WindowsPowerShell\\v1.0\\powershell.exe",
+      "programSha256": "38f4384643b3fa0de714d2367b712c2e0fa1c89e2cfd131ae6b831ad962b1033",
+      "exitCode": 0,
+      "exitConfirmed": true,
+      "killRequests": 0,
+      "terminationErrors": [],
+      "ownerRetained": false,
+      "wholeTreeExitVerified": false,
+      "rawStdoutEof": true,
+      "rawStderrEof": true,
+      "rawTruncated": false,
+      "rawReadErrors": null,
+      "wrapperError": "Native census failed; raw evidence retained.",
+      "nativeComplete": false,
+      "nativePhase": "owned-handles",
+      "nativeError": "Owned handle changed/unreadable during census.",
+      "inspectedOwnedHandles": 11,
+      "unreadableOwnedDiskHandles": 0
+    },
+    "before": {
+      "pid": 4068,
+      "startTicks": "639324542200393772",
+      "nativeStartedAt": "2026-12-09T23:03:41.4123658Z",
+      "nativeCompletedAt": "2026-12-09T23:03:41.4436593Z",
+      "exitConfirmedBy": "2026-12-09T23:03:41.5040177Z",
+      "stdoutBytes": 2054,
+      "stdoutSha256": "2965e91185c7d0151726d9ced98eea4d7b80ecc42ed0ff12e21ca9881dc4feb6"
+    },
+    "after": {
+      "pid": 6472,
+      "startTicks": "639324542244715703",
+      "nativeStartedAt": "2026-12-09T23:03:44.8453435Z",
+      "nativeCompletedAt": "2026-12-09T23:03:44.8925536Z",
+      "exitConfirmedBy": "2026-12-09T23:03:44.9278042Z",
+      "stdoutBytes": 2054,
+      "stdoutSha256": "b4b285b4849fbe6534422b3051122d7b9764360062faafa9a47ebea1ee4bc47f"
+    },
+    "stderr": {
+      "bytesEach": 616,
+      "sha256Each": "2ce70d6c8c9ad6726c794690c8b14a2b83673648cac88edf4ff1acc50ec46348",
+      "classification": "Original CLIXML contains Preparing modules for first use progress records. Wrapper rejects nonempty stderr and therefore does not attach parsed result, independently of native complete=false. Raw original JSON and CLIXML are fully retained; no sanitization/rewrite was used for this verdict."
+    },
+    "lifetimeAndAccessInterpretation": "Actual source reached file-census/owned-handles after opening the root and three package child process handles with query/duplicate/synchronize access and initial live-parent/exact-creation chain validation. Some handle duplication progressed; the eleventh inspected handle fails DuplicateHandle. Exact failing owner/handle/native Win32 error was not retained, so race, access, protected handle or another cause remains UNKNOWN. unreadableOwnedDiskHandles=0 does not negate this separate abort. Final file-recheck and lifetime-recheck were not reached. Natural confirmed collector root exits address this run's owner cleanup; compiler subprocess/whole-tree exit and adversarial PID-reuse cases remain unverified.",
+    "processes": [
+      {"pid": 3088, "parentPid": 0, "startTicks": "639324542189758697"},
+      {"pid": 1360, "parentPid": 3088, "startTicks": "639324542193460948"},
+      {"pid": 6900, "parentPid": 3088, "startTicks": "639324542193534288"},
+      {"pid": 7584, "parentPid": 3088, "startTicks": "639324542194342595"}
+    ]
+  },
+  "appStop": {
+    "pid": 3088,
+    "rootExitConfirmed": true,
+    "ownerRetained": false,
+    "observedLifetimesExitedInReceipt": true,
+    "wholeTreeExitVerified": false,
+    "tempEmpty": false,
+    "requestedProfile": "profile",
+    "actualLaunchedAndProbedProfile": "network-positive-profile",
+    "error": "Post-stop EnumerateFileSystemEntries targets the nonexistent offline profile\\owned-network-output\\temp after outer finally restores $profile.",
+    "interpretation": "Root exit was witnessed, but the positive-profile post-stop file census was never obtained. Native observations have no parsed result attached, so Stop-App receives no child rows from them; observedLifetimesExited=true cannot establish exit of those three native-observed children. Kill(true) and root exit are not lifetime-complete child-tree proof. No temp files were deleted and no successful temp cleanup was claimed.",
+    "downstreamSentinelError": "MSIX retention sentinel was never initialized because execution failed before that phase; its absence is not evidence that existing initialized user state was lost."
+  },
+  "decisionAndEligibility": {
+    "sufficientForCompleteOwnershipOrStreamAcceptanceRepair": false,
+    "reason": "No contemporaneous file handle-user was obtained, creator/stream association remains unknown, final native identity/lifetime checks were not reached and correct-profile post-stop evidence is missing.",
+    "Sparks": "Remains eligible for a separately bounded diagnostic observability/profile-binding revision and fresh independent source review, then another authorized disposable diagnostic.",
+    "newImplementationSafetyRejection": false,
+    "basis": "This narrow run interpretation demonstrates incomplete measurements and correctly blocked acceptance, not an unsafe child authorization, unconfirmed collector continuation, live owner discard or fabricated successful cleanup. Do not equate the expected diagnostic baseline failure or a generic DuplicateHandle failure with a new safety defect/author rejection. No fresh source approval or claim that all implementation behavior is safe is issued.",
+    "excludedAuthorsRemain": ["Switch", "Neo", "Apoc", "Trinity", "Cypher", "Morpheus", "Dozer", "Link"]
+  },
+  "nextExactRequirements": [
+    "Preserve the current nonempty/unknown baseline guard, explicit positive HTTP200 block and all private/root/package/lifetime/raw/cleanup gates.",
+    "Before throwing on failed duplication, retain exact held owner PID/start/validated-parent identity, handle value/type/access, requested operation and immediate native error code. Do not guess access denied or handle churn. Bounded failure/retry handling must not silently turn an incomplete all-owned-handle scan into complete ownership evidence.",
+    "Keep full original stdout/stderr. Prevent known PowerShell progress noise at its source or explicitly classify it without broadly accepting arbitrary stderr; preserve failures and attach a clearly failed parsed diagnostic DTO where safe, never a successful native witness.",
+    "Bind Stop-App's census/profile/outputRoot to the actual retained app lifetime, not a mutable outer profile variable. Preserve and check exact child lifetimes from original failed/raw observations without treating incomplete native DTOs as accepted ownership. Capture the correct positive-profile post-stop native FILE_ID/census, exact child exit observations and collector/compiler cleanup limitations.",
+    "Obtain fresh genuine disposable primary file/owner/lifecycle evidence. A handle user is not creator: actual creator attribution requires authoritative creation instrumentation or an independently reviewed equivalent isolation/identity contract. Unknown startup files must never satisfy a new stream census, be whitelisted, or be deleted as a shortcut.",
+    "Only then design/review the actual ownership/stream repair. Require fresh nonempty-string stream, attributable new regular file observed before exact successful IO.close, after-close identity/closure and complete bounded cleanup/whole-app-stop proof. Do not redirect global temp paths after children start without proving ownership/isolation.",
+    "Eleven previously blocked native body cases remain UNEXECUTED in evidence reviewed here; a successful packaging step is not their execution. Preserve that gap until an actual authorized disposable result is retained."
+  ],
+  "candidateBoundary": {
+    "archiveId": "16345875500",
+    "reportedArchiveBytes": 2248340881,
+    "reportedArchiveSha256": "b058a544b2c77d189b5601a9a9132c19919d0f53fcbe0da9b7d4c5717d589a67",
+    "downloadedOrReadBackByTank": false,
+    "runtimeReportedExeBytes": 467287472,
+    "runtimeReportedExeSha256": "e529d7a2926ceca6813aa75efad7a7f618465dde420c8456ad579a33300a54ae",
+    "runtimeReportedMsixBytes": 500767168,
+    "runtimeReportedMsixSha256": "a485a48de442f7280ae2cc7a02f954b264995d53c53cc765c5cf76dde793302b",
+    "meaning": "User/runtime bindings only. Candidate payload/signatures/final bytes were not independently read back. Existing installed checks remain incomplete; no candidate acceptance."
+  },
+  "validation": {
+    "command": "node qa\\tank-run13-check.mjs",
+    "result": "PASS for original archive parity, source/run/approval bindings and exact failed diagnostic interpretation assertions only.",
+    "report": {"path": "qa\\tank-run13-check.json", "bytes": 33076, "sha256": "bb2eb685fd205cda54e233f2dbdbdf6fdf95e765fb332defa91738cfaab92d2c"},
+    "primaryEvidenceModified": false,
+    "sourceOrIndexModified": false,
+    "nativeExecutionOnSharedHost": false,
+    "stageCommitPushDispatchOrApproval": false,
+    "peerContactOrNestedAgent": false,
+    "qaPlacement": "Only two new preflighted ignored/untracked root qa files: tank-run13-check.mjs and tank-run13-check.json. This nonexecutable verdict is genuine reviewer process metadata.",
+    "automaticReadOnlyToolOverflow": "C:\\Users\\qiuyu\\AppData\\Local\\Temp\\1796857666885-copilot-tool-output-16992-ffbc5cc8-e95e-402e-bd07-5e540dacefe1.txt; framework-generated, not user-authored scratch, unaccessed/unmodified and not claimed root-QA compliant. Subsequent reads narrowed."
+  },
+  "installedAcceptance": "NOT ISSUED",
+  "finalDelivery": "BLOCKED",
+  "publication": "NOT REVIEWED",
+  "storeReadiness": "NOT REVIEWED"
+}

@@ -1,5 +1,6 @@
 param([Parameter(Mandatory=$true)][string]$BindingJson)
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
 Set-StrictMode -Version Latest
 if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or
     $env:RUNNER_OS -cne 'Windows' -or $env:ImageOS -cne 'win22' -or !$env:ImageVersion) {
@@ -8,6 +9,14 @@ if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hos
 # This collector is observational. An open handle establishes a contemporaneous
 # user of a file, not its creator or its association with a Chromium IO stream.
 $binding = $BindingJson | ConvertFrom-Json
+$mode = 'live-owned-handles'
+if ($binding.PSObject.Properties['mode']) { $mode = $binding.mode }
+if ($mode -cnotin @('live-owned-handles', 'post-stop-files') -or
+    ($mode -ceq 'post-stop-files' -and
+      (!$binding.PSObject.Properties['rootExitConfirmed'] -or
+        $binding.rootExitConfirmed -isnot [bool] -or $binding.rootExitConfirmed -cne $true))) {
+  throw 'Native census mode/exit receipt refused.'
+}
 $root = [IO.Path]::GetFullPath($binding.outputRoot)
 $temp = Join-Path $root 'temp'
 $scratch = Join-Path $root 'native-collector'
@@ -47,7 +56,8 @@ using System.Runtime.InteropServices;
 using System.Text;
 
 public static class OwnedTempCensus {
-  const int MaxFiles = 256, MaxProcesses = 64, MaxHandles = 8192, MaxBuffer = 64 * 1024 * 1024;
+  const int MaxFiles = 256, MaxProcesses = 64, MaxHandles = 8192, MaxHandleRows = 2048,
+    MaxBuffer = 64 * 1024 * 1024;
   static readonly Stopwatch Clock = new Stopwatch();
   static void Bound() { if (Clock.ElapsedMilliseconds > 8000) throw new Exception("Native census deadline exceeded."); }
   [StructLayout(LayoutKind.Sequential)] struct FileInfo {
@@ -100,18 +110,32 @@ public static class OwnedTempCensus {
   public sealed class OwnerRow {
     public uint pid; public string startTicks, handleValue, observedAt;
   }
+  public sealed class HandleRow {
+    public uint pid, parentPid, observedParentPid, grantedAccess, attributes;
+    public ushort objectTypeIndex;
+    public string startTicks, parentStartTicks, handleValue, operation = "DuplicateHandle",
+      beforeChainValidatedAt, afterChainValidatedAt, outcome, error;
+    public int? win32Error;
+    public uint? fileType;
+  }
   public sealed class Result {
     public string kind = "owned-temp-native-observation", ownership = "unproven-stream-association";
     public string fileIdKind = "FILE_ID_INFO-volume64-file128-le", fileTimeEpoch = "1601-01-01";
     public string startedAt, completedAt, root, error, phase = "root-process";
     public List<ProcessRow> processes = new List<ProcessRow>();
     public List<FileRow> files = new List<FileRow>();
-    public int inspectedOwnedHandles, unreadableOwnedDiskHandles;
-    public bool complete;
+    public List<HandleRow> handles = new List<HandleRow>();
+    public int inspectedOwnedHandles, unreadableOwnedDiskHandles, duplicateFailures, duplicateSuccesses, unknownFileTypes;
+    public bool complete, handleTableScanComplete, fileCensusRechecked, processLifetimesRechecked;
+    public string coverage = "incomplete", duplicateOperation = "same-access/options=2/desired-access=0/inherit=false";
+    public uint stoppedPid; public string stoppedStartTicks;
   }
   static string Identity(IntPtr handle) {
     byte[] id = new byte[24];
-    if (!GetFileInformationByHandleEx(handle, 18, id, 24)) throw new Exception("Native FILE_ID_INFO unavailable.");
+    if (!GetFileInformationByHandleEx(handle, 18, id, 24)) {
+      int code=Marshal.GetLastWin32Error();
+      throw new System.ComponentModel.Win32Exception(code,"Native FILE_ID_INFO unavailable.");
+    }
     bool nonzero=false; for(int i=8;i<24;i++) if(id[i]!=0) nonzero=true;
     if(!nonzero) throw new Exception("Native zero file identity refused.");
     return BitConverter.ToString(id).Replace("-", "").ToLowerInvariant();
@@ -183,6 +207,44 @@ public static class OwnedTempCensus {
       return process;
     } catch { CloseHandle(h); throw; }
   }
+  static Dictionary<string,FileRow> CensusFiles(string root, Result result) {
+    var byId=new Dictionary<string,FileRow>();
+    result.phase="file-census";
+    foreach (string path in Directory.EnumerateFileSystemEntries(root)) {
+      Bound();
+      if (result.files.Count>=MaxFiles) throw new Exception("Native file census overflow.");
+      var file=ReadFile(path);
+      if (byId.ContainsKey(file.fileId)) throw new Exception("Native identity alias refused.");
+      byId.Add(file.fileId,file); result.files.Add(file);
+    }
+    return byId;
+  }
+  static void RecheckFiles(Result result) {
+    result.phase="file-recheck";
+    foreach (var file in result.files) {
+      var after=ReadFile(file.path);
+      if (after.fileId!=file.fileId || after.bytes!=file.bytes ||
+          after.creationTicks!=file.creationTicks || after.writeTicks!=file.writeTicks)
+        throw new Exception("Native file changed during census.");
+    }
+    result.fileCensusRechecked=true;
+  }
+  public static Result CollectStoppedFiles(string root, uint pid, string startTicks) {
+    Clock.Restart();
+    var result=new Result { kind="owned-temp-native-post-stop-files", root=root,
+      stoppedPid=pid, stoppedStartTicks=startTicks, startedAt=DateTime.UtcNow.ToString("o") };
+    try {
+      long absolute;
+      if (pid==0 || !Int64.TryParse(startTicks,System.Globalization.NumberStyles.None,
+            System.Globalization.CultureInfo.InvariantCulture,out absolute) || absolute<=504911232000000000L ||
+          absolute.ToString(System.Globalization.CultureInfo.InvariantCulture)!=startTicks)
+        throw new Exception("Exact stopped root identity unavailable.");
+      CensusFiles(root,result); RecheckFiles(result);
+      result.complete=true; result.coverage="file-census-only-no-handle-or-tree-proof"; result.phase="complete";
+    } catch (Exception error) { result.complete=false; result.error=error.Message; }
+    result.completedAt=DateTime.UtcNow.ToString("o");
+    return result;
+  }
   public static Result Collect(string root, uint pid, string expectedTicks, string program, string package) {
     Clock.Restart();
     var result = new Result { root=root,startedAt=DateTime.UtcNow.ToString("o") };
@@ -218,14 +280,7 @@ public static class OwnedTempCensus {
           result.processes.Add(ReadProcess(e.Pid,parent,program,package,parentStart)); added=true;
         }
       } while (added);
-      var byId=new Dictionary<string,FileRow>();
-      result.phase="file-census";
-      foreach (string path in Directory.EnumerateFileSystemEntries(root)) {
-        if (result.files.Count>=MaxFiles) throw new Exception("Native file census overflow.");
-        var f=ReadFile(path);
-        if (byId.ContainsKey(f.fileId)) throw new Exception("Native identity alias refused.");
-        byId.Add(f.fileId,f); result.files.Add(f);
-      }
+      var byId=CensusFiles(root,result);
       int capacity=1024*1024, needed, status;
       result.phase="owned-handles";
       while (true) {
@@ -244,31 +299,56 @@ public static class OwnedTempCensus {
         var owner=result.processes.Find(p=>(long)p.pid==e.Pid.ToInt64());
         if (owner==null) continue;
         if (++result.inspectedOwnedHandles>MaxHandles) throw new Exception("Owned handle bound exceeded.");
-        ValidateChain(owner);
+        if (result.handles.Count>=MaxHandleRows) throw new Exception("Native per-handle observation bound exceeded.");
+        var row=new HandleRow { pid=owner.pid, parentPid=owner.parentPid, observedParentPid=owner.observedParentPid,
+          startTicks=owner.startTicks, parentStartTicks=owner.parent==null ? null : owner.parent.startTicks,
+          handleValue=e.Value.ToInt64().ToString("x"), objectTypeIndex=e.Type, grantedAccess=e.Access,
+          attributes=e.Attributes, outcome="chain-before-pending" };
+        result.handles.Add(row);
+        try { ValidateChain(owner); row.beforeChainValidatedAt=DateTime.UtcNow.ToString("o"); }
+        catch(Exception error) { row.error=error.Message; row.outcome="chain-before-failed"; throw; }
         IntPtr duplicate;
-        if (!DuplicateHandle(owner.handle,e.Value,GetCurrentProcess(),out duplicate,0,false,2))
-          throw new Exception("Owned handle changed/unreadable during census.");
+        if (!DuplicateHandle(owner.handle,e.Value,GetCurrentProcess(),out duplicate,0,false,2)) {
+          int code=Marshal.GetLastWin32Error();
+          row.win32Error=code; row.outcome="duplicate-failed"; result.duplicateFailures++;
+          try { ValidateChain(owner); row.afterChainValidatedAt=DateTime.UtcNow.ToString("o"); }
+          catch(Exception error) { row.error=error.Message; throw; }
+          continue; // One attempt per table entry; no inferred race/protection cause or absence claim.
+        }
+        result.duplicateSuccesses++;
         try {
-          ValidateChain(owner);
-          if (GetFileType(duplicate)!=1) continue; // Never query pipe/object names.
+          try { ValidateChain(owner); row.afterChainValidatedAt=DateTime.UtcNow.ToString("o"); }
+          catch(Exception error) { row.error=error.Message; row.outcome="chain-after-failed"; throw; }
+          uint fileType=GetFileType(duplicate);
+          row.fileType=fileType;
+          if (fileType!=1) {
+            row.outcome=fileType==0 ? "unknown-file-type" : "non-disk";
+            if(fileType==0) result.unknownFileTypes++;
+            continue; // Never query pipe/object names.
+          }
           string id;
-          try { id=Identity(duplicate); } catch { result.unreadableOwnedDiskHandles++; continue; }
+          row.operation="GetFileInformationByHandleEx(FileIdInfo=18)";
+          try { id=Identity(duplicate); } catch(Exception error) {
+            var nativeError=error as System.ComponentModel.Win32Exception;
+            if(nativeError!=null) row.win32Error=nativeError.NativeErrorCode;
+            row.error=error.Message; row.outcome="disk-identity-failed"; result.unreadableOwnedDiskHandles++; continue;
+          }
           FileRow f;
-          if (byId.TryGetValue(id,out f) && !f.handleOwners.Exists(p=>p.pid==owner.pid))
-            f.handleOwners.Add(new OwnerRow { pid=owner.pid,startTicks=owner.startTicks,
-              handleValue=e.Value.ToInt64().ToString("x"),observedAt=DateTime.UtcNow.ToString("o") });
+          row.outcome=byId.TryGetValue(id,out f) ? "matched-file" : "other-disk-file";
+          if (f!=null && !f.handleOwners.Exists(p=>p.pid==owner.pid))
+            f.handleOwners.Add(new OwnerRow { pid=owner.pid,startTicks=owner.startTicks,handleValue=row.handleValue,
+              observedAt=DateTime.UtcNow.ToString("o") });
         } finally { CloseHandle(duplicate); }
       }
-      result.phase="file-recheck";
-      foreach (var f in result.files) {
-        var after=ReadFile(f.path);
-        if (after.fileId!=f.fileId || after.bytes!=f.bytes || after.creationTicks!=f.creationTicks || after.writeTicks!=f.writeTicks)
-          throw new Exception("Native file changed during census.");
-      }
+      result.handleTableScanComplete=true;
+      RecheckFiles(result);
       result.phase="lifetime-recheck";
       foreach (var p in result.processes) ValidateChain(p);
-      result.complete=result.unreadableOwnedDiskHandles==0;
-      result.phase=result.complete ? "complete" : "unreadable-owned-disk-handles";
+      result.processLifetimesRechecked=true;
+      result.complete=result.duplicateFailures==0 && result.unreadableOwnedDiskHandles==0 && result.unknownFileTypes==0;
+      result.coverage=result.complete ? "all-snapshotted-owned-handles-rechecked-not-creator-proof" : "incomplete";
+      result.phase=result.complete ? "complete" : "partial-owned-handles";
+      if(!result.complete) result.error="Native owned handle coverage incomplete; exact per-handle observations retained.";
       result.completedAt=DateTime.UtcNow.ToString("o");
       return result;
     } catch (Exception error) {
@@ -284,7 +364,11 @@ public static class OwnedTempCensus {
 }
 '@
 Add-Type -TypeDefinition $source -Language CSharp
-$result = [OwnedTempCensus]::Collect($temp, [uint32]$binding.pid, [string]$binding.startTicks,
-  [string]$binding.program, [string]$binding.packageFullName)
+if ($mode -ceq 'post-stop-files') {
+  $result = [OwnedTempCensus]::CollectStoppedFiles($temp, [uint32]$binding.pid, [string]$binding.startTicks)
+} else {
+  $result = [OwnedTempCensus]::Collect($temp, [uint32]$binding.pid, [string]$binding.startTicks,
+    [string]$binding.program, [string]$binding.packageFullName)
+}
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 [Console]::Out.WriteLine(($result | ConvertTo-Json -Depth 8 -Compress))
