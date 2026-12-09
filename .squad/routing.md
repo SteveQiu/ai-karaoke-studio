@@ -11,6 +11,7 @@ How to decide who handles what.
 | Audio & local AI | Morpheus | FFmpeg, Demucs, Whisper, stems, timed lyrics |
 | Code review & testing | Tank | Feature matrix, screenshots, automation, regressions |
 | Windows packaging | Switch | NSIS, APPX, icons, Store compliance |
+| Authorized owned-temp runtime revision | Sparks | Independent repair after Link rejection; preserve all prior author lockouts |
 | Published result & Store-readiness verification | Mouse | Exact live static-server URL, full installer hash, page/metadata, signing and Store evidence |
 | Approved user-facing/shipped change | Switch after reviewer approval | Mandatory full NSIS/APPX release and packaged QA |
 | Playback reliability | Cypher | Media event races, near-end state, deterministic transport |

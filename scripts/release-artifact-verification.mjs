@@ -12,7 +12,7 @@ import {
 } from './release-target-policy.mjs'
 import { assertMsixIdentity, MSIX_KITS_SHA256, MSIX_MAKEAPPX_PATH, MSIX_TOOLSET, verifyActualMsix } from './windows-store-package.mjs'
 import { assertDevelopmentMsixSigning, DEVELOPMENT_MSIX_SIGNING } from './windows-msix-signing.mjs'
-import { assertOwnedNetworkDiagnostic } from './capture-release-ui.mjs'
+import { assertOwnedNetworkDiagnostic, assertOwnedTempNativeObservation } from './capture-release-ui.mjs'
 
 const require = createRequire(import.meta.url)
 const asar = require('@electron/asar')
@@ -1551,6 +1551,8 @@ function assertFinalMsixDenial(runtime, { provenance, msix }) {
           && Date.parse(rpc.completedAt) <= Date.parse(attempt.completedAt))) {
         throw new Error('Owned diagnostic caller/attempt interval or raw receipt differs.')
       }
+      assertOwnedTempNativeObservation(attempt.nativeBefore, expected)
+      assertOwnedTempNativeObservation(attempt.nativeAfter, expected)
     } catch (error) {
       throw new ArtifactVerificationError(`Packaged positive/initial/final owned diagnostic provenance: ${error.message}`)
     }

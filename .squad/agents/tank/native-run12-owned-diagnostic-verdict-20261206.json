@@ -1,0 +1,91 @@
+{
+  "kind":"karaoke-independent-native-runtime-diagnostic",
+  "reviewer":{"identity":"Tank","role":"independent-release-reviewer"},
+  "verdict":"REJECT INSTALLED ACCEPTANCE",
+  "status":"actual-producer-precondition-failure-confirmed",
+  "createdAt":"2026-12-06T21:30:06.7552875Z",
+  "runId":"47702382008",
+  "jobId":"146249121946",
+  "sourceCommit":"21008c82888251ebab9750de29f6e8fdfd0a4781",
+  "sourceApprovalCommit":"c3200ee87a2de6b1a50ac9480959afb9a72f43ff",
+  "archive":{"bytes":8068540,"sha256":"9f36dec38beda8ebf041cf54a25c415bfad3b7dac6e03689b0ae5a087d5432f8","originalFilesIndependentlyMatched":91,"method":"Complete Python zipfile digest and all91 restored-file hash/size parity, no extraction/evidence mutation."},
+  "jobLog":{"bytes":108962,"sha256":"f8eeb2fab657ac059ab91672a3bc72b203fc7dca77c15fa4c511df2b32c85ff4"},
+  "originalHashes":{
+    "exeReport":"52ce9d1f1f36d439abe5d41261291149fa4e9e5b3fb130810cbf5bde2c81a110",
+    "msixReport":"7d90c2dcfbb80c95f6e457d87e420caa43a5c60bd159f3adedcb7743ee04d65c",
+    "parentJournal":"7def5231e633df33c97d3e9dbb8529f71f98691ef9188e67bf01ed99d5a71eef",
+    "watchdogJournal":"660c48377086030305432a152286c075ec47d5cb8831d7581609ea6429dfb7ca",
+    "watchdog":"e7ddcaec0dc461feb353a8c4a2427038fdefad4d7297fdb9652e277ebe255a6e"
+  },
+  "primaryCause":{
+    "producerError":"Error: Owned diagnostic temp directory is not empty before request.",
+    "producerLocation":"electron/main.ts:2526-2531",
+    "cleanupError":"Error: Owned Chromium temporary output remains after bounded cleanup.",
+    "callerError":"Owned packaged network diagnostic failed/incomplete or provenance differs.",
+    "actualPrivateResponseRetained":true,
+    "actualRawStdoutBytes":15786,
+    "callerExitCode":2,
+    "pid":1212,
+    "nonce":"54d93e1f-3b9b-44c3-bc9c-9c76a9c298ec",
+    "fileAtEntry":{"path":"D:\\a\\ai-karaoke-studio\\ai-karaoke-studio\\qa\\runtime-47702382008-1\\msix\\network-positive-profile\\owned-network-output\\temp\\852914fe-eb63-4c7f-be83-bb248951f7f0.tmp","directory":false,"bytes":0},
+    "explanation":"Root-container guard passed and private RPC returned its original full producer receipt. readOwnedNetworkOutput and beforeFiles census completed; global temp-empty precondition failed BEFORE executable hash, diagnostic session/WebContentsView allocation, renderer fetch or any CDP call. attempts=[], no resource/rendererRequest/programSha256. Generic caller validation correctly rejects the explicit producer error and incomplete cleanup; this is not missing RPC observability, CSP, IO.close, network denial or source-root mismatch.",
+    "fileCreator":"UNIDENTIFIED. Basename and0 bytes do not establish creator, legitimate startup purpose, foreign origin or association with a DevTools stream. No renderer/CDP activity occurred.",
+    "retainedArchive":"Temp directory/file is not present in retained91-file archive. This does not establish when/why it disappeared or a successful producer temp cleanup.",
+    "cleanupFlags":{"destroyed":false,"sessionCleared":false,"meaning":"No diagnostic view/session had been allocated, so these are incomplete-proof flags, not evidence a created context leaked."},
+    "placeholderWarning":"output.diagnosticSessionStorage=null was initialized before session creation; it is NOT an actual in-memory diagnostic-session readback in this failed attempt."
+  },
+  "genuinePartialReadback":{
+    "processAndBinding":"Returned producer PID/startTicks/profile/program/packageFullName/qaRoot/outputRoot match original expected request. Request auth/lifetime gate passed; completed executable hash/renderer provenance remains absent.",
+    "configuredAt":"2026-12-06T21:23:47.770Z",
+    "verifiedAt":"2026-12-06T21:23:48.884Z",
+    "versions":"Electron38.8.6/Chromium140.0.7339.249",
+    "readback":"Actual own-process TMP/TEMP, Electron temp/userData/sessionData/crashDumps/disk-cache and defaultSession storage agree with declared rootqa paths in native producer receipt. This is partial real activated-app output readback, not complete resource containment/cleanup or HTTP200 proof."
+  },
+  "originalStatuses":{
+    "exe":"incomplete",
+    "msix":"incomplete",
+    "exeChecks":{"binding":"measured","silentInstall":"measured","arpAndBundleware":"measured","payloadParity":"measured","renderedUi":"measured","msixInstalledRuntime":"failed","quietUninstall":"measured","uninstallArpAndRetention":"measured"},
+    "msixChecks":{"binding":"measured","msixOffline":"failed","packageScopeContract":"measured","msixInstall":"measured","msixUninstall":"failed","msixIsolationCleanup":"measured","developmentCertificateCleanup":"measured"},
+    "counts":"12 measured/3 failed present statuses;4 mandatory MSIX checks omitted, not an acceptance score.",
+    "unexecuted":["owned renderer/numericHTTP200","initial/final renderer/numeric-138","final native10013","actual DevTools stream/census/IO.close proof","msixRenderedUi","msixRestartPersistence","exeMsixCoexistence","separateDataLocations"],
+    "retention":"Missing msix-retention-sentinel is downstream uninitialized state:source creates it only after failed positive probe and later checks. Native Remove/Query and EXE-visible guard precede this error; no initialized retention loss proven."
+  },
+  "independentlyVerifiedPartialEvidence":[
+    "EXE native install/uninstall/ARP/retention source-gated measurements complete;553 payload rows, DOM/status and actual screenshot inspected showing Karaoke Studio Song Library. No candidate final-byte acceptance.",
+    "MSIX native5.1 Query/Install/Query/Remove/Query operations and553 payload matches recorded. Installation/removal partial phase evidence preserved, not whole MSIX lifecycle acceptance.",
+    "Real original install-host positive connected=true and negative connected=false, AccessDenied numeric10013 at21:23:22.6293232Z, exact140.82.114.5:443 and same WindowsPowerShell5.1 executable hash38f4384643b3fa0de714d2367b712c2e0fa1c89e2cfd131ae6b831ad962b1033. No final denial claim.",
+    "Package-scope status verified with4 disabled-rule omitted/SID readbacks across both stores.16 owned-target removals all show both-store zeros;32 parent-final and32 watchdog-final absence records, all journal error/differing/readError arrays empty.",
+    "Watchdog restored=true, requested, errors empty;4 genuine HTTP200/in_progress liveness samples with runner transports. Firewall Domain/Private/Public profile Enabled readbacks match originals; strict source-gated task absence check passed under measured msixIsolationCleanup.",
+    "developmentCertificateCleanup measured after immutable signed MSIX guard and strict public-store/My DeleteKey/receipt cleanup. Separate CI cleanup step successful. No independent key-file census or public trusted-signature/Store claim.",
+    "QA userData/profile files remain retained evidence by design; no blanket profile-directory removal asserted."
+  ],
+  "candidateRuntimeBindings":{
+    "exeBytes":467284826,
+    "exeSha256":"21c8ed8447556ad40077a2f6e87f7285180bd7fcd969bc56e59389a2cc5184b8",
+    "msixBytes":500765701,
+    "msixSha256":"bee9bd36d9935e6b8b29108607c39991dd7db0188c69944438cc17a2e36407d6",
+    "provenanceSha256":"4b50645612ff952fa45903b45f3dd93e1862d9d6a41da2733f7364bca3d068e9",
+    "sourceApprovalSha256":"b90309072266384a0737ec8201165b57566df393c3d9b0b1646d7c67e7b74f8c",
+    "candidateReadback":"UNVERIFIED;2.2GB candidate archive not downloaded. Original runtime/job bindings only; no same-file package/signature/final acceptance."
+  },
+  "strictRepairRequirements":[
+    "First identify/record creator and lifecycle of the pre-probe owned-root temporary file using bounded owned-app PID/child/lifetime, file IDs/times/census and handle ownership or equivalent authoritative instrumentation. Do not label it Chromium IO or safe startup from a UUID/zero size alone.",
+    "Review a provably isolated per-probe temporary scope OR exact owner-bound baseline/new-file identity contract. Existing files must never satisfy new-stream census. Require actual fresh nonempty-string handle, newly attributable regular owned stream file observed BEFORE exact successful IO.close and resource-scope empty-after cleanup.",
+    "Retain complete rootqa containment for every output, known baseline ownership and final whole-app-stop temporary census/cleanup. Do not simply drop temp-empty guard, whitelist zero-byte/*.tmp files, silently exclude unknown baseline, delete unknown/live files, broadly kill processes or switch global temp paths after child creation without proven safe ownership.",
+    "Keep private activation/capability/nonce/package/PID/lifetime/root/version/caller/raw/numeric/CSP/provenance gates and fail-closed cleanup latch. Additional failure evidence should retain phase, before/after census and failed-resource information without disclosing capability. No synthetic or altered raw may become installed proof.",
+    "Fresh reviewed source approval and genuine full disposable run must complete positive/initial/final denial, scoped rollback, paired lifecycle and exact bytes before acceptance/promotion."
+  ],
+  "ownershipAndEligibility":{
+    "causeOwner":"Pre-Link Dozer-owned global empty-temp startup model, documented in original independent lossless source review; Dozer already excluded.",
+    "latestLinkRootRepair":"Actual caller/container/private boundary succeeded; latest two-path Link repair did not alter main.ts or introduce this failing global precondition. No new Link lockout from this diagnosed cause.",
+    "eligibleRevisionOwner":"Link remains eligible for a separately authorized bounded task, or another user-authorized fresh engineer outside excluded set.",
+    "excluded":["Switch","Neo","Apoc","Trinity","Cypher","Morpheus","Dozer"],
+    "noSourceVerdictInvented":"Reject actual installed acceptance; do not infer unknown file creator or manufacture a safe source implementation from incomplete ownership evidence."
+  },
+  "independentValidation":{"script":"qa/tank-run12-check.mjs","report":"qa/tank-run12-check.json","reportSha256":"20792f02bce133841bf7046fdad724305698edadec9bc9b60a62ab0472ea0250","originalEvidenceModified":false,"nativeOperationsExecutedLocally":false},
+  "disclosures":"Prior source/native rejections, author lockouts and historical unknown framework scratch/contact disclosures preserved. This turn's reads bounded; no peer/excluded-author advice/nesting, package download/build/signing, installed app/system/source/index mutation or approval issued.",
+  "installedAcceptance":"NOT ISSUED",
+  "promotion":"BLOCKED",
+  "sourceApprovalIssued":false,
+  "storeReadiness":"NOT VERIFIED"
+}

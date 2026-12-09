@@ -2,8 +2,61 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createHash } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
 import { assertQaContainer, assertQaPath } from './release-target-policy.mjs'
 import { sendCommand } from './control.mjs'
+
+export function assertOwnedTempNativeObservation(observation, expected) {
+  const native = observation?.result
+  const ticks = value => typeof value === 'string' && /^[0-9]{1,20}$/.test(value)
+    && BigInt(value) > 0n && BigInt(value) <= 18446744073709551615n
+  const processes = native?.processes
+  const sameProcess = (left, right) => left?.pid === right?.pid && left?.startTicks === right?.startTicks
+    && Object.keys(left).sort().join(',') === 'handleValue,observedAt,pid,startTicks'
+    && typeof left.handleValue === 'string' && /^[1-9a-f][0-9a-f]{0,15}$/.test(left.handleValue)
+    && Number.isFinite(Date.parse(left.observedAt))
+    && Date.parse(left.observedAt) >= Date.parse(native.startedAt)
+    && Date.parse(left.observedAt) <= Date.parse(native.completedAt)
+  if (!observation || observation.error || observation.exitCode !== 0 || observation.stderr !== ''
+    || observation.acceptedOwnership !== false || !isDeepStrictEqual(observation.expected, expected)
+    || typeof observation.stdout !== 'string' || observation.stdout.length > 2097152
+    || !isDeepStrictEqual(JSON.parse(observation.stdout), native)
+    || native?.kind !== 'owned-temp-native-observation' || native.complete !== true || native.error !== null || native.phase !== 'complete'
+    || native.ownership !== 'unproven-stream-association' || native.fileIdKind !== 'FILE_ID_INFO-volume64-file128-le'
+    || native.fileTimeEpoch !== '1601-01-01' || native.root !== path.win32.join(expected.outputRoot, 'temp')
+    || !Array.isArray(processes) || !processes.length || processes.length > 64
+    || new Set(processes.map(row => row.pid)).size !== processes.length
+    || processes[0].pid !== expected.pid || processes[0].parentPid !== 0
+    || !ticks(processes[0].startTicks) || Number(processes[0].startTicks) !== expected.startTicks
+    || !processes.every((row, index) => Number.isSafeInteger(row.pid) && row.pid > 0 && ticks(row.startTicks)
+      && row.program.toLowerCase() === expected.program.toLowerCase() && row.packageFullName === expected.packageFullName
+      && Number(row.startTicks) >= expected.startTicks - 256
+      && (index === 0 || processes.slice(0, index).some(parent =>
+        parent.pid === row.parentPid && BigInt(row.startTicks) >= BigInt(parent.startTicks))))
+    || !Number.isSafeInteger(native.inspectedOwnedHandles) || native.inspectedOwnedHandles < 0
+    || native.inspectedOwnedHandles > 8192 || native.unreadableOwnedDiskHandles !== 0
+    || !Array.isArray(native.files) || native.files.length > 256
+    || new Set(native.files.map(row => row.fileId)).size !== native.files.length
+    || new Set(native.files.map(row => row.path.toLowerCase())).size !== native.files.length
+    || !native.files.every(row => path.win32.dirname(row.path) === native.root
+      && /^[0-9a-f]{48}$/.test(row.fileId) && !/^0{32}$/.test(row.fileId.slice(16))
+      && row.links === 1 && Number.isSafeInteger(row.bytes) && row.bytes >= 0
+      && ticks(row.creationTicks) && ticks(row.writeTicks) && ticks(row.accessTicks)
+      && Array.isArray(row.handleOwners) && row.handleOwners.length <= 64
+      && new Set(row.handleOwners.map(owner => owner.pid)).size === row.handleOwners.length
+      && row.handleOwners.every(owner => processes.some(process => sameProcess(owner, process))))
+    || ![observation.startedAt, observation.completedAt, native.startedAt, native.completedAt]
+      .every(value => typeof value === 'string' && Number.isFinite(Date.parse(value)))
+    || Date.parse(native.startedAt) < Date.parse(observation.startedAt)
+    || Date.parse(native.completedAt) > Date.parse(observation.completedAt)
+    || Date.parse(native.completedAt) < Date.parse(native.startedAt)
+    || Date.parse(native.completedAt) - Date.parse(native.startedAt) > 10000) {
+    throw new Error('Native temporary observation is incomplete or differs from the original caller snapshot/raw witness.')
+  }
+  // Returning a structurally bound observation is NOT installed/native ownership
+  // acceptance: even an owned open handle does not identify the stream creator.
+  return native
+}
 
 export function assertOwnedDiagnosticOutput(result, expected) {
   const output = result?.output
@@ -18,6 +71,16 @@ export function assertOwnedDiagnosticOutput(result, expected) {
     && new Set(value.map(row => row?.path)).size === value.length
     && value.every(row => under(root, row?.path) && typeof row.directory === 'boolean'
       && Number.isSafeInteger(row.bytes) && row.bytes >= 0 && (!row.directory || row.bytes === 0))
+  const lifecycle = output?.lifecycle
+  const census = value => value?.identityKind === 'node-stat-dev-ino-not-native-ownership'
+    && value.error === undefined && Array.isArray(value.files) && value.files.length <= 256
+    && Number.isFinite(Date.parse(value.startedAt)) && Number.isFinite(Date.parse(value.completedAt))
+    && Date.parse(value.completedAt) >= Date.parse(value.startedAt)
+    && new Set(value.files.map(row => row.path)).size === value.files.length
+    && new Set(value.files.map(row => row.fileId)).size === value.files.length
+    && value.files.every(row => path.win32.dirname(row.path) === output.tempRoot
+      && /^[0-9]+:[1-9][0-9]*$/.test(row.fileId)
+      && [row.bytes, row.birthtimeNs, row.mtimeNs, row.ctimeNs].every(field => typeof field === 'string' && /^[0-9]+$/.test(field)))
   if (!output || output.schemaVersion !== 1 || !canonical(expected.qaRoot)
     || path.win32.basename(expected.qaRoot) !== 'qa' || !under(expected.qaRoot, expected.profile)
     || expected.outputRoot !== path.win32.join(expected.profile, 'owned-network-output')
@@ -37,6 +100,13 @@ export function assertOwnedDiagnosticOutput(result, expected) {
     || !Number.isFinite(Date.parse(output.configuredAt)) || !Number.isFinite(Date.parse(output.verifiedAt))
     || Date.parse(output.configuredAt) > Date.parse(output.verifiedAt)
     || Date.parse(output.verifiedAt) > Date.parse(result.attempts?.[0]?.startedAt)
+    || lifecycle?.schemaVersion !== 1 || lifecycle.contract !== 'empty-baseline-only-unproven-owners-rejected'
+    || lifecycle.nativeOwnershipAccepted !== false || lifecycle.phase !== 'probe-complete'
+    || lifecycle.failedPhase !== undefined || lifecycle.cleanupFailedPhase !== undefined
+    || !isDeepStrictEqual(lifecycle, result.cleanup?.lifecycle)
+    || !census(lifecycle.baseline) || lifecycle.baseline.files.length !== 0
+    || !census(lifecycle.beforeResource) || lifecycle.beforeResource.files.length !== 0
+    || !census(lifecycle.final) || lifecycle.final.files.length !== 0
     || !rows(output.beforeFiles, output.outputRoot) || !rows(output.streamFiles, output.tempRoot)
     || output.beforeFiles.some(row => row.path.startsWith(`${output.tempRoot}\\`))
     || output.streamFiles.some(row => row.directory) || output.streamFiles.length > 32
@@ -44,6 +114,12 @@ export function assertOwnedDiagnosticOutput(result, expected) {
     || (stream !== undefined && !hasStream)
     || (hasStream
       ? !output.streamFiles.length || result.attempts.length !== 5 || close?.method !== 'IO.close'
+        || !census(lifecycle.stream) || !lifecycle.stream.files.length
+        || !census(lifecycle.afterClose) || lifecycle.afterClose.files.length !== 0
+        || lifecycle.stream.files.length !== output.streamFiles.length
+        || !lifecycle.stream.files.every(file => output.streamFiles.some(row => row.path === file.path && String(row.bytes) === file.bytes))
+        || Date.parse(lifecycle.stream.completedAt) > Date.parse(close.startedAt)
+        || Date.parse(lifecycle.afterClose.startedAt) < Date.parse(close.completedAt)
         || close.params?.handle !== stream || close.error !== undefined
         || typeof close.startedAt !== 'string' || typeof close.completedAt !== 'string'
         || !Number.isFinite(Date.parse(close.startedAt)) || !Number.isFinite(Date.parse(close.completedAt))
@@ -53,6 +129,9 @@ export function assertOwnedDiagnosticOutput(result, expected) {
     || !rows(result.cleanup?.outputFiles, output.outputRoot)
     || result.cleanup.outputFiles.some(row => row.path.startsWith(`${output.tempRoot}\\`))) {
     throw new Error('Owned diagnostic output roots/readback/temp-file cleanup differ or are unknown.')
+  }
+  if (result.resource?.success === true) {
+    throw new Error('Native stream ownership/close and whole-app-stop lifecycle proof is not yet established; acceptance blocked.')
   }
   return output
 }

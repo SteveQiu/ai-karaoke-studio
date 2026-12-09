@@ -1,0 +1,290 @@
+param([Parameter(Mandatory=$true)][string]$BindingJson)
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or
+    $env:RUNNER_OS -cne 'Windows' -or $env:ImageOS -cne 'win22' -or !$env:ImageVersion) {
+  throw 'Native packaged ownership census requires the authorized disposable Windows image.'
+}
+# This collector is observational. An open handle establishes a contemporaneous
+# user of a file, not its creator or its association with a Chromium IO stream.
+$binding = $BindingJson | ConvertFrom-Json
+$root = [IO.Path]::GetFullPath($binding.outputRoot)
+$temp = Join-Path $root 'temp'
+$scratch = Join-Path $root 'native-collector'
+if ($PSVersionTable.PSEdition -ne 'Desktop' -or $PSVersionTable.PSVersion.Major -ne 5 -or
+    ![Environment]::Is64BitProcess -or $binding.pid -le 0 -or !$binding.packageFullName -or
+    $root -cne (Join-Path $binding.profile 'owned-network-output') -or
+    [IO.Path]::GetFileName($binding.qaRoot) -cne 'qa' -or
+    !$binding.profile.StartsWith("$($binding.qaRoot)\", [StringComparison]::Ordinal) -or
+    !$root.StartsWith("$($binding.qaRoot)\", [StringComparison]::Ordinal)) { throw 'Native census binding refused.' }
+foreach ($value in @($binding.qaRoot, $binding.profile, $root, $binding.program)) {
+  if ($value -cnotmatch '\A[A-Za-z]:\\' -or $value.Substring(2).Contains(':') -or
+      $value.Length -gt 1024 -or [IO.Path]::GetFullPath($value) -cne $value) { throw 'Native census canonical path refused.' }
+}
+if ($binding.packageFullName.Length -gt 256) { throw 'Native package name bound exceeded.' }
+foreach ($directory in @($binding.qaRoot, $binding.profile, $root, $temp)) {
+  $current = $directory
+  while ([IO.Path]::GetPathRoot($current) -cne $current) {
+    $item = Get-Item -LiteralPath $current -Force
+    if (!$item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+      throw 'Native census ancestor refused.'
+    }
+    $current = [IO.Path]::GetDirectoryName($current)
+  }
+}
+if (Test-Path -LiteralPath $scratch) {
+  $item = Get-Item -LiteralPath $scratch -Force
+  if (!$item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Native compiler scratch refused.' }
+} else { $null = New-Item -ItemType Directory -Path $scratch }
+$env:TMP = $scratch
+$env:TEMP = $scratch
+$source = @'
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+
+public static class OwnedTempCensus {
+  const int MaxFiles = 256, MaxProcesses = 64, MaxHandles = 8192, MaxBuffer = 64 * 1024 * 1024;
+  static readonly Stopwatch Clock = new Stopwatch();
+  static void Bound() { if (Clock.ElapsedMilliseconds > 8000) throw new Exception("Native census deadline exceeded."); }
+  [StructLayout(LayoutKind.Sequential)] struct FileInfo {
+    public uint Attributes, CreationLow, CreationHigh, AccessLow, AccessHigh, WriteLow, WriteHigh;
+    public uint Volume, SizeHigh, SizeLow, Links, IndexHigh, IndexLow;
+  }
+  [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)] struct ProcessEntry {
+    public uint Size, Usage, Pid; public IntPtr Heap; public uint Module, Threads, Parent;
+    public int Priority; public uint Flags;
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst=260)] public string Exe;
+  }
+  [StructLayout(LayoutKind.Sequential)] struct HandleEntry {
+    public IntPtr Object, Pid, Value; public uint Access;
+    public ushort CreatorIndex, Type; public uint Attributes, Reserved;
+  }
+  [StructLayout(LayoutKind.Sequential)] struct ProcessBasicInfo {
+    public IntPtr ExitStatus, Peb, Affinity, Priority, Pid, ParentPid;
+  }
+  [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
+  static extern IntPtr CreateFile(string name, uint access, uint share, IntPtr security, uint creation, uint flags, IntPtr template);
+  [DllImport("kernel32.dll", SetLastError=true)] static extern bool CloseHandle(IntPtr handle);
+  [DllImport("kernel32.dll", SetLastError=true)] static extern bool GetFileInformationByHandle(IntPtr handle, out FileInfo info);
+  [DllImport("kernel32.dll", SetLastError=true)] static extern bool GetFileInformationByHandleEx(IntPtr handle, int kind, byte[] info, uint size);
+  [DllImport("kernel32.dll")] static extern uint GetFileType(IntPtr handle);
+  [DllImport("kernel32.dll", SetLastError=true)] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
+  [DllImport("kernel32.dll")] static extern uint GetProcessId(IntPtr process);
+  [DllImport("kernel32.dll")] static extern uint WaitForSingleObject(IntPtr handle, uint milliseconds);
+  [DllImport("ntdll.dll")] static extern int NtQueryInformationProcess(IntPtr process, int kind,
+    out ProcessBasicInfo info, int size, out int returned);
+  [DllImport("kernel32.dll", SetLastError=true)] static extern bool GetProcessTimes(IntPtr process, out long creation, out long exit, out long kernel, out long user);
+  [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)] static extern bool QueryFullProcessImageName(IntPtr process, uint flags, StringBuilder name, ref uint length);
+  [DllImport("kernel32.dll", CharSet=CharSet.Unicode)] static extern int GetPackageFullName(IntPtr process, ref uint length, StringBuilder name);
+  [DllImport("kernel32.dll", SetLastError=true)] static extern bool DuplicateHandle(IntPtr source, IntPtr handle, IntPtr target, out IntPtr duplicate, uint access, bool inherit, uint options);
+  [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+  [DllImport("kernel32.dll", SetLastError=true)] static extern IntPtr CreateToolhelp32Snapshot(uint flags, uint pid);
+  [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)] static extern bool Process32First(IntPtr snapshot, ref ProcessEntry entry);
+  [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)] static extern bool Process32Next(IntPtr snapshot, ref ProcessEntry entry);
+  [DllImport("ntdll.dll")] static extern int NtQuerySystemInformation(int kind, IntPtr buffer, int size, out int needed);
+  public sealed class ProcessRow {
+    public uint pid, parentPid; public string startTicks, program, packageFullName;
+    internal IntPtr handle;
+    internal ProcessRow parent;
+    internal uint observedParentPid;
+  }
+  public sealed class FileRow {
+    public string path, fileId, creationTicks, writeTicks, accessTicks;
+    public long bytes; public uint links;
+    public List<OwnerRow> handleOwners = new List<OwnerRow>();
+  }
+  public sealed class OwnerRow {
+    public uint pid; public string startTicks, handleValue, observedAt;
+  }
+  public sealed class Result {
+    public string kind = "owned-temp-native-observation", ownership = "unproven-stream-association";
+    public string fileIdKind = "FILE_ID_INFO-volume64-file128-le", fileTimeEpoch = "1601-01-01";
+    public string startedAt, completedAt, root, error, phase = "root-process";
+    public List<ProcessRow> processes = new List<ProcessRow>();
+    public List<FileRow> files = new List<FileRow>();
+    public int inspectedOwnedHandles, unreadableOwnedDiskHandles;
+    public bool complete;
+  }
+  static string Identity(IntPtr handle) {
+    byte[] id = new byte[24];
+    if (!GetFileInformationByHandleEx(handle, 18, id, 24)) throw new Exception("Native FILE_ID_INFO unavailable.");
+    bool nonzero=false; for(int i=8;i<24;i++) if(id[i]!=0) nonzero=true;
+    if(!nonzero) throw new Exception("Native zero file identity refused.");
+    return BitConverter.ToString(id).Replace("-", "").ToLowerInvariant();
+  }
+  static string Ticks(uint low, uint high) { return (((ulong)high << 32) | low).ToString(); }
+  static FileRow ReadFile(string path) {
+    Bound();
+    if(path.Length>1024) throw new Exception("Native file path bound exceeded.");
+    IntPtr h = CreateFile(path, 0x80, 7, IntPtr.Zero, 3, 0x00200000, IntPtr.Zero);
+    if (h == new IntPtr(-1)) throw new Exception("Native file open failed: " + Marshal.GetLastWin32Error());
+    try {
+      FileInfo f;
+      if (GetFileType(h) != 1 || !GetFileInformationByHandle(h, out f) || (f.Attributes & 0x410) != 0 || f.Links != 1)
+        throw new Exception("Native regular non-reparse single-link file required.");
+      return new FileRow { path=path, fileId=Identity(h), bytes=((long)f.SizeHigh << 32) | f.SizeLow,
+        links=f.Links, creationTicks=Ticks(f.CreationLow,f.CreationHigh),
+        writeTicks=Ticks(f.WriteLow,f.WriteHigh), accessTicks=Ticks(f.AccessLow,f.AccessHigh) };
+    } finally { CloseHandle(h); }
+  }
+  static long ValidateProcess(ProcessRow process) {
+    Bound();
+    long start, exit, kernel, user; ProcessBasicInfo info; int returned;
+    int size=Marshal.SizeOf(typeof(ProcessBasicInfo));
+    if (GetProcessId(process.handle)!=process.pid || WaitForSingleObject(process.handle,0)!=258 ||
+        !GetProcessTimes(process.handle,out start,out exit,out kernel,out user) || exit!=0 ||
+        (start+504911232000000000L).ToString()!=process.startTicks ||
+        NtQueryInformationProcess(process.handle,0,out info,size,out returned)!=0 || returned!=size ||
+        info.Pid.ToInt64()!=process.pid || info.ParentPid.ToInt64()!=process.observedParentPid)
+      throw new Exception("Owned process lifetime/live parent relation changed or unavailable.");
+    return start;
+  }
+  static void ValidateChain(ProcessRow process) {
+    long childStart=ValidateProcess(process);
+    for (int depth=0;process.parent!=null;depth++) {
+      Bound();
+      if (depth>=MaxProcesses || process.parent.pid!=process.parentPid)
+        throw new Exception("Owned parent chain missing/overflow.");
+      long parentStart=ValidateProcess(process.parent);
+      // A replacement parent (or ambiguous equal creation time) cannot own this child.
+      if (parentStart>=childStart) throw new Exception("Owned parent lifetime does not precede child.");
+      ValidateProcess(process);
+      process=process.parent; childStart=parentStart;
+    }
+  }
+  static ProcessRow ReadProcess(uint pid, ProcessRow parent, string program, string package, long minimumTicks) {
+    Bound();
+    IntPtr h = OpenProcess(0x100440, false, pid);
+    if (h == IntPtr.Zero) throw new Exception("Owned process read/duplicate access unavailable.");
+    try {
+      long start, exit, kernel, user; uint size=32768;
+      var name = new StringBuilder((int)size);
+      if (!GetProcessTimes(h,out start,out exit,out kernel,out user) || exit != 0 || start < minimumTicks ||
+          !QueryFullProcessImageName(h,0,name,ref size) || !String.Equals(name.ToString(),program,StringComparison.OrdinalIgnoreCase))
+        throw new Exception("Owned process lifetime/program changed.");
+      size=0;
+      if (GetPackageFullName(h,ref size,null) != 122 || size == 0 || size > 4096) throw new Exception("Owned package identity unavailable.");
+      var pkg = new StringBuilder((int)size);
+      if (GetPackageFullName(h,ref size,pkg) != 0 || pkg.ToString() != package) throw new Exception("Owned package differs.");
+      ProcessBasicInfo info; int returned; int infoSize=Marshal.SizeOf(typeof(ProcessBasicInfo));
+      if (NtQueryInformationProcess(h,0,out info,infoSize,out returned)!=0 || returned!=infoSize ||
+          info.Pid.ToInt64()!=pid || info.ParentPid.ToInt64()<0 || info.ParentPid.ToInt64()>UInt32.MaxValue)
+        throw new Exception("Native identity-bound parent observation unavailable.");
+      var process=new ProcessRow { pid=pid,parentPid=parent==null ? 0u : (uint)info.ParentPid.ToInt64(),
+        observedParentPid=(uint)info.ParentPid.ToInt64(),
+        startTicks=(start+504911232000000000L).ToString(),
+        program=name.ToString(),packageFullName=pkg.ToString(),handle=h,parent=parent };
+      if (parent!=null && process.parentPid!=parent.pid) throw new Exception("Snapshot parent differs from live child parent.");
+      ValidateChain(process);
+      return process;
+    } catch { CloseHandle(h); throw; }
+  }
+  public static Result Collect(string root, uint pid, string expectedTicks, string program, string package) {
+    Clock.Restart();
+    var result = new Result { root=root,startedAt=DateTime.UtcNow.ToString("o") };
+    IntPtr buffer=IntPtr.Zero, snapshot=IntPtr.Zero;
+    try {
+      long absolute;
+      if (!Int64.TryParse(expectedTicks,System.Globalization.NumberStyles.None,
+            System.Globalization.CultureInfo.InvariantCulture,out absolute) || absolute<=504911232000000000L ||
+          absolute.ToString(System.Globalization.CultureInfo.InvariantCulture)!=expectedTicks)
+        throw new Exception("Exact root start ticks unavailable.");
+      long minimum=absolute-504911232000000000L;
+      var main=ReadProcess(pid,null,program,package,minimum);
+      result.processes.Add(main);
+      if (main.startTicks!=expectedTicks) throw new Exception("Root start ticks differ.");
+      result.phase="owned-tree";
+      snapshot=CreateToolhelp32Snapshot(2,0);
+      if (snapshot == new IntPtr(-1)) throw new Exception("Owned child snapshot unavailable.");
+      var entries=new List<ProcessEntry>(); var entry=new ProcessEntry { Size=(uint)Marshal.SizeOf(typeof(ProcessEntry)) };
+      if (!Process32First(snapshot,ref entry)) throw new Exception("Process snapshot read failed.");
+      do { Bound(); if (entries.Count>=32768) throw new Exception("Process snapshot overflow."); entries.Add(entry); }
+      while (Process32Next(snapshot,ref entry));
+      if (Marshal.GetLastWin32Error()!=18) throw new Exception("Process snapshot incomplete.");
+      bool added;
+      do {
+        added=false;
+        foreach (var e in entries) {
+          Bound();
+          if (result.processes.Exists(p=>p.pid==e.Pid) || !result.processes.Exists(p=>p.pid==e.Parent)) continue;
+          if (result.processes.Count>=MaxProcesses) throw new Exception("Owned process tree overflow.");
+          var parent=result.processes.Find(p=>p.pid==e.Parent);
+          long parentStart=Int64.Parse(parent.startTicks)-504911232000000000L;
+          // Toolhelp is discovery only; ReadProcess must prove the live held-handle chain.
+          result.processes.Add(ReadProcess(e.Pid,parent,program,package,parentStart)); added=true;
+        }
+      } while (added);
+      var byId=new Dictionary<string,FileRow>();
+      result.phase="file-census";
+      foreach (string path in Directory.EnumerateFileSystemEntries(root)) {
+        if (result.files.Count>=MaxFiles) throw new Exception("Native file census overflow.");
+        var f=ReadFile(path);
+        if (byId.ContainsKey(f.fileId)) throw new Exception("Native identity alias refused.");
+        byId.Add(f.fileId,f); result.files.Add(f);
+      }
+      int capacity=1024*1024, needed, status;
+      result.phase="owned-handles";
+      while (true) {
+        Bound(); buffer=Marshal.AllocHGlobal(capacity);
+        status=NtQuerySystemInformation(64,buffer,capacity,out needed);
+        if (status==0) break;
+        Marshal.FreeHGlobal(buffer); buffer=IntPtr.Zero;
+        if (status!=unchecked((int)0xc0000004) || capacity>=MaxBuffer || needed>MaxBuffer) throw new Exception("Native handle table unavailable/overflow.");
+        capacity=Math.Min(MaxBuffer,Math.Max(capacity*2,needed));
+      }
+      long count=Marshal.ReadInt64(buffer); int stride=Marshal.SizeOf(typeof(HandleEntry));
+      if (count<0 || count>(capacity-16)/stride) throw new Exception("Native handle table bounds differ.");
+      for (long index=0;index<count;index++) {
+        Bound();
+        var e=(HandleEntry)Marshal.PtrToStructure(new IntPtr(buffer.ToInt64()+16+index*stride),typeof(HandleEntry));
+        var owner=result.processes.Find(p=>(long)p.pid==e.Pid.ToInt64());
+        if (owner==null) continue;
+        if (++result.inspectedOwnedHandles>MaxHandles) throw new Exception("Owned handle bound exceeded.");
+        ValidateChain(owner);
+        IntPtr duplicate;
+        if (!DuplicateHandle(owner.handle,e.Value,GetCurrentProcess(),out duplicate,0,false,2))
+          throw new Exception("Owned handle changed/unreadable during census.");
+        try {
+          ValidateChain(owner);
+          if (GetFileType(duplicate)!=1) continue; // Never query pipe/object names.
+          string id;
+          try { id=Identity(duplicate); } catch { result.unreadableOwnedDiskHandles++; continue; }
+          FileRow f;
+          if (byId.TryGetValue(id,out f) && !f.handleOwners.Exists(p=>p.pid==owner.pid))
+            f.handleOwners.Add(new OwnerRow { pid=owner.pid,startTicks=owner.startTicks,
+              handleValue=e.Value.ToInt64().ToString("x"),observedAt=DateTime.UtcNow.ToString("o") });
+        } finally { CloseHandle(duplicate); }
+      }
+      result.phase="file-recheck";
+      foreach (var f in result.files) {
+        var after=ReadFile(f.path);
+        if (after.fileId!=f.fileId || after.bytes!=f.bytes || after.creationTicks!=f.creationTicks || after.writeTicks!=f.writeTicks)
+          throw new Exception("Native file changed during census.");
+      }
+      result.phase="lifetime-recheck";
+      foreach (var p in result.processes) ValidateChain(p);
+      result.complete=result.unreadableOwnedDiskHandles==0;
+      result.phase=result.complete ? "complete" : "unreadable-owned-disk-handles";
+      result.completedAt=DateTime.UtcNow.ToString("o");
+      return result;
+    } catch (Exception error) {
+      result.complete=false; result.error=error.Message;
+      result.completedAt=DateTime.UtcNow.ToString("o");
+      return result;
+    } finally {
+      foreach(var p in result.processes) if(p.handle!=IntPtr.Zero) CloseHandle(p.handle);
+      if(buffer!=IntPtr.Zero) Marshal.FreeHGlobal(buffer);
+      if(snapshot!=IntPtr.Zero && snapshot!=new IntPtr(-1)) CloseHandle(snapshot);
+    }
+  }
+}
+'@
+Add-Type -TypeDefinition $source -Language CSharp
+$result = [OwnedTempCensus]::Collect($temp, [uint32]$binding.pid, [string]$binding.startTicks,
+  [string]$binding.program, [string]$binding.packageFullName)
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+[Console]::Out.WriteLine(($result | ConvertTo-Json -Depth 8 -Compress))

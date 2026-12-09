@@ -5,6 +5,7 @@ import { createReadStream, lstatSync, mkdirSync, realpathSync } from 'node:fs'
 import { access, copyFile, lstat, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { Readable } from 'node:stream'
+import { censusOwnedTemp, requireEmptyUnprovenBaseline, requireFreshStreamCensus, type TempCensus } from './owned-temp-lifecycle.js'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import ffmpegInstaller from '@ffmpeg-installer/ffmpeg'
 import {
@@ -2515,6 +2516,12 @@ async function probeOwnedPackagedNetwork(value: unknown) {
   let executableStream: ReturnType<typeof createReadStream> | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
   let positiveStreamProof = false
+  let baseline: TempCensus | undefined
+  const lifecycle: Record<string, unknown> = {
+    schemaVersion: 1, contract: 'empty-baseline-only-unproven-owners-rejected', phase: 'entry',
+    nativeOwnershipAccepted: false,
+  }
+  receipt.cleanup.lifecycle = lifecycle
   const bounded = <T>(work: Promise<T>, milliseconds: number) => new Promise<T>((resolve, reject) => {
     const timeout = setTimeout(() => reject(new Error('Owned diagnostic cleanup timed out.')), milliseconds)
     work.then(resolve, reject).finally(() => clearTimeout(timeout))
@@ -2524,10 +2531,12 @@ async function probeOwnedPackagedNetwork(value: unknown) {
   try {
     const work = async () => {
       receipt.output = { ...await readOwnedNetworkOutput(), beforeFiles: await inventoryOwnedNetworkOutput(),
-        streamFiles: [], diagnosticSessionStorage: null }
-      if ((await inventoryOwnedNetworkOutput(ownedNetworkOutput!.tempRoot)).length) {
-        throw new Error('Owned diagnostic temp directory is not empty before request.')
-      }
+        streamFiles: [], lifecycle }
+      lifecycle.phase = 'baseline-census'
+      baseline = await censusOwnedTemp(ownedNetworkOutput!.tempRoot)
+      lifecycle.baseline = baseline
+      requireEmptyUnprovenBaseline(baseline)
+      lifecycle.phase = 'executable-hash'
       const hash = createHash('sha256')
       executableStream = createReadStream(process.execPath)
       for await (const chunk of executableStream) hash.update(chunk)
@@ -2536,6 +2545,7 @@ async function probeOwnedPackagedNetwork(value: unknown) {
       diagnosticSession = session.fromPartition(`owned-network-${request.nonce}`, { cache: false })
       receipt.output!.diagnosticSessionStorage = diagnosticSession.getStoragePath()
       if (receipt.output!.diagnosticSessionStorage !== null) throw new Error('Owned diagnostic session unexpectedly persists.')
+      lifecycle.phase = 'renderer-allocation'
       diagnosticSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false))
       diagnosticSession.setPermissionCheckHandler(() => false)
       diagnosticSession.setDevicePermissionHandler(() => false)
@@ -2607,6 +2617,7 @@ async function probeOwnedPackagedNetwork(value: unknown) {
       Object.assign(receipt.binding, { targetId: targetInfo.targetId, frameId: frameTree.frame.id,
         rendererPid, rendererCreationTime: renderer.creationTime })
       await rendererCompleted
+      lifecycle.phase = 'renderer-completed'
       const rendererRequest = receipt.rendererRequest!
       if (!rendererRequest.requestId || rendererRequest.frameId !== frameTree.frame.id
         || rendererRequest.type !== 'Fetch'
@@ -2617,6 +2628,10 @@ async function probeOwnedPackagedNetwork(value: unknown) {
       }
       // This raw numeric result corroborates, never replaces, the actual renderer request.
       await readOwnedNetworkOutput()
+      lifecycle.phase = 'pre-resource-census'
+      lifecycle.beforeResource = await censusOwnedTemp(ownedNetworkOutput!.tempRoot)
+      requireEmptyUnprovenBaseline(lifecycle.beforeResource as TempCensus)
+      lifecycle.phase = 'resource-request'
       const { resource } = await call('Network.loadNetworkResource', {
         frameId: frameTree.frame.id, url, options: { disableCache: true, includeCredentials: false },
       })
@@ -2631,6 +2646,7 @@ async function probeOwnedPackagedNetwork(value: unknown) {
           throw new Error('Owned diagnostic Chromium IO stream handle is missing or invalid.')
         }
         if (hasStream) {
+          lifecycle.phase = 'stream-census'
           const deadline = Date.now() + 2000
           let files = await inventoryOwnedNetworkOutput(ownedNetworkOutput!.tempRoot)
           while (!files.length && Date.now() < deadline) {
@@ -2641,14 +2657,35 @@ async function probeOwnedPackagedNetwork(value: unknown) {
             throw new Error('Actual Chromium IO temporary file location was not observed.')
           }
           receipt.output!.streamFiles = files
+          const streamCensus = await censusOwnedTemp(ownedNetworkOutput!.tempRoot)
+          lifecycle.stream = streamCensus
+          requireFreshStreamCensus(baseline!, streamCensus)
         }
+      } catch (error) {
+        lifecycle.failedPhase = lifecycle.phase
+        throw error
       } finally {
         // Close even when census/validation fails; destruction remains the bounded fallback.
-        if (hasStream) await bounded(call('IO.close', { handle: resource.stream }), 2000)
+        if (hasStream) {
+          lifecycle.phase = 'stream-close'
+          await bounded(call('IO.close', { handle: resource.stream }), 2000)
+          const deadline = Date.now() + 2000
+          let afterClose = await censusOwnedTemp(ownedNetworkOutput!.tempRoot)
+          while (!afterClose.error && afterClose.files.length && Date.now() < deadline) {
+            await new Promise(resolve => setTimeout(resolve, 25))
+            afterClose = await censusOwnedTemp(ownedNetworkOutput!.tempRoot)
+          }
+          lifecycle.afterClose = afterClose
+          requireEmptyUnprovenBaseline(lifecycle.afterClose as TempCensus)
+        }
       }
       positiveStreamProof = positive && hasStream && (receipt.output!.streamFiles as unknown[]).length > 0
       if (contents.getOSProcessId() !== rendererPid || contents.getURL() !== documentUrl
         || mainWindow?.webContents.getURL() !== 'karaoke://app/index.html') throw new Error('Diagnostic process/document changed.')
+      if (positive) {
+        lifecycle.phase = 'native-stream-ownership-required'
+        throw new Error('Native stream ownership/close and whole-app-stop lifecycle proof is unestablished; positive acceptance blocked.')
+      }
     }
     await Promise.race([work(), new Promise<never>((_resolve, reject) => {
       timer = setTimeout(() => {
@@ -2659,6 +2696,7 @@ async function probeOwnedPackagedNetwork(value: unknown) {
       }, 20000)
     })])
   } catch (error) {
+    lifecycle.failedPhase ??= lifecycle.phase
     receipt.error = String(error)
   } finally {
     if (timer) clearTimeout(timer)
@@ -2684,6 +2722,8 @@ async function probeOwnedPackagedNetwork(value: unknown) {
         await new Promise(resolve => setTimeout(resolve, 25))
         remaining = await inventoryOwnedNetworkOutput(ownedNetworkOutput!.tempRoot)
       }
+      lifecycle.final = await censusOwnedTemp(ownedNetworkOutput!.tempRoot)
+      requireEmptyUnprovenBaseline(lifecycle.final as TempCensus)
       if (remaining.length) throw new Error('Owned Chromium temporary output remains after bounded cleanup.')
       receipt.cleanup.outputFiles = await inventoryOwnedNetworkOutput()
       if (receipt.resource?.success === true && !positiveStreamProof) {
@@ -2691,7 +2731,9 @@ async function probeOwnedPackagedNetwork(value: unknown) {
       }
       receipt.cleanup.tempFilesRemoved = true
       receipt.cleanup.outputContained = true
+      lifecycle.phase = 'probe-complete'
     } catch (error) {
+      lifecycle.cleanupFailedPhase = lifecycle.phase
       receipt.cleanup.error = String(error)
     } finally {
       ownedNetworkProbeActive = receipt.cleanup.destroyed !== true || receipt.cleanup.sessionCleared !== true

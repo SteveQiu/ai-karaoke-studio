@@ -17,6 +17,7 @@
 | Morpheus | Audio & Local AI Engineer | `.squad/agents/morpheus/charter.md` | Active |
 | Tank | QA & Automation Reviewer | `.squad/agents/tank/charter.md` | Active |
 | Switch | Windows Release Engineer | `.squad/agents/switch/charter.md` | Active |
+| Sparks | Windows Runtime Repair Engineer | `.squad/agents/sparks/charter.md` | Active |
 | Cypher | Playback Reliability Engineer | `.squad/agents/cypher/charter.md` | Active |
 | Apoc | Test Integrity & Media State Engineer | `.squad/agents/apoc/charter.md` | Active |
 | Mouse | Result Verifier | `.squad/agents/mouse/charter.md` | Active |

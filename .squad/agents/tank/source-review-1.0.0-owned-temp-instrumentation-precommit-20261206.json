@@ -1,0 +1,190 @@
+{
+  "schemaVersion": 1,
+  "kind": "independent-source-review-process-attestation",
+  "version": "1.0.0",
+  "reviewedAt": "2026-12-06T22:00:32.7682374Z",
+  "reviewer": {
+    "identity": "Tank",
+    "role": "independent-release-reviewer",
+    "name": "Tank Reviewer",
+    "email": "tank@squad.local"
+  },
+  "scope": "Six-path precommit diagnostic instrumentation review only; not ownership repair, installed acceptance, source approval envelope or delivery.",
+  "purposeClassification": "Genuine reviewer process metadata; executable QA and mock evidence remain exclusively ignored and untracked under root qa.",
+  "baselineHead": "c3200ee87a2de6b1a50ac9480959afb9a72f43ff",
+  "historicallyApprovedSourceCommit": "21008c82888251ebab9750de29f6e8fdfd0a4781",
+  "implementationAuthor": "Link",
+  "handoff": {
+    "path": "qa\\link-owned-temp-handoff.json",
+    "sha256": "9e088d01186528606281e8ec0f7f3768b188cea2f4c12196fc340576c1150dd8"
+  },
+  "verdict": "REJECT",
+  "status": "failed",
+  "diagnosticRunAuthorizedByThisReview": false,
+  "ownershipRepairComplete": false,
+  "installedAcceptance": false,
+  "summary": "Useful fail-closed baseline/raw instrumentation and explicit positive blocking are retained, but new collector descendant provenance and new owning-process cleanup paths are insufficiently safe for diagnostic-only approval.",
+  "findings": [
+    {
+      "id": "native-child-parent-provenance",
+      "severity": "high",
+      "path": "scripts\\owned-temp-lifecycle.ps1",
+      "lines": [124, 140, 161, 169, 193, 203],
+      "problem": "ReadProcess copies parentPid from an earlier Toolhelp PID-only snapshot; the opened process handle never supplies a fresh, lifetime-bound parent relation. A child PID can exit/recycle between that snapshot and OpenProcess. A new same-program/same-package process with a sufficiently recent creation time passes all checks, receives the stale owned parentPid, and becomes an authorized DuplicateHandle source despite not belonging to the owned tree. The final GetProcessTimes recheck validates the new process's own lifetime, not the claimed parent relationship.",
+      "requiredRepair": "Before treating an opened child as owned or duplicating any of its handles, validate its live parent relationship and exact observed creation identity against the held parent chain. Recheck the relationship using a fresh identity-bound native observation while retaining process handles; fail closed on PID reuse, changed/missing parent or incomplete tree proof. Do not authorize solely by an old snapshot PID, program/package equality and a lower start-time bound.",
+      "evidenceClass": "Direct source trace and exact static-compiled source; native PID reuse was not exercised on the shared host."
+    },
+    {
+      "id": "collector-exit-not-confirmed",
+      "severity": "high",
+      "path": "scripts\\windows-msix-runtime.ps1",
+      "lines": [630, 639, 652, 665, 671],
+      "problem": "Invoke-OwnedTempCensus discards the five-second termination WaitForExit result and always disposes the owning Process handle. Post-start errors such as Get-FileHash failure skip termination altogether. In both cases it returns to Probe-PackagedApp, which still invokes the private RPC and another collector. Timeout paths also omit the asynchronous stdout/stderr already being collected. A failed observation is not proof that the inspector exited, and Dispose does not terminate it.",
+      "requiredRepair": "Capture collector PID/start identity immediately after successful Start, maintain exact ownership through all post-start failure paths, terminate and explicitly verify exit with a bounded wait, and record termination success/failure plus bounded partial raw stdout/stderr. Abort further probe/collector activity when inspector exit is unconfirmed; retain enough owning state for bounded exact-identity cleanup rather than silently disposing a possibly live process.",
+      "evidenceClass": "Three actual-function-body mock cases: ignored false termination wait, post-start hash failure with zero kill attempts, and actual Probe-PackagedApp continuing native/private-RPC/native after an unconfirmed collector exit. No native process started.",
+      "evidence": "qa\\tank-owned-temp-timeout.json"
+    },
+    {
+      "id": "app-stop-discards-live-owner",
+      "severity": "high",
+      "path": "scripts\\windows-msix-runtime.ps1",
+      "lines": [214, 228, 258],
+      "problem": "The new Stop-App finally block disposes and clears script:app even when Kill or the ten-second exit wait fails. The previous implementation retained the owner on failure. Stop-App can therefore return an error while forgetting a still-running owned application, making subsequent normal Stop-App cleanup a no-op. Correctly false wholeTreeExitVerified does not repair lost owning state.",
+      "requiredRepair": "Keep the exact owned application identity/reference available until exit is positively verified or explicit bounded retry/cleanup completes. Record unresolved termination, prevent success/cleanup claims and do not clear the sole normal cleanup reference merely because a stop attempt threw.",
+      "evidenceClass": "Fourth actual Stop-App function-body mock: failed exit wait leaves a modeled live app, disposes its Process object and clears script:app. This is a new source regression, not an observed native leak.",
+      "evidence": "qa\\tank-owned-temp-timeout.json"
+    }
+  ],
+  "ownershipClassification": {
+    "existingStartupTempCreator": "Still unidentified; the real run12 zero-byte UUID baseline remains unexplained.",
+    "priorFailure": "The old global-empty startup assumption failed before Link's container delta; that previous failure did not exclude Link.",
+    "currentRejection": "This verdict independently rejects Link's newly authored collector/cleanup implementation, not the preserved earlier run12 artifact or an excluded author's advice.",
+    "revisionEligibility": "Under the requested strict rejection lockout, Link is no longer eligible to revise this rejected artifact. A fresh user-authorized implementation engineer is required; Tank and Mouse remain independent reviewers.",
+    "previouslyExcludedAuthors": ["Switch", "Neo", "Apoc", "Trinity", "Cypher", "Morpheus", "Dozer"]
+  },
+  "sourceBindings": [
+    {
+      "path": "electron\\main.ts",
+      "physical": {"bytes": 129757, "sha256": "e31f45ef9a076cc39af8b5909819cd4845eb219e125f74a2913409028a7fc7ff"},
+      "lf": {"bytes": 129757, "sha256": "e31f45ef9a076cc39af8b5909819cd4845eb219e125f74a2913409028a7fc7ff"}
+    },
+    {
+      "path": "electron\\owned-temp-lifecycle.ts",
+      "physical": {"bytes": 3299, "sha256": "faaba257651445eb8753b05751d48725d3017cb441ed1c3b0a68d1332d88725e"},
+      "lf": {"bytes": 3299, "sha256": "faaba257651445eb8753b05751d48725d3017cb441ed1c3b0a68d1332d88725e"}
+    },
+    {
+      "path": "scripts\\capture-release-ui.mjs",
+      "physical": {"bytes": 19265, "sha256": "e5a33c2d89ebbeafddcd0120819f652243ea8fde7739945e219ca6fa93980631"},
+      "lf": {"bytes": 19265, "sha256": "e5a33c2d89ebbeafddcd0120819f652243ea8fde7739945e219ca6fa93980631"}
+    },
+    {
+      "path": "scripts\\windows-msix-runtime.ps1",
+      "physical": {"bytes": 82661, "sha256": "287afcf4f91fadbb3bc7862c3329b4d751d2e910cae684776bfa29447836262d"},
+      "lf": {"bytes": 81408, "sha256": "32b34492942490d7b44a4bccb48a0a85b46e7b8ac3a5e82099e1cf82dc4cbd91"}
+    },
+    {
+      "path": "scripts\\release-artifact-verification.mjs",
+      "physical": {"bytes": 80718, "sha256": "4fc45e35e51db04c862df43884bd1f9e2bae0ea84c2afe9e06a2f92d44edbd88"},
+      "lf": {"bytes": 80718, "sha256": "4fc45e35e51db04c862df43884bd1f9e2bae0ea84c2afe9e06a2f92d44edbd88"}
+    },
+    {
+      "path": "scripts\\owned-temp-lifecycle.ps1",
+      "physical": {"bytes": 15347, "sha256": "475c74fd73e0e0a42c2fb8fdc183b1b5fa24cdc6ad4b38da7bbbf4926e443840"},
+      "lf": {"bytes": 15104, "sha256": "b49c0a50e101fb167c65d2e82192678ddfbc3833daae14a04ce653158e6d0844"}
+    }
+  ],
+  "validation": [
+    {
+      "command": "node qa\\tank-owned-temp-review.mjs",
+      "result": "PASS: 15 existing focused checks replayed with reviewer-owned QA names/import URLs only; all six physical/LF bindings independently computed and match the supplied handoff. Real Node file identity/hardlink/nonregular/close fixtures; structural native DTOs are mocks.",
+      "evidence": "qa\\tank-owned-temp-results.json",
+      "sha256": "e638b970c0d554851150bca5979cb4c241befd1a566ae5b5b803609011cb93a2"
+    },
+    {
+      "command": "node qa\\tank-owned-temp-producer.mjs",
+      "result": "PASS: actual current main producer body with the actual new Node census and a real test-owned open zero-byte file fails at baseline-census before executable hash or RPCs. Actual current capture caller body uses the real canonical QA-container/artifact guards and retains the complete producer JSON before emitting its error/exit2. Electron/PID/package/output readback and private transport are mocked; no packaged app or native ownership executed.",
+      "evidence": "qa\\tank-owned-temp-producer.json",
+      "sha256": "3db8e7326d811a60d35523ebc1c5c021bfc41281a179e9a115c87889833ade2b"
+    },
+    {
+      "command": "& .\\qa\\tank-owned-temp-timeout.ps1",
+      "result": "PASS as defect-reproduction assertions: four exact runtime function-body cases confirm the collector cleanup, continuation and application owner-loss defects. Process constructor/filesystem are inert mocks and the original source PSScriptRoot is explicitly bound; no native process started.",
+      "evidence": "qa\\tank-owned-temp-timeout.json",
+      "sha256": "8bc338185aa9f616818240c4d5ecd4022ddf0dd84ca775555da0a2b3b7ec9997"
+    },
+    {
+      "command": "node --check scripts\\capture-release-ui.mjs; node --check scripts\\release-artifact-verification.mjs",
+      "result": "PASS"
+    },
+    {
+      "command": "PowerShell Parser.ParseFile on scripts\\owned-temp-lifecycle.ps1 and scripts\\windows-msix-runtime.ps1",
+      "result": "PASS: AST parsing only, no collector/runtime execution.",
+      "evidence": "qa\\tank-owned-temp-parser.json",
+      "sha256": "35e16c9642026a5cc6707798af89aeca01e4148d76862a4b5e7838fffb920e9c"
+    },
+    {
+      "command": ".\\node_modules\\.bin\\tsc.cmd --noEmit -p tsconfig.electron.json --incremental false",
+      "result": "PASS: empty reviewer typecheck log, no build output and no dependencies installed."
+    },
+    {
+      "command": "C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe /nologo /target:library /platform:x64 /out:qa\\tank-owned-temp-native.dll qa\\tank-owned-temp-native.cs",
+      "result": "PASS STATIC COMPILE ONLY: exact extracted C# compiles; compiler TMP/TEMP set to ignored root qa\\tank-owned-temp-compiler. Assembly never loaded or executed. This is not native Win32 API, PID-tree or ownership proof.",
+      "evidence": "qa\\tank-owned-temp-native.dll",
+      "sha256": "0680c561d7f2cd5cf49c3cd57ca6966ac60cb248588fd109f13b90b06340d66d"
+    }
+  ],
+  "validationCorrections": [
+    "First reviewer typecheck used nonexistent electron\\tsconfig.json and failed TS5058. Corrected to the existing root tsconfig.electron.json; final noEmit command passed.",
+    "Initial inert function replay lacked Invoke-Expression's original PSScriptRoot context and failed before process creation. Explicit source-root binding corrected it.",
+    "First caller-order replay inherited the deliberate prior hash-failure mock flag. Reset that mock flag; final four-case run passed. These were reviewer harness errors, not production defects."
+  ],
+  "retainedCorrectContracts": [
+    "Every nonempty baseline remains fail-closed, whether file ownership is unknown or known; no baseline whitelist, deletion or IO.close attribution shortcut.",
+    "Positive HTTP200 remains hard-blocked in producer and caller even with nonempty STRING stream, real census and matching successful IO.close.",
+    "Numeric -138, exact raw JSON comparison, private capability/nonce/PID/lifetime/profile/package checks, sandbox/security/CSP and production UI are retained.",
+    "Native observation explicitly reports contemporaneous handle user and unproven stream association, never creator or accepted ownership.",
+    "Native collection is scheduled before the producer baseline check and after the retained full private response; metadata is not lost merely because that baseline exists. Timeout raw loss is separately rejected above.",
+    "Inspector TMP/TEMP is confined before compilation; the app's pre-ready TMP/TEMP is not redirected by the collector.",
+    "FILE_ID_INFO class18 uses a 24-byte volume64/file128 buffer; x64 handle-entry layout40 and header16, PROCESSENTRY32W layout and BY_HANDLE_FILE_INFORMATION fields are consistent in the statically compiled source. Disk-only queries and finally-close paths avoid pipe/object-name queries, but real native behavior remains unexecuted.",
+    "Both new helpers are genuine production release/app diagnostic utilities, imported by tracked source/automation; no automation imports an ignored QA helper."
+  ],
+  "stillUnimplementedOrUnexecuted": [
+    "Authentic native handle-user attribution for the real startup baseline file.",
+    "Fresh contained packaged Electron experiment and native collector API execution.",
+    "Per-stream native FILE_ID/handle-user observations before matching IO.close, exact closure and after-close identity/lifetime comparison.",
+    "Any safe owned-baseline exception: not implemented, and unknown baselines must continue to reject.",
+    "Lifetime-complete whole-child-tree exit and native post-app-stop FILE_ID proof; wholeTreeExitVerified deliberately remains false.",
+    "Fresh full disposable positive/initial/final renderer and CDP results, native10013, profiles/filter/task/certificate rollback and all installed lifecycle gates.",
+    "Full canonical new-native-witness branch with complete real installed evidence; the existing original incomplete-report rejection is not that coverage.",
+    "Candidate payload readback, independent installed attestation, promotion and final paired EXE/MSIX delivery."
+  ],
+  "nextAuthenticMeasurementRequirements": [
+    "After the three safety repairs and independent source approval, a fresh disposable diagnostic run must preserve nativeBefore/nativeAfter original raw stdout/stderr, exact expected root/process/package/program binding, collector identity and verified collector termination.",
+    "Record native FILE_ID_INFO, file length/link/times and contemporaneous exact PID/start/validated-parent handle users for the pre-probe baseline; pair with original producer baseline Node census/failed phase without inferring creator or Chromium association.",
+    "Preserve original private RPC stdout before caller failure and exact observed child exit/post-stop census. Missing, partial, overflowed or timed-out data remains incomplete, never a pass.",
+    "Only then design the complete stream/closure/whole-tree ownership repair; no release acceptance can be obtained from this intentionally blocked diagnostic source."
+  ],
+  "preservedEvidence": [
+    {"path": ".squad\\agents\\tank\\native-run12-owned-diagnostic-verdict-20261206.json", "sha256": "f37f1d7be94f09133652bfe0ffa6200a43a80fe0ad2a7d93d1b3961008c368b7"},
+    {"path": "qa\\runtime-47702382008-1\\msix\\observations.json", "sha256": "7d90c2dcfbb80c95f6e457d87e420caa43a5c60bd159f3adedcb7743ee04d65c"},
+    {"path": "qa\\delivery-1.0.0\\run-47702382008\\job-full.log", "sha256": "f8eeb2fab657ac059ab91672a3bc72b203fc7dca77c15fa4c511df2b32c85ff4"},
+    {"path": "qa\\link-owned-temp-test.mjs", "sha256": "f18ada672ade337da7505a016c5c0f6a9fc7588a2936081f8d09f029fa587c01"},
+    {"path": "qa\\link-owned-temp-results.json", "sha256": "18fee680824951bad36c0deb1f456ac4c11f7c1009a07af90693e4996b787b1b"}
+  ],
+  "hygiene": {
+    "allNewQaUnderIgnoredUntrackedRootQa": true,
+    "perPathPreflightAndActualOutputChecks": "passed",
+    "trackedQaScan": "empty",
+    "fixtures": "All reviewer-owned test handles closed and fixture files/directories removed; static compile inputs/output and logs retained in root qa.",
+    "compilerScratch": "Root qa\\tank-owned-temp-compiler only; no generated children observed.",
+    "sourceEditsByReviewer": false,
+    "indexEditsByReviewer": false,
+    "commitsOrApprovalEnvelopesCreated": false,
+    "nativeHostMutation": false,
+    "nativePackagedAppOrInspectorExecution": false,
+    "peerOrExcludedAuthorContact": false,
+    "publicationOrStoreClaim": false,
+    "existingOutsideRootDisclosures": "Previously disclosed automatic tool spills 1796590984550-copilot-tool-output-35664-f8d3dcf8-dcc9-41ab-b65b-a7c63cb99aae.txt and 1796590993926-copilot-tool-output-35664-e1df3850-f96e-4144-b2be-aa60b4d48f38.txt, plus earlier global scratch disclosures, remain untouched and unverified. No historical placement-compliance or cleanup claim is made."
+  }
+}

@@ -1,0 +1,195 @@
+{
+  "schemaVersion": 1,
+  "kind": "independent-source-review-process-attestation",
+  "version": "1.0.0",
+  "reviewedAt": "2026-12-09T22:36:39.3932686Z",
+  "reviewer": {
+    "identity": "Tank",
+    "role": "independent-release-reviewer",
+    "name": "Tank Reviewer",
+    "email": "tank@squad.local"
+  },
+  "implementationAuthor": "Sparks",
+  "baselineHead": "c3200ee87a2de6b1a50ac9480959afb9a72f43ff",
+  "reviewedSourceCommit": null,
+  "verdict": "APPROVE",
+  "status": "passed",
+  "readyForSourceCommit": true,
+  "scope": "Exact six-path diagnostic source plus four benign coordinator-authorized team metadata paths. Precommit source review only; not a release approval envelope, native safety certification, ownership repair, installed acceptance or delivery.",
+  "purposeClassification": "Genuine independent reviewer process attestation. Executable QA, fixtures, raw controls and compiler output remain exclusively ignored and untracked under root qa.",
+  "summary": "All three prior source-rejection defects are addressed at the inspected static/control level. Thirty-four distinct inert controls passed. Exact extracted C# statically compiles; eleven C# executable shim cases remain explicitly blocked and unexecuted. Source may proceed to an exact implementation commit, followed by source-SHA binding and the existing approval gates before disposable diagnostic measurement.",
+  "diagnosticRunAuthorizedByThisReview": false,
+  "releaseApprovalEnvelopeIssued": false,
+  "ownershipRepairComplete": false,
+  "nativeRuntimeAcceptanceIssued": false,
+  "installedAcceptanceIssued": false,
+  "deliveryComplete": false,
+  "findings": [],
+  "priorRejectionDisposition": [
+    {
+      "id": "native-child-parent-provenance",
+      "status": "ADDRESSED FOR DIAGNOSTIC SOURCE REVIEW",
+      "source": "scripts\\owned-temp-lifecycle.ps1:134-184,201-219,247-252,268-269",
+      "proof": "Toolhelp selects candidates only. ReadProcess obtains ProcessBasicInformation from the opened retained process handle and compares that live child parent PID to the retained expected parent. ValidateProcess checks handle PID, nonsignaled state, exact creation ticks, exit time and the same handle-bound native parent relation. ValidateChain requires live held ancestors with strictly earlier creation times. ReadProcess validates before returning an authorized child; the actual DuplicateHandle call is bracketed by fresh chain validation, with final lifetime rechecks and finally-close paths. The old snapshot alone cannot supply an authorized parent relation.",
+      "evidenceClass": "Direct current-source data-flow review and independent exact C# static compilation. Native parent semantics, layouts/access and adversarial native-body execution are not empirically verified."
+    },
+    {
+      "id": "collector-exit-not-confirmed",
+      "status": "ADDRESSED FOR DIAGNOSTIC SOURCE REVIEW",
+      "source": "scripts\\windows-msix-runtime.ps1:614-778,1330",
+      "proof": "An owning Process reference is retained immediately after Start, before post-start identity/hash/stream work. All post-start paths invoke bounded exact-owner cleanup. PID/start mismatches refuse termination; kill/wait failures retain the owner. Cleanup records two bounded attempts, confirmed HasExited, identity, raw partial chunks and EOF/error/truncation states. Both probe boundaries and subsequent collection refuse unconfirmed exit; outer finally retries the same retained owner. Confirmed exit alone does not turn malformed, incomplete, failed or overflowed raw into successful evidence.",
+      "evidenceClass": "Actual production PowerShell function bodies with inert Process/stream dependencies; replayed timeout, hash failure, kill failure, PID/start drift, raw overflow and continuation controls. Independent stderr-overflow, malformed-JSON, pending-partial-read, faulted-task and preexisting-unresolved-owner cases also passed."
+    },
+    {
+      "id": "app-stop-discards-live-owner",
+      "status": "ADDRESSED FOR DIAGNOSTIC SOURCE REVIEW",
+      "source": "scripts\\windows-msix-runtime.ps1:215-273,1331-1336",
+      "proof": "Stop-App retains the root Process on failed root termination or a surviving exact previously witnessed child. Start-App and the actual msixUninstall body refuse retained app/collector owners. Two bounded stop attempts precede failure, and ownership is released only after observed lifetimes exit. Whole-tree exit remains explicitly false. Independent live-child/refused-restart, app-owner/refused-uninstall, collector-owner/refused-uninstall and subsequent resolved-child cleanup cases passed without native lifecycle execution.",
+      "evidenceClass": "Actual production Stop-App/Start-App and extracted msixUninstall scriptblock with inert process-query/lifecycle dependencies. No real app, child, installer or uninstaller executed."
+    }
+  ],
+  "blockedNativeMockDecision": {
+    "plannedCases": 11,
+    "executedCases": 0,
+    "status": "BLOCKED, NOT PASSED",
+    "reason": "Sparks reported Application Control denied inert DLL loading with 0x800711C7. Its retained report and complete bytes/hashes were independently checked; Tank did not retry loading, use another execution route, alter policy or bypass the restriction.",
+    "sourceApprovalBlocked": false,
+    "rationale": "This verdict permits committing observational diagnostic source for later independently gated disposable measurement, not acceptance of native ownership behavior. Direct static proof traces held-handle parent/creation validation through the duplication boundary, and exact extracted C# compilation independently passed. Inert actual-PowerShell-body controls substantiate the two owning-process failure repairs. Missing executable C# cases remain a material explicit runtime validation gap, not an automatic source defect or fabricated pass.",
+    "nextGate": "Run the eleven inert C# body cases and actual bounded native diagnostic only on an authorized disposable Windows runner after exact source-SHA binding and applicable canonical approval. Preserve failures and raw observations; unexpected parent/access/layout/termination behavior must stop the run and return for review."
+  },
+  "sourceBindings": [
+    {
+      "path": "electron\\main.ts",
+      "bytes": 129757,
+      "sha256": "e31f45ef9a076cc39af8b5909819cd4845eb219e125f74a2913409028a7fc7ff",
+      "lfBytes": 129757,
+      "lfSha256": "e31f45ef9a076cc39af8b5909819cd4845eb219e125f74a2913409028a7fc7ff",
+      "changedBySparksFromRejectedInput": false
+    },
+    {
+      "path": "electron\\owned-temp-lifecycle.ts",
+      "bytes": 3299,
+      "sha256": "faaba257651445eb8753b05751d48725d3017cb441ed1c3b0a68d1332d88725e",
+      "lfBytes": 3299,
+      "lfSha256": "faaba257651445eb8753b05751d48725d3017cb441ed1c3b0a68d1332d88725e",
+      "changedBySparksFromRejectedInput": false
+    },
+    {
+      "path": "scripts\\capture-release-ui.mjs",
+      "bytes": 19265,
+      "sha256": "e5a33c2d89ebbeafddcd0120819f652243ea8fde7739945e219ca6fa93980631",
+      "lfBytes": 19265,
+      "lfSha256": "e5a33c2d89ebbeafddcd0120819f652243ea8fde7739945e219ca6fa93980631",
+      "changedBySparksFromRejectedInput": false
+    },
+    {
+      "path": "scripts\\release-artifact-verification.mjs",
+      "bytes": 80718,
+      "sha256": "4fc45e35e51db04c862df43884bd1f9e2bae0ea84c2afe9e06a2f92d44edbd88",
+      "lfBytes": 80718,
+      "lfSha256": "4fc45e35e51db04c862df43884bd1f9e2bae0ea84c2afe9e06a2f92d44edbd88",
+      "changedBySparksFromRejectedInput": false
+    },
+    {
+      "path": "scripts\\windows-msix-runtime.ps1",
+      "bytes": 88641,
+      "sha256": "0c94c34c68b1d1f6fb5b2cc76d9863bb69b968ee2e109af9a7f6cf9267e1f1b1",
+      "lfBytes": 87281,
+      "lfSha256": "21b14379e7eac08605c4e03b7aca96cdb86ed440c91a1178f8d333bb06b52aa9",
+      "changedBySparksFromRejectedInput": true
+    },
+    {
+      "path": "scripts\\owned-temp-lifecycle.ps1",
+      "bytes": 18334,
+      "sha256": "eba9988321f107f3034e6aace977606207d120f040cb6f7f77aec57a5ef26893",
+      "lfBytes": 18044,
+      "lfSha256": "bfddfcd2ef0d13c32f8c8d2b691a7907c0b17a3ba22d1e241fc95104572fb484",
+      "changedBySparksFromRejectedInput": true
+    }
+  ],
+  "reviewedCoordinatorMetadata": [
+    {"path": ".squad\\team.md", "bytes": 1468, "sha256": "7b25a9fdbe28ecb48fa0af8a8235e7f4dbd4fdf97f0ae7900882ca270993a5a9"},
+    {"path": ".squad\\routing.md", "bytes": 3733, "sha256": "d29a3cf158e98f196d337430934e2c68425e21263fbccda703c5aada23c4ea13"},
+    {"path": ".squad\\agents\\sparks\\charter.md", "bytes": 895, "sha256": "a22edad612ed20c20a9315458dfe2ae5a8719fe039049bd9e53e9f795467535b"},
+    {"path": ".squad\\agents\\sparks\\history.md", "bytes": 1162, "sha256": "5b53600130ef7e4e7b4847edfe77f5b246e9254973703ee852a1d6548a662421"}
+  ],
+  "prospectiveCommitInventory": {
+    "implementationAndCoordinatorMetadata": "Exactly the six sourceBindings paths plus four reviewedCoordinatorMetadata paths.",
+    "processMetadata": [
+      ".squad\\agents\\tank\\native-run12-owned-diagnostic-verdict-20261206.json",
+      ".squad\\agents\\tank\\source-review-1.0.0-owned-temp-instrumentation-precommit-20261206.json",
+      ".squad\\agents\\tank\\source-review-1.0.0-sparks-owned-temp-precommit-20261209.json"
+    ],
+    "processMetadataClassification": "The first two are authentic preexisting historical process evidence, preserved without alteration; the third is this new genuine source-review attestation. They are not executable QA or a release approval envelope. No staging/commit is performed or silently authorized by this inventory.",
+    "excluded": "All qa scripts, fixtures, DLLs, logs and reports; no other source changes.",
+    "postCommitRequirement": "Bind an actual source SHA, canonical Git blobs and the exact prospective inventory before issuing any approval envelope. This precommit attestation alone cannot authorize packaging or dispatch."
+  },
+  "validation": [
+    {
+      "command": "& .\\qa\\tank-owned-temp-sparks-review-20261209.ps1",
+      "result": "PASS: independently recomputed all six physical/LF source bindings, all four metadata bindings and all twelve Sparks evidence claims; preserved 36 historical/author input files by complete bytes/hash/last-write identity; source/index unchanged. Replayed 15 actual-body PowerShell controls and ten actual-body/real-filesystem Node controls using reviewer-owned report/fixture names.",
+      "evidence": {"path": "qa\\tank-owned-temp-sparks-review-20261209.json", "bytes": 15142, "sha256": "052d96ad4024c2450f98457167d771163156bd1d79d5689b14fbc4119c60b0c3"}
+    },
+    {
+      "command": "& .\\qa\\tank-owned-temp-sparks-extra-20261209.ps1",
+      "result": "PASS: nine independently authored actual-body adversarial cases, including exact production uninstall refusal. Repeats the 15 replay cases as setup; repeated cases are not counted twice. Thirty-four distinct inert cases passed overall.",
+      "evidence": {"path": "qa\\tank-owned-temp-sparks-extra-20261209.json", "bytes": 1525, "sha256": "667533f13e908e8790bede8411f87eb0beea4fdf368670d6bc614c1cedccabee"}
+    },
+    {
+      "command": "Parser.ParseFile x2; node --check x2; .\\node_modules\\.bin\\tsc.cmd --noEmit -p tsconfig.electron.json --incremental false",
+      "result": "PASS. No production build output, package or dependency installation."
+    },
+    {
+      "command": "csc.exe /nologo /target:library /platform:x64 /out:qa\\tank-owned-temp-sparks-native-20261209.dll qa\\tank-owned-temp-sparks-native-20261209.cs",
+      "result": "PASS STATIC COMPILATION ONLY. Exact AST-extracted production C# input has 15555 bytes and SHA-256 c0ecb4a45031c6e6a2c0325508dfe9624b753cdf30852db58a732a5965720020. Compiler TMP/TEMP were confined to preflighted root qa. Neither native nor inert C# assembly was loaded/executed."
+    }
+  ],
+  "retainedContracts": [
+    "Unknown or nonempty startup baselines continue to fail closed. No whitelist, baseline exemption, unknown-file deletion or inferred Chromium association.",
+    "Positive HTTP200 is explicitly blocked in both actual producer and caller even with a nonempty string stream and successful matching IO.close.",
+    "The real run12 startup zero-byte temporary file creator remains UNKNOWN. A contemporaneous owned handle user is not creator/stream ownership proof.",
+    "Private capability/nonce/package/PID/lifetime/profile/root, raw response, CSP/sandbox, numeric -138, output containment and cleanup-latch gates remain.",
+    "Both new helpers remain genuine production/shared app-release diagnostics; no package script or tracked automation depends on ignored QA.",
+    "wholeTreeExitVerified remains false. Observed root/witnessed-child exit is not lifetime-complete tree exit."
+  ],
+  "gapsAndNextMeasurement": [
+    "Eleven native-body shim cases remain blocked/unexecuted; no Application Control workaround.",
+    "After exact source commit and applicable approval, obtain a genuine fresh bounded disposable diagnostic preserving original nativeBefore/nativeAfter stdout/stderr, collector PID/start, termination attempts/confirmed exit, process live-parent chain, native FILE_ID/times and full producer baseline/private error receipt.",
+    "Actual PBI/layout/access semantics, native PID reuse/parent-death behavior, compiler subprocess lifecycle and lifetime-complete whole-child-tree exit remain unverified.",
+    "Actual startup creator, safe exact-stream attribution/close and post-app-stop file identity proof remain unresolved. Do not design an exemption from synthetic receipts.",
+    "Only after primary disposable evidence may a complete ownership/stream repair be designed and independently reviewed.",
+    "No fresh paired candidate, rendered installed UI, offline/restart/lifecycle acceptance, final directory verification, publication or Store certification is supplied by this review."
+  ],
+  "ownerEligibility": {
+    "Sparks": "Remains eligible; no new source rejection or lockout.",
+    "excludedAuthorsRemain": ["Switch", "Neo", "Apoc", "Trinity", "Cypher", "Morpheus", "Dozer", "Link"],
+    "excludedAuthorsConsulted": false,
+    "agentsSpawned": false
+  },
+  "hygiene": {
+    "sourceOrIndexMutationByTank": false,
+    "stageCommitPushDispatchPerformed": false,
+    "nativeCollectorInstallerOrUninstallerExecuted": false,
+    "qaPreflight": "Every intended script, fixture, output, directory and compiler scratch path passed exact git check-ignore -v and git ls-files checks before use.",
+    "qaHandoff": "Every actual reviewer QA file ignored/untracked beneath root qa; fixture files removed by their owning Node harness. No tracked QA filename matches, no staged changes, no QA leakage in either diff. Preexisting dirty source/metadata and both authentic untracked Tank verdicts preserved.",
+    "historicalPreservation": "36 input files and the complete index independently rechecked unchanged. Original run12 observations SHA-256 remains 7d90c2dcfbb80c95f6e457d87e420caa43a5c60bd159f3adedcb7743ee04d65c.",
+    "blockedLegacyPlacement": "Historical global/previous-session scratch disclosures remain untouched; no complete historic placement or cleanup claim.",
+    "automaticToolOutputSpills": [
+      "C:\\Users\\qiuyu\\AppData\\Local\\Temp\\1796855537765-copilot-tool-output-16992-8c7dcec6-f085-41a4-a9c9-0786b802b4b2.txt",
+      "C:\\Users\\qiuyu\\AppData\\Local\\Temp\\1796855566708-copilot-tool-output-16992-c53a4343-052a-4e8d-a754-9312a9331158.txt"
+    ],
+    "automaticToolOutputSpillDisposition": "Framework-generated overflow from two read-only outputs, not user-authored scratch. Commands subsequently narrowed. Outside-root files were not accessed, relocated or deleted and are not represented as compliant root QA."
+  },
+  "gates": {
+    "diagnosticSource": "APPROVE EXACT PRECOMMIT BYTES ONLY",
+    "releaseApprovalEnvelope": "NOT ISSUED; NEEDS ACTUAL SOURCE SHA",
+    "nativeMeasurement": "NOT EXECUTED; DISPOSABLE WINDOWS ONLY AFTER GATES",
+    "ownershipRepair": "BLOCKED PENDING PRIMARY NATIVE EVIDENCE",
+    "pairedCandidate": "NOT PRODUCED",
+    "installedAcceptance": "NOT ISSUED",
+    "finalDelivery": "NOT ISSUED",
+    "publication": "NOT ATTEMPTED",
+    "storeReadiness": "NOT VERIFIED",
+    "certification": "NOT CLAIMED"
+  }
+}
