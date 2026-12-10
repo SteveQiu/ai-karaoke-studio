@@ -1,0 +1,145 @@
+{
+  "schemaVersion": 1,
+  "kind": "Tank independent original-evidence diagnostic replay pre-install failure verdict",
+  "reviewer": {"identity": "Tank", "role": "independent-release-reviewer", "name": "Tank Reviewer", "email": "tank@squad.local"},
+  "createdAt": "2026-12-10T06:37:02.6377665Z",
+  "verdict": "REJECT",
+  "status": "rejected-implementation",
+  "scope": "Ghost's exact dual-source diagnostic replay route, not a finding of new installed application or unsupported native API behavior. Concrete tool-resolution and missing early-failure diagnostics defects require fresh eligible author before another paid replay.",
+  "sourceCommit": "e0a5c16d80336cd6c7fb7d705714e2947d26ffaa",
+  "approvalHead": "deabf95969bced35b7334f9020cf91d92242fdd2",
+  "protectedAggregate": {"sha256":"1ee985d09404f07fd09ae4ca0d5ed008f1c2b0337e68b5e37117bf825f43425f","fileCount":102},
+  "actualRun": {
+    "repository": "SteveQiu/ai-karaoke-studio",
+    "workflowId": "448013186",
+    "runId": "48487864771",
+    "attempt": 1,
+    "jobId": "148951174757",
+    "head": "deabf95969bced35b7334f9020cf91d92242fdd2",
+    "completedAt": "2026-12-10T06:31:40Z",
+    "conclusion": "failure",
+    "environment": "Official job labels windows-2022, runner group GitHub Actions",
+    "independentPrimaryApi": "Read exact official get_workflow_job148951174757 and last95 job-log lines directly through GitHub API tools; no paid run dispatched.",
+    "steps": [
+      {"number":7,"conclusion":"success","name":"Bind workflow, preserve two clean source checkouts and bootstrap verifiers only","startedAt":"2026-12-10T06:30:40Z","completedAt":"2026-12-10T06:31:20Z"},
+      {"number":8,"conclusion":"failure","name":"Download exact official original and verify using original canonical source","startedAt":"2026-12-10T06:31:20Z","completedAt":"2026-12-10T06:31:34Z"},
+      {"number":9,"conclusion":"skipped","name":"Collect diagnostic-only unchanged installed MSIX namespace and cleanup receipts"},
+      {"number":10,"conclusion":"success","name":"Always retain raw bounded diagnostic/error receipts (NEVER acceptance)"}
+    ],
+    "prepareCommand": "node scripts\\windows-owned-temp-diagnostic.mjs --prepare",
+    "actualLogTimes": {
+      "prepareStepEntry": "2026-12-10T06:31:20.8821939Z",
+      "environmentGit": "2026-12-10T06:31:20.8853751Z",
+      "genericFailure": "2026-12-10T06:31:34.5859611Z"
+    },
+    "actualEnvironment": {
+      "DIAGNOSTIC_PWSH": "C:\\Program Files\\PowerShell\\7\\pwsh.EXE",
+      "DIAGNOSTIC_PYTHON": "C:\\hostedtoolcache\\windows\\Python\\3.12.10\\x64\\python.exe",
+      "DIAGNOSTIC_GIT": "C:\\Program Files\\Git\\bin\\git.exe C:\\Program Files\\Git\\cmd\\git.exe C:\\Program Files\\Git\\ucrt64\\bin\\git.exe",
+      "DIAGNOSTIC_NPM_COMMAND": "C:\\hostedtoolcache\\windows\\node\\25.8.1\\x64\\npm.ps1"
+    },
+    "actualTerminalMessage": "DIAGNOSTIC ONLY failed; no acceptance. Inspect root qa receipts.",
+    "qualification": "First original exception, syscall, errno and precise last successful source-gate operation were not preserved. Do not invent an actual ENOENT receipt or claim chronological first-throw certainty. The recorded compound Git path is nevertheless a deterministic implementation defect sufficient to prevent tool binding; the missing early-failure capture is independently demonstrated."
+  },
+  "originalArtifact": {
+    "artifactId": "16373991100",
+    "path": "qa\\delivery-1.0.0\\run-48487864771\\diagnostic.zip",
+    "bytes": 2169,
+    "sha256": "2073067f6a6ffcbf922ddaa49e9b0ada1689a0221eb6b32f43caa0239578cccb",
+    "completeArchiveHashLengthCrc": "PASS independently",
+    "entries": 2,
+    "uncompressedBytes": 1867,
+    "restoredRoot": "qa\\diagnostic-48487864771-1",
+    "exactMembershipAndBytes": "PASS independently",
+    "files": [
+      {"path":"diagnostic-bootstrap.log","bytes":1532,"meaning":"Both npm ci --ignore-scripts completed,433 packages each; warnings are not the prepare failure"},
+      {"path":"diagnostic-workflow.json","bytes":335,"meaning":"Entry-only status preparing at2026-12-10T06:30:40.8304219Z, not prepare completion or runtime"}
+    ],
+    "errorReceipt": "ABSENT from entire original artifact",
+    "officialMetadataExtractionAuthorizationRuntimeNativeReceipts": "ABSENT",
+    "notHealed": "All original evidence read-only. Independent inventory retains original bytes/hashes/mtimes; no original receipt regenerated."
+  },
+  "sourceBindings": [
+    {"path":".github\\workflows\\windows-owned-temp-diagnostic.yml","bytes":7290,"sha256":"830ed26b9a2b4a9cd13fd859f5ed08fe7b7f0167568c828957fadc3dd9e657da","canonicalCommittedLfAndPhysical":"matched"},
+    {"path":"scripts\\windows-owned-temp-diagnostic.mjs","bytes":19498,"sha256":"b7d3f545fd975724f26f99035046d6b1da5f210170e7301ef04cffe1c24776a3","canonicalCommittedLfAndPhysical":"matched"}
+  ],
+  "defects": [
+    {
+      "id": "REPLAY-TOOL-ARRAY",
+      "severity": "blocking",
+      "location": ".github\\workflows\\windows-owned-temp-diagnostic.yml:94; scripts\\windows-owned-temp-diagnostic.mjs:139-150",
+      "actual": "PowerShell member enumeration over multiple Get-Command application results is interpolated as one space-joined string. Official prepare environment contains THREE separate Git executable paths in DIAGNOSTIC_GIT.",
+      "productionConsequence": "Actual sourceGate treats this string as one program. Windows path.isAbsolute accepts its initial drive prefix; unguarded await lstat(program) receives the whole invalid compound path. Multiple hosted Git applications are ordinary discovery results, not evidence that native namespace support is unavailable.",
+      "independentControl": "Executed exact workflow string expression with inert one/three/zero candidate mocks, reproducing exact three-path value. Executed exact production tool-loop body with inert filesystem mocks: scalar positive passes, compound actual input reaches lstat unchanged and escapes as an unmarked filesystem error. Mock ENOENT is explicitly synthetic, not an original captured errno.",
+      "requiredRepair": "Resolve exactly one actual scalar executable using explicit command-precedence policy; validate nonempty absolute regular path with no CR/LF and bind/hash the same intended executable. Audit all four bootstrap tool captures for array shape. Do not split paths on spaces, concatenate candidates, weaken regular-file/link checks or silently whitelist tools. Preserve or explicitly bind consistency with the executable actually used by verifier child processes."
+    },
+    {
+      "id": "REPLAY-EARLY-ERROR-LOSS",
+      "severity": "blocking",
+      "location": "scripts\\windows-owned-temp-diagnostic.mjs:238-248,266-272,286-291; .github\\workflows\\windows-owned-temp-diagnostic.yml:105-109,127-145",
+      "actual": "await sourceGate(root) executes before area initialization and outside the only preparation try/catch. Its ordinary filesystem failure cannot write area/error.json. Terminal catch discards the original code/phase and directs operator to receipts that do not exist; workflow does not capture prepare entry output as a retained QA file.",
+      "independentControl": "Static exact source ordering confirms sourceGate before mkdir and preparation catch. Executed actual final catch body under inert error/console/process mocks and reproduced the exact official generic message and exit1.",
+      "requiredRepair": "Provide safely preflighted, bounded, durable preparation-entry/source-gate error evidence covering failures before sourceGate and directory creation, retaining typed phase/tool/error name/code and safe path context. Ensure it uploads on always. Preserve redaction: no credentials, signed artifact URLs, arbitrary environment dumps or uncontrolled exception/child-output expansion. Keep atomic/exclusive path ownership and do not mask receipt-write failure or replace original failure with a false cleanup/success claim."
+    }
+  ],
+  "independentChecks": {
+    "actualBodyControls": {"passed":7,"total":7,"definition":"3 exact PowerShell assignment cases plus4 actual JS tool-loop/error-boundary/final-catch cases; mocks only, not7 native tests"},
+    "primaryArchiveCheck": "Complete ZIP digest, size, CRC, exact two restored bytes/membership and both actual canonical committed source bindings passed",
+    "commands": [
+      "python -B qa\\tank-replay-48487864771-check.py",
+      "pwsh -NoLogo -NoProfile -File qa\\tank-replay-48487864771-tool-binding.ps1",
+      "node qa\\tank-replay-48487864771-tool-gate.mjs"
+    ],
+    "reports": [
+      {"path":"qa\\tank-replay-48487864771-check.json","bytes":1329,"sha256":"15b04526194b4ab39d6e7206d2635acb0a8dec1283f3149d3b3e6e0e7c462a95"},
+      {"path":"qa\\tank-replay-48487864771-tool-binding.json","bytes":933,"sha256":"62023e2939c49ec3e1c4afe0092d024f586bc7da80e5e1087aae46c31a609298"},
+      {"path":"qa\\tank-replay-48487864771-tool-gate.json","bytes":990,"sha256":"9d865ba5c21070187924b88e2925b562be13621268a5ef0c81348c580a4b3c3a"}
+    ],
+    "nativeCalls": 0,
+    "actualSourceGateOrRuntimeMainExecuted": false,
+    "applicationControlBypassOrActualHostFlagSpoof": false
+  },
+  "ownershipDecision": {
+    "rejectedImplementationAuthor": "Ghost",
+    "authorNowExcluded": true,
+    "reason": "Two concrete defects in Ghost's actual replay artifact, not rejection merely because a real native unknown fails closed.",
+    "excludedAuthorsForArtifact": ["Switch","Neo","Apoc","Trinity","Cypher","Morpheus","Dozer","Link","Sparks","Niobe","Ghost"],
+    "nextOwner": "Fresh independent eligible engineer under already explicit autonomous authorization; no generic authorization pause and no consultation/reassignment of locked authors.",
+    "historyPreserved": "Prior source approvals remain immutable historical records. This genuine result-informed rejection blocks another replay of the known-broken route even while the old envelope remains chronologically fresh. No source, old approval or process report rewritten."
+  },
+  "boundedNextCorrection": {
+    "minimumProductionSurfaces": [".github\\workflows\\windows-owned-temp-diagnostic.yml","scripts\\windows-owned-temp-diagnostic.mjs"],
+    "notAuthorizedHere": "No actual repair, source/index edit, staging, commit, envelope, dispatch, build, native query, installation or author contact performed by Tank.",
+    "requiredPreRunControls": [
+      "Actual hosted three-Git candidate shape and scalar one-candidate positive; zero/invalid/newline captures refuse with bounded durable diagnostics.",
+      "Actual chosen Git executable identity remains scalar/regular/singly-linked and compatible with the commands actually invoked; do not weaken source/tool/registry/current-time gates.",
+      "Inject inert filesystem/approval/path-preflight failures before and during sourceGate and before area creation; confirm real fail status plus retained typed sanitized evidence and no attempted download/install.",
+      "Retain positive prepare-route behavior and exact original/fresh purpose bindings; do not rerun broad unrelated suites or rebuild original2.248GB package merely to fix orchestration."
+    ],
+    "nextGate": "Independent exact-source review, real source commit, fresh purpose-bound approval-only child, then one genuine disposable diagnostic replay of the unchanged original candidate.",
+    "originalCandidate": {
+      "artifactId":"16363703730",
+      "archiveBytes":2248363425,
+      "archiveSha256":"c36d4a4d0321d8aa0774fa719abdab0b6aae6e24023760c0abe8a56665d99a6b",
+      "originalSource":"ab9a32e28f6436a4cb5c696d6798d93bd23918c2",
+      "originalApproval":"4792efc4300ea46621389803e4a5bdd47d937fc1"
+    },
+    "originalApprovalExpiresAt": "2026-12-11T03:39:08.8691271Z",
+    "freshnessRule": "Original expiry still controls reuse. No rewriting old approval, changing clocks, relaxing old verifier or relabeling original candidate provenance."
+  },
+  "unverified": {
+    "nativeNamespaceSupportAndNames": "UNEXECUTED in replay",
+    "installedAppBehavior": "UNEXECUTED in replay; no new application defect demonstrated",
+    "certificatePackageProcessWatchdogMutation": "Runtime step skipped; no runtime operations executed by that step",
+    "originalCandidateDownloadVerification": "No successful receipt; do not claim original package verified by this replay",
+    "exhaustiveOwnershipAndCreator": "UNCHANGED: not proven; creator UNKNOWN",
+    "pairedInstalledProductAcceptanceDelivery": "BLOCKED",
+    "publicationAndStoreCertification": "NOT PERFORMED/NOT VERIFIED"
+  },
+  "hygiene": {
+    "allNewQa": "Exact six QA paths preflighted ignored/untracked under root qa; no QA staged or tracked.",
+    "sourceIndexAndHistoryMutations": "NONE",
+    "genuineNewProcessReportOnly": true,
+    "originalEvidence": "Read-only; no repairs/healing/cleanup of retained original artifacts."
+  }
+}

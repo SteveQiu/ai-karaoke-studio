@@ -1,0 +1,143 @@
+{
+  "schemaVersion": 1,
+  "kind": "Tank independent Sati diagnostic replay precommit source review",
+  "reviewer": {"identity":"Tank","role":"independent-release-reviewer","name":"Tank Reviewer","email":"tank@squad.local"},
+  "createdAt": "2026-12-10T07:06:56.1125511Z",
+  "verdict": "APPROVE",
+  "status": "passed",
+  "purpose": "owned-temp-diagnostic-only",
+  "sourceCommit": null,
+  "protectedSourceSha256": null,
+  "baseHead": "deabf95969bced35b7334f9020cf91d92242fdd2",
+  "scope": "Exact two physical/LF source bindings below, plus authentic five-path prospective source inventory. Approval for measurement-capable diagnostic replay source only, not a canonical committed-source envelope yet. No native run, original candidate acceptance, installed/product acceptance, rebuild, delivery, publication or Store certification.",
+  "sourceApprovalEnvelopeIssued": false,
+  "producerHandoff": {
+    "path":"qa\\sati-replay-handoff.json",
+    "bytes":11733,
+    "sha256":"90d8f058b9c5efec13863d6f5ee93c8de84ee6a90b3f966027ee74920f4292fc",
+    "claimsQualification":"Producer51 cases are not Tank's independent counts and were not broadly rerun."
+  },
+  "sourceBindings": [
+    {
+      "path":".github\\workflows\\windows-owned-temp-diagnostic.yml",
+      "physicalBytes":13851,
+      "physicalSha256":"7bd423f5edf5c10457b5de0f43a7ca355d741369f43c13b610d3afa5b3c670b2",
+      "lfBytes":13851,
+      "lfSha256":"7bd423f5edf5c10457b5de0f43a7ca355d741369f43c13b610d3afa5b3c670b2"
+    },
+    {
+      "path":"scripts\\windows-owned-temp-diagnostic.mjs",
+      "physicalBytes":23562,
+      "physicalSha256":"a58657a29304d87f30e323dffe323ddd851dcc7cbbc393478042c1c13ac59614",
+      "lfBytes":23562,
+      "lfSha256":"a58657a29304d87f30e323dffe323ddd851dcc7cbbc393478042c1c13ac59614"
+    }
+  ],
+  "priorFindingsDisposition": [
+    {
+      "id":"SERAPH-EARLY-PREFLIGHT-LOSS",
+      "status":"REPAIRED",
+      "evidence":"All four earliest assertQaPath operations now execute inside phase/tool-aware try/catch. Independent exact-main injections at each of four positions retain bounded typed fallback with specific preflight phase. An unsafe or not-yet-preflighted error path is never written. Actual workflow prepare body independently owns an exclusive preflighted log before starting Node and accepts those exact records.",
+      "qualification":"If QA parent/Git/channel safety or collision prevents a safe owned channel, no target write or Node execution occurs; fixed typed console record remains only in official job log. This is explicit safe fallback, not a false on-disk retention claim."
+    },
+    {
+      "id":"SERAPH-RECEIPT-OWNERSHIP",
+      "status":"REPAIRED",
+      "evidence":"Every actual Node receipt/data write in independent main controls uses wx. Existing error path refuses before sourceGate. Entry-only/error-only/both-existing sentinels remained byte-identical in inert filesystem; error collision never clobbered even in failure handler. Both workflow channel opens use actual CreateNew/Write/Read arguments; parent reparse and ignored/untracked checks precede open. Collision never starts Node."
+    },
+    {
+      "id":"SERAPH-FALLBACK-RAW-ERROR",
+      "status":"REPAIRED",
+      "evidence":"Node uses exact allowlisted name/code and fixed phase/tool/status fields only. No raw message/cause/details/output/environment is serialized. Injected writer error with synthetic secret, signed URL and hostile name/code becomes UNCLASSIFIED. Workflow filters actual Node fallback records to strict fixed schema, maximum2 records and512 characters each. Unknown/raw output is suppressed and refuses success; writer/close failures emit only fixed typed console records and nonzero exit."
+    },
+    {
+      "id":"REPLAY-TOOL-ARRAY",
+      "status":"REPAIR RETAINED",
+      "evidence":"Exact workflow bootstrap body with mocked three-candidate command lookup captures all four paths as scalar precedence-first first candidate. Git lookup failure retains correct bootstrap-git phase without expanding secret error text. Direct Git child calls and Python extractor use captured scalar paths; positive inert main verifies Python invocation and original verifier receives same toolPaths.",
+      "qualification":"Actual hosted executable resolution, hardlink/symlink metadata and real native subprocess compatibility remain genuine-run gates, not proven installed facts from mocks."
+    }
+  ],
+  "preservedGates": {
+    "sixExactBodyComparisons":"assertOfficialMetadata, artifactLocation, assertDiagnosticPurpose, validateDiagnosticProbe, jsonApi and downloadArchive remain byte-identical to approved original replay sourcee0a5c16d. Independent comparison performed against actual committed Git blob.",
+    "reviewedChangedCallers":"Fresh sourceGate still requires genuine hosted Windows, clean exact approval HEAD, protected snapshot, canonical validateApproval full/source/head, workflow blob equality, exact purpose report/hash, regular singly-linked tool identities and Node25.8.1. Original verifier still requires separate clean original approval/source, fresh canonical original envelope, matching package/lock, actual candidate verifier/provenance and original ASAR containment.",
+    "lifecycleNativeTransport":"No change to original native collector, caller lifecycle, same-snapshot classifier, transport/owner retention, actual HTTP200/stream/IO.close, root-child/final-census, certificate/watchdog/runtime or final rejection gates. Names remain diagnostic-only; creator UNKNOWN and exhaustive ownership unproved.",
+    "distinctOrigins":"Original package source/approval stays ab9a32e/4792efc. New Sati collector source will require its actual future source SHA and independent fresh purpose-bound child; no original package provenance reassignment.",
+    "notClaimed":"No full canonical approval validation on current dirty source checkout; no hosted sourceGate execution or original complete candidate verification."
+  },
+  "independentValidation": {
+    "passed":30,
+    "total":30,
+    "countDefinition":"11 exact Node main/helper/terminal-catch inert cases +12 actual inline PowerShell workflow/channel/filter/exit cases +5 inline PowerShell AST parses +1 YAML parse +1 Node syntax check. Six preserved-body comparisons and original freshness check are additional read-only source evidence, not inflated test counts.",
+    "commands":[
+      "node qa\\tank-sati-replay-review.mjs",
+      "pwsh -NoLogo -NoProfile -File qa\\tank-sati-replay-workflow.ps1",
+      "node --check scripts\\windows-owned-temp-diagnostic.mjs"
+    ],
+    "nodeCases":[
+      "Each of4 earliest safety preflights: typed bounded fallback; unsafe error target not written; no sourceGate/API/download/install.",
+      "SourceGate filesystem failure before area and area mkdir failure: typed code/phase preserved; no API/download/install.",
+      "Entry-only/error-only/both-existing sentinels preserved; every write wx; failure exit1.",
+      "Writer exception with synthetic secret/signed URL/hostile name/code sanitized to bounded typed fallback.",
+      "Positive mocked orchestration still invokes2 metadata reads,1 download,1 Python extractor,1 original verification and writes diagnostic-only authorization with original/new source distinction."
+    ],
+    "workflowCases":[
+      "Actual independently generated Node preflight1/preflight3/both-collision/writer-redaction records retained by exact strict workflow filter; Node nonzero propagated.",
+      "Exit0/no output positive retained; raw secret stderr-like output suppressed and failed.",
+      "Channel collision and unsafe parent: no writes or Node start.",
+      "Channel writer/close failures: typed console only, no raw exception text; close failure overrides apparent success.",
+      "Bootstrap Git lookup failure retained with correct typed phase; positive exact bootstrap captures all4 scalar first candidates from3-candidate mock."
+    ],
+    "reports":[
+      {"path":"qa\\tank-sati-replay-review.json","bytes":9740,"sha256":"9f5e072b7427ca2d4a838c086a6144c2a279d3d529c4a23389ff886a7617a2d1"},
+      {"path":"qa\\tank-sati-replay-workflow.json","bytes":6587,"sha256":"43644218aff30fe3a605dd76dd6609778b4c3d0dc2c0e53d5d0dc9ec1e25c6ed"}
+    ],
+    "executionBoundary":"Node exact helper/main/terminal-catch bodies execute under VM-bound inert callbacks, with only import.meta.url replaced by inert SOURCE_MODULE_URL for parsing. Mock process/env is a separate plain object, not shared-host flags. PowerShell actual run/pipeline/filter/try/catch/finally control flow executes with AST substitutions only for File.Open, dot-source, redirections and exit; all tools/parent/channel effects mocked. Positive download/verification counts are orchestration-shape evidence ONLY.",
+    "nativeCalls":0,
+    "realNetworkDownloadInstallTrustFirewallExecution":false,
+    "ownHarnessCorrection":"Initial own PowerShell result writer accidentally resolved its inert Set-Content mock, so12 assertions passed but result file was absent. Corrected ONLY own QA writer to exclusive direct FileStream creation and reran12/12 successfully. First missing-file hash collection failed visibly; no production fix, fabricated receipt or original evidence rewrite.",
+    "unexecuted":[
+      "Actual hosted PowerShell/native stderr interop and workflow artifact retention.",
+      "Real clean dual-checkout approval/source/tool/workflow gates and complete fixed original2.248GB package verification.",
+      "Native namespace/API, pending/termination, installed app/certificate/watchdog/runtime cleanup and product functions."
+    ]
+  },
+  "originalEvidencePreserved": {
+    "sevenFiles":"Both authentic Tank rejection reports, original2169-byte ZIP/two extracted originals and both stable prior Seraph QA receipts independently rehashed and exact nanosecond mtimes matched producer before inventory; rechecked unchanged after own inert tests. No stable receipts deleted, overwritten or healed.",
+    "rawInventory":"qa\\tank-sati-replay-review.json preserved array",
+    "ghostRuntimeVerdict":{"path":".squad\\agents\\tank\\diagnostic-replay-48487864771-preinstall-verdict-20261209.json","bytes":12783,"sha256":"ce9e94876acf83121b9abc42b7642e8ed1cbf0c928011e15a4458b7fd84d8b94"},
+    "seraphSourceVerdict":{"path":".squad\\agents\\tank\\source-review-1.0.0-seraph-replay-precommit-20261209.json","bytes":11671,"sha256":"02310bd3b6dfb30453e91a5aeec64f13fbb79368bd03a24ff6982f9c1f05a81c"},
+    "originalFirstHostedException":"Still UNKNOWN; no retrospective errno or first-throw certainty manufactured."
+  },
+  "originalCandidate": {
+    "repository":"SteveQiu/ai-karaoke-studio",
+    "runId":"48466413766",
+    "attempt":1,
+    "artifactId":"16363703730",
+    "archiveBytes":2248363425,
+    "archiveSha256":"c36d4a4d0321d8aa0774fa719abdab0b6aae6e24023760c0abe8a56665d99a6b",
+    "sourceCommit":"ab9a32e28f6436a4cb5c696d6798d93bd23918c2",
+    "approvalCommit":"4792efc4300ea46621389803e4a5bdd47d937fc1",
+    "approvalPath":".squad/approvals/release-1.0.0-full-ghost-run16-ab9a32e2-20261209.json"
+  },
+  "authorityAndFreshness": {
+    "originalApprovalSha256":"b3019fda8e46b60d4ae2de9d6f6be55f6727edac67fae5a4c07af77b8bafcf3a",
+    "originalActualTimeFreshness":"PASS exact current production validateApproval timestamp block using actual current Date, original immutable envelope and default seven-day maximum. Not full original source/candidate verification.",
+    "originalExpiresAt":"2026-12-11T03:39:08.8691271Z",
+    "rule":"Expiry remains controlling; no override, clock substitution, old approval rewrite or original provenance reassignment. Both genuine gates must pass at actual replay time.",
+    "sourceOwner":"Sati remains eligible; no concrete source defect found in reviewed requirements. Prior Ghost/Seraph and earlier author lockouts remain.",
+    "nextGate":"Coordinator commits exact five-path inventory, then supplies real source SHA. Tank independently binds canonical blobs/protected aggregate and may issue fresh diagnostic-purpose approval-only child with exact originalCandidate/purpose/sourceCommit/protectedSourceSha256. No paid run before canonical gate."
+  },
+  "prospectiveSourceCommitInventory":[
+    ".github\\workflows\\windows-owned-temp-diagnostic.yml",
+    "scripts\\windows-owned-temp-diagnostic.mjs",
+    ".squad\\agents\\tank\\diagnostic-replay-48487864771-preinstall-verdict-20261209.json",
+    ".squad\\agents\\tank\\source-review-1.0.0-seraph-replay-precommit-20261209.json",
+    ".squad\\agents\\tank\\source-review-1.0.0-sati-replay-precommit-20261209.json"
+  ],
+  "hygiene": {
+    "newQa":"Exact4 own helper/result paths preflighted ignored/untracked under root qa. No package scripts/shared automation depends on ignored QA.",
+    "sourceIndexHistory":"No source/index/history mutation by Tank. Both preexisting authentic rejection reports preserved.",
+    "stageCommitPushDispatch":"NONE",
+    "approvalInstalledDeliveryPublicationStore":"No envelope, installed/native/product acceptance, delivery, publication or Store certification issued."
+  }
+}

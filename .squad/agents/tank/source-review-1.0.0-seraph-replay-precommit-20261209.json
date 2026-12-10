@@ -1,0 +1,119 @@
+{
+  "schemaVersion": 1,
+  "kind": "Tank independent Seraph diagnostic replay repair precommit source review",
+  "reviewer": {"identity":"Tank","role":"independent-release-reviewer","name":"Tank Reviewer","email":"tank@squad.local"},
+  "createdAt": "2026-12-10T06:48:44.1780158Z",
+  "verdict": "REJECT",
+  "status": "rejected-implementation",
+  "baseHead": "deabf95969bced35b7334f9020cf91d92242fdd2",
+  "scope": "Exact two-file Seraph revision to Ghost's rejected replay route. Scalar capture is repaired; early-boundary diagnostics, receipt ownership and fallback redaction still fail substantive actual-body inert controls. No approval envelope or source commit authorized by this verdict.",
+  "sourceCommit": null,
+  "sourceApprovalReady": false,
+  "producerHandoff": {
+    "path":"qa\\seraph-replay-handoff.json",
+    "bytes":3780,
+    "sha256":"3a2442432fbb2a7d142b96c9eab0bc36d458f3cdee837fb9e0e47bc636ee3e57"
+  },
+  "sourceBindings": [
+    {
+      "path":".github\\workflows\\windows-owned-temp-diagnostic.yml",
+      "physicalBytes":8030,
+      "physicalSha256":"1c2772a4f61f1f16ef8d9755a5abd58c9095478b9e44c7003f390fbcfd5ffe19",
+      "lfBytes":8030,
+      "lfSha256":"1c2772a4f61f1f16ef8d9755a5abd58c9095478b9e44c7003f390fbcfd5ffe19"
+    },
+    {
+      "path":"scripts\\windows-owned-temp-diagnostic.mjs",
+      "physicalBytes":23652,
+      "physicalSha256":"bd3c965c54d68101f06e166c59c89f84c759a0dc9b9e2fc3153c8ffe5cf7776c",
+      "lfBytes":23652,
+      "lfSha256":"bd3c965c54d68101f06e166c59c89f84c759a0dc9b9e2fc3153c8ffe5cf7776c"
+    }
+  ],
+  "requirementsDisposition": {
+    "scalarToolResolution": "REPAIRED in bounded independently executed controls",
+    "earlySourceGateAndMkdirFailures": "PARTIALLY REPAIRED: typed root-QA receipt now survives injected sourceGate filesystem failure and injected area mkdir failure",
+    "earlierPathPreflightFailures": "FAIL: exact production main still invokes four safety preflights before the encompassing preparation try/catch and before phase exists",
+    "exclusiveOwnedReceipts": "FAIL: both stable root-QA receipts overwrite preexisting unowned files using flag w",
+    "allFallbacksSanitizedAndBounded": "FAIL: receipt-write error fallback logs raw exception message without sanitizer or bound"
+  },
+  "positiveFindings": [
+    "Executed exact workflow Resolve-DiagnosticCommandPath body and all four actual assignment expressions with inert Get-Command mocks. Three hosted Git paths select exactly precedence-first one, not concatenation. Zero, newline and compound candidates refused.",
+    "JS diagnosticToolPaths validates scalar absolute values; direct driver Git calls now use toolPaths.git, extractor uses toolPaths.python and originalVerification receives same object. Original verifier shared imports remain unchanged. Actual hosted executable compatibility is not claimed from mocks.",
+    "Exact main/helpers execution with injected sourceGate ENOENT retains typed root receipt, phase source-gate and areaCreated=false before mkdir. Ordinary injected error message containing synthetic secret/signed URL is redacted in this normal path.",
+    "Exact main/helpers execution with injected mkdir EACCES retains typed root receipt, phase prepare-area and areaCreated=false. No API, download or install callback invoked in any early-failure case.",
+    "Full original/fresh source, registry, approval, workflow-equality, original candidate identity/hash/provenance and purpose checks are not weakened in the two-file delta. New run paths select captured Git/Python. No native classification, lifecycle adoption or product acceptance code changed.",
+    "New two root-QA receipt paths are included in always-upload list. Node syntax check passes. This does not cure paths that never create receipts or prove upload on a real new run."
+  ],
+  "blockingFindings": [
+    {
+      "id":"SERAPH-EARLY-PREFLIGHT-LOSS",
+      "location":"scripts\\windows-owned-temp-diagnostic.mjs:303-304,306-309,376-381",
+      "problem":"Four await assertQaPath calls remain outside preparation try/catch. Before phase/tool initialization, their filesystem/Git/safety failure still produces no durable typed receipt and outer catch only says Inspect root qa receipts.",
+      "actualControl":"Injected EACCES independently at preflight1 (entry receipt path) and preflight3 (area path) into exact production main with inert dependencies. Both produce zero receipts, zero mkdir/sourceGate/API/download/install calls, exit1 and the exact prior generic message. This repeats the original observability defect at an earlier real boundary.",
+      "repairConstraint":"Encompass the earliest preflight in typed phase-aware failure handling. If a target fails its safety gate, never write that unsafe target: provide bounded typed sanitized fallback through an independently safe preflighted entry log/receipt channel retained on always. Cover preflight, entry write, source gate and area initialization separately; do not claim gate completion from static ordering."
+    },
+    {
+      "id":"SERAPH-RECEIPT-OWNERSHIP",
+      "location":"scripts\\windows-owned-temp-diagnostic.mjs:86-89,309-316,347-348",
+      "problem":"writeBoundedReceipt defaults to flag w and all calls omit the flag. Ignore/untracked validation does not establish ownership or nonexistence of stable prepare-entry/error files.",
+      "actualControl":"Seeded both receipt paths with UNOWNED sentinels in the inert filesystem Map, executed exact main with early sourceGate failure, and observed BOTH sentinels replaced. Captured actual write flags are w. No real existing receipt or original evidence was touched by Tank.",
+      "repairConstraint":"Require exclusive creation or positively verified per-run ownership before mutation. Fail closed on preexisting unknown files; retain original evidence. Use safe fallback when error receipt also cannot be created. Do not blanket-delete files, silently truncate receipts, infer ownership from ignored status or reuse another actor's fixture."
+    },
+    {
+      "id":"SERAPH-FALLBACK-RAW-ERROR",
+      "location":"scripts\\windows-owned-temp-diagnostic.mjs:348-354",
+      "problem":"Receipt-write exception message is copied verbatim to writeErrors.reason and console.error without redaction, type whitelist or output-length bound, bypassing normal prepareFailureReceipt sanitization.",
+      "actualControl":"Injected an ordinary Error from the inert error-receipt writer containing a SYNTHETIC secret marker and SYNTHETIC signed URL. Exact production catch printed both verbatim. This is a demonstrated injected control failure, NOT an assertion that real hosted credentials leaked.",
+      "repairConstraint":"Use bounded typed fallback with safe phase/tool/name/code and approved relative-path context. Never echo arbitrary exception messages, causes, environment, raw child output or signed URLs. Preserve original failure/nonzero status and disclose receipt-write failure without leaking its raw text."
+    }
+  ],
+  "independentValidation": {
+    "resolverCaptureCases":{"passed":7,"total":7},
+    "mainBoundaryCases":{"executed":6,"requirementsMet":2,"requirementsFailed":4},
+    "failedCaseDefinition":"Two independent preflight positions, unowned receipt overwrite, and receipt-write fallback leak. Successful harness reproduction of these failures is not a passing implementation.",
+    "nodeSyntax":"PASS",
+    "commands":[
+      "pwsh -NoLogo -NoProfile -File qa\\tank-seraph-replay-resolver.ps1",
+      "node qa\\tank-seraph-replay-review.mjs",
+      "node --check scripts\\windows-owned-temp-diagnostic.mjs"
+    ],
+    "reports":[
+      {"path":"qa\\tank-seraph-replay-resolver.json","bytes":1344,"sha256":"1d0d0f2d062176e4ea90ec7f562b3eafafe07aaacee14c144247c764730c0352"},
+      {"path":"qa\\tank-seraph-replay-review.json","bytes":1783,"sha256":"df1816bb3e245ecbe029b36ba905ddd47322ce0902443c796620cd0308cb5b61"}
+    ],
+    "executionBoundary":"Actual current helper declarations/main/terminal-catch bodies executed under VM-bound inert callbacks. Only import.meta.url is replaced with inert SOURCE_MODULE_URL token to allow non-module VM parsing; no control-flow rewrite. Mock process/env is a separate plain object, not shared-host process flags. Receipt writes/mkdir/API/download are Map/counter callbacks only; no real main entrypoint, child tool, native API, installer or trust operation.",
+    "qaWrites":"Only own four ignored root-QA helper/result paths. Producer regression was read, not rerun: it deletes stable QA receipts/area and invokes real driver negative cases, so independent controls avoid its fixture side effects.",
+    "notRepeated":"No broad producer suite or unrelated source/native regression rerun."
+  },
+  "originalEvidencePreserved": {
+    "priorTankVerdict":{"path":".squad\\agents\\tank\\diagnostic-replay-48487864771-preinstall-verdict-20261209.json","bytes":12783,"sha256":"ce9e94876acf83121b9abc42b7642e8ed1cbf0c928011e15a4458b7fd84d8b94"},
+    "zip":{"path":"qa\\delivery-1.0.0\\run-48487864771\\diagnostic.zip","bytes":2169,"sha256":"2073067f6a6ffcbf922ddaa49e9b0ada1689a0221eb6b32f43caa0239578cccb"},
+    "workflow":{"path":"qa\\diagnostic-48487864771-1\\diagnostic-workflow.json","bytes":335,"sha256":"dd226c21091e3fceb3765c43b952f24ecfd3c816535d53558fb833999dd6957d"},
+    "bootstrap":{"path":"qa\\diagnostic-48487864771-1\\diagnostic-bootstrap.log","bytes":1532,"sha256":"5935146644000361d6fc949d4b9c9407bb3fb8c474d7f77f0ef99a81bd58898f"},
+    "independentPhysicalRehash":"PASS; no original files changed or healed",
+    "originalCandidate":"Unchanged artifact16363703730,2248363425bytes,SHA256c36d4a4d0321d8aa0774fa719abdab0b6aae6e24023760c0abe8a56665d99a6b. Still requires full real verification before install.",
+    "originalApprovalExpiresAt":"2026-12-11T03:39:08.8691271Z"
+  },
+  "ownershipDecision": {
+    "rejectedCurrentAuthor":"Seraph",
+    "authorNowExcluded":true,
+    "excludedAuthorsForArtifact":["Switch","Neo","Apoc","Trinity","Cypher","Morpheus","Dozer","Link","Sparks","Niobe","Ghost","Seraph"],
+    "nextOwner":"Fresh independent eligible engineer under user's existing autonomous authorization; no generic authorization pause and no excluded-author consultation.",
+    "narrowRepair":"Same two production paths unless directly necessary shared helper is specifically justified. Keep working scalar capture, captured child resolution and all original/fresh approval/provenance/current-time gates. Repair earliest typed fallback, exclusive ownership and raw fallback redaction together, using inert actual-body controls before any paid run.",
+    "nextGate":"Independent exact-source review, real source SHA, fresh canonical diagnostic-purpose approval-only child, then one disposable replay of unchanged candidate. No build merely for orchestration."
+  },
+  "handoff": {
+    "noApprovalEnvelope":"No proposal/staging/commit/push/dispatch.",
+    "noSourceIndexHistoryMutation":"Tank changed none of Seraph's source or index/history.",
+    "currentNonQaInventory":[
+      ".github\\workflows\\windows-owned-temp-diagnostic.yml",
+      "scripts\\windows-owned-temp-diagnostic.mjs",
+      ".squad\\agents\\tank\\diagnostic-replay-48487864771-preinstall-verdict-20261209.json",
+      ".squad\\agents\\tank\\source-review-1.0.0-seraph-replay-precommit-20261209.json"
+    ],
+    "inventoryQualification":"Observed source/process inventory only, NOT an approved prospective source commit. Preserve both authentic Tank reports.",
+    "allNewQa":"Exact four paths preflighted ignored and untracked; no QA additions may be staged.",
+    "nativeInstalledProductDeliveryStore":"UNEXECUTED/NOT VERIFIED; no source approval or acceptance issued."
+  }
+}

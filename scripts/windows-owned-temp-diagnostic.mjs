@@ -21,10 +21,68 @@ const WORKFLOW = '.github/workflows/windows-owned-temp-diagnostic.yml'
 const hash = data => createHash('sha256').update(data).digest('hex')
 const safeError = (message, details) => Object.assign(new Error(message), { diagnosticSafe: true, details })
 const fail = message => { throw safeError(message) }
+const RECEIPT_BOUND_BYTES = 131072
+const PREPARE_ENTRY_RECEIPT = 'qa/owned-temp-diagnostic-prepare-entry.json'
+const PREPARE_ERROR_RECEIPT = 'qa/owned-temp-diagnostic-prepare-error.json'
+const MULTI_ABSOLUTE_PATH = /[A-Za-z]:\\[^\r\n]*\s+[A-Za-z]:\\/
 async function fileHash(file) {
   const h = createHash('sha256')
   for await (const chunk of createReadStream(file)) h.update(chunk)
   return h.digest('hex')
+}
+function sanitizeToolPath(name, value) {
+  if (typeof value !== 'string') fail(`Explicit ${name} diagnostic tool path missing`)
+  if (value !== value.trim() || !value.length || /[\r\n\0]/.test(value) || MULTI_ABSOLUTE_PATH.test(value)) {
+    fail(`Explicit ${name} diagnostic tool path is not a single executable path`)
+  }
+  if (!path.win32.isAbsolute(value)) fail(`Explicit ${name} diagnostic tool path missing`)
+  return value
+}
+function diagnosticToolPaths() {
+  return {
+    node: sanitizeToolPath('node', process.execPath),
+    pwsh: sanitizeToolPath('pwsh', process.env.DIAGNOSTIC_PWSH),
+    python: sanitizeToolPath('python', process.env.DIAGNOSTIC_PYTHON),
+    git: sanitizeToolPath('git', process.env.DIAGNOSTIC_GIT),
+    npmCommand: sanitizeToolPath('npm-command', process.env.DIAGNOSTIC_NPM_COMMAND),
+  }
+}
+function typedError(error) {
+  return {
+    name: ['Error', 'TypeError', 'SyntaxError', 'RangeError', 'ArtifactVerificationError'].includes(error?.name) ? error.name : 'Error',
+    code: ['EACCES', 'EPERM', 'ENOENT', 'EEXIST', 'ENOSPC', 'EIO', 'EINVAL', 'EMFILE', 'ENFILE', 'EROFS'].includes(error?.code)
+      ? error.code : 'UNCLASSIFIED',
+  }
+}
+function prepareFailureReceipt(error, phase, tool, areaCreated) {
+  return {
+    kind: 'diagnostic-preparation-failed',
+    phase,
+    tool,
+    ...typedError(error),
+    areaCreated,
+    errorReceipt: 'unavailable',
+    areaReceipt: 'unavailable',
+  }
+}
+function preparationReceipt(receipt) {
+  return {
+    kind: receipt.kind,
+    phase: receipt.phase,
+    tool: receipt.tool,
+    name: receipt.name,
+    code: receipt.code,
+    areaCreated: receipt.areaCreated,
+    context: {
+      area: 'qa/owned-temp-diagnostic',
+    },
+    observedAt: new Date().toISOString(),
+  }
+}
+async function writeBoundedReceipt(file, payload) {
+  const body = JSON.stringify(payload)
+  if (Buffer.byteLength(body) > RECEIPT_BOUND_BYTES) fail('Diagnostic receipt exceeds safe bound')
+  await writeFile(file, body, { flag: 'wx' })
 }
 function run(program, args, cwd, { input, limit = 1048576 } = {}) {
   return new Promise((resolve, reject) => {
@@ -112,7 +170,7 @@ export function validateDiagnosticProbe(envelope, expected) {
   return { kind: 'owned-temp-diagnostic-probe-only', ownershipAcceptance: 'refused-incomplete',
     independentApproval: false, measurements }
 }
-async function sourceGate(root) {
+async function sourceGate(root, toolPaths) {
   if (process.platform !== 'win32' || process.env.GITHUB_ACTIONS !== 'true'
     || process.env.RUNNER_ENVIRONMENT !== 'github-hosted' || process.env.RUNNER_OS !== 'Windows'
     || process.env.ImageOS !== 'win22' || !process.env.ImageVersion
@@ -122,15 +180,15 @@ async function sourceGate(root) {
   const commit = process.env.APPROVAL_COMMIT, approvalPath = process.env.APPROVAL_PATH
   if (!/^[0-9a-f]{40}$/.test(commit ?? '') || !/^\.squad\\approvals\\[a-z0-9][a-z0-9._-]*\.json$/.test(approvalPath ?? '')
     || approvalPath.includes('..')) fail('Invalid explicit diagnostic approval inputs')
-  if (await run('git', ['rev-parse', 'HEAD'], root) !== commit
-    || await run('git', ['status', '--porcelain=v1', '--untracked-files=all'], root)) fail('Diagnostic checkout is not clean approval HEAD')
+  if (await run(toolPaths.git, ['rev-parse', 'HEAD'], root) !== commit
+    || await run(toolPaths.git, ['status', '--porcelain=v1', '--untracked-files=all'], root)) fail('Diagnostic checkout is not clean approval HEAD')
   const source = await snapshotProtectedSources(root)
   if (!source.files.some(f => f.path === WORKFLOW)) fail('Diagnostic workflow absent from actual protected source inventory')
   const approval = await validateApproval(root, approvalPath, { expectedHead: commit, expectedSource: source, expectedTarget: 'full' })
   const executing = process.env.GITHUB_WORKFLOW_SHA
   if (!/^[0-9a-f]{40}$/.test(executing ?? '')
-    || await run('git', ['rev-parse', `${executing}:${WORKFLOW}`], root)
-      !== await run('git', ['rev-parse', `${approval.targetCommit}:${WORKFLOW}`], root)) fail('Executing workflow differs from reviewed source')
+    || await run(toolPaths.git, ['rev-parse', `${executing}:${WORKFLOW}`], root)
+      !== await run(toolPaths.git, ['rev-parse', `${approval.targetCommit}:${WORKFLOW}`], root)) fail('Executing workflow differs from reviewed source')
   const reports = []
   for (const item of approval.approval.evidence) {
     const bytes = await readFile(path.join(root, item.path))
@@ -139,11 +197,10 @@ async function sourceGate(root) {
   }
   assertDiagnosticPurpose(reports, approval)
   const tools = []
-  for (const [name, program] of [['node', process.execPath], ['pwsh', process.env.DIAGNOSTIC_PWSH],
-    ['python', process.env.DIAGNOSTIC_PYTHON], ['git', process.env.DIAGNOSTIC_GIT],
-    ['npm-command', process.env.DIAGNOSTIC_NPM_COMMAND],
-    ['npm-cli', path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js')]]) {
-    if (!program || !path.isAbsolute(program)) fail('Explicit actual diagnostic tool path missing')
+  for (const [name, program] of [['node', toolPaths.node], ['pwsh', toolPaths.pwsh],
+    ['python', toolPaths.python], ['git', toolPaths.git],
+    ['npm-command', toolPaths.npmCommand],
+    ['npm-cli', path.join(path.dirname(toolPaths.node), 'node_modules', 'npm', 'bin', 'npm-cli.js')]]) {
     const item = await lstat(program)
     if (!item.isFile() || item.isSymbolicLink() || item.nlink !== 1) fail('Diagnostic tool is not an unlinked regular file')
     tools.push({ name, path: program, bytes: item.size, sha256: await fileHash(program) })
@@ -194,11 +251,11 @@ async function downloadArchive(file, token) {
   } finally { await stream.close() }
   if (bytes !== p.archiveBytes || h.digest('hex') !== p.archiveSha256) fail('Original full archive digest differs')
 }
-async function originalVerification(root, candidatePath) {
+async function originalVerification(root, candidatePath, toolPaths) {
   const p = ORIGINAL_CANDIDATE, original = path.join(root, 'qa', 'diagnostic-original-source')
   await assertQaPath(root, original)
-  if (await run('git', ['rev-parse', 'HEAD'], original) !== p.approvalCommit
-    || await run('git', ['status', '--porcelain=v1', '--untracked-files=all'], original)) fail('Original canonical checkout differs')
+  if (await run(toolPaths.git, ['rev-parse', 'HEAD'], original) !== p.approvalCommit
+    || await run(toolPaths.git, ['status', '--porcelain=v1', '--untracked-files=all'], original)) fail('Original canonical checkout differs')
   const originalSource = await snapshotProtectedSources(original)
   await validateApproval(original, p.approvalPath, {
     expectedHead: p.approvalCommit, expectedSource: originalSource, expectedTarget: 'full',
@@ -237,39 +294,84 @@ async function main() {
   const token = process.env.GITHUB_TOKEN; delete process.env.GITHUB_TOKEN
   const area = path.join(root, 'qa', 'owned-temp-diagnostic')
   const authorization = path.join(area, 'authorization.json')
-  await assertQaPath(root, area); await assertQaPath(root, authorization)
-  const diagnosticSource = await sourceGate(root)
+  const prepareEntryPath = path.join(root, PREPARE_ENTRY_RECEIPT.replaceAll('/', path.sep))
+  const prepareErrorPath = path.join(root, PREPARE_ERROR_RECEIPT.replaceAll('/', path.sep))
   if (mode === '--prepare') {
-    if (!token) fail('Read-only official artifact token missing')
-    const files = ['candidate.zip', 'official-metadata.json', 'extraction.json', 'original-verification.json', 'authorization.json', 'error.json']
-    for (const name of files) await assertQaPath(root, path.join(area, name))
-    await mkdir(area, { recursive: false })
-    let phase = 'official-metadata'
+    let phase = 'preflight-entry', tool = 'path-policy'
+    let areaCreated = false, errorPathSafe = false
     try {
+      await assertQaPath(root, prepareEntryPath)
+      phase = 'preflight-error'
+      await assertQaPath(root, prepareErrorPath)
+      errorPathSafe = true
+      try {
+        await lstat(prepareErrorPath)
+        throw Object.assign(safeError('Preparation error receipt already exists'), { code: 'EEXIST' })
+      } catch (error) { if (error.code !== 'ENOENT') throw error }
+      phase = 'preflight-area'
+      await assertQaPath(root, area)
+      phase = 'preflight-authorization'
+      await assertQaPath(root, authorization)
+      phase = 'prepare-entry'; tool = 'filesystem'
+      await writeBoundedReceipt(prepareEntryPath, {
+        kind: 'diagnostic-preparation-entry',
+        phase,
+        mode,
+        observedAt: new Date().toISOString(),
+      })
+      if (!token) fail('Read-only official artifact token missing')
+      phase = 'source-gate'; tool = 'source-gate'
+      const toolPaths = diagnosticToolPaths()
+      const diagnosticSource = await sourceGate(root, toolPaths)
+      phase = 'prepare-area'; tool = 'filesystem'
+      const files = ['candidate.zip', 'official-metadata.json', 'extraction.json', 'original-verification.json', 'authorization.json', 'error.json']
+      for (const name of files) await assertQaPath(root, path.join(area, name))
+      await mkdir(area, { recursive: false })
+      areaCreated = true
+      phase = 'official-metadata'; tool = 'github-api'
       const artifact = await jsonApi(`artifacts/${ORIGINAL_CANDIDATE.artifactId}`, token)
       const attempt = await jsonApi(`runs/${ORIGINAL_CANDIDATE.runId}/attempts/${ORIGINAL_CANDIDATE.attempt}`, token)
       assertOfficialMetadata(artifact, attempt)
       await writeFile(path.join(area, 'official-metadata.json'), JSON.stringify({ artifact, attempt }), { flag: 'wx' })
-      phase = 'complete-original-archive'
+      phase = 'complete-original-archive'; tool = 'archive-download'
       await downloadArchive(path.join(area, 'candidate.zip'), token)
-      phase = 'safe-bounded-extraction'
+      phase = 'safe-bounded-extraction'; tool = 'python-extractor'
       await assertQaPath(root, path.join(root, 'qa', 'diagnostic-original-source'))
-      const extraction = JSON.parse(await run(process.env.DIAGNOSTIC_PYTHON, ['-B',
+      const extraction = JSON.parse(await run(toolPaths.python, ['-B',
         path.join(root, 'scripts', 'extract-owned-diagnostic-candidate.py'), path.join(area, 'candidate.zip'),
         path.join(root, 'qa', 'diagnostic-original-source'), path.join(area, 'extraction.json')], root))
-      phase = 'original-canonical-source-verification'
-      const originalVerificationReceipt = await originalVerification(root, extraction.candidatePath)
+      phase = 'original-canonical-source-verification'; tool = 'original-verifier'
+      const originalVerificationReceipt = await originalVerification(root, extraction.candidatePath, toolPaths)
       await writeFile(path.join(area, 'original-verification.json'), JSON.stringify(originalVerificationReceipt), { flag: 'wx' })
       await writeFile(authorization, JSON.stringify({ kind: 'dual-source-owned-temp-diagnostic-only', independentApproval: false,
         originalCandidate: ORIGINAL_CANDIDATE, diagnosticSource, candidatePath: extraction.candidatePath,
         originalVerification: originalVerificationReceipt }), { flag: 'wx' })
     } catch (error) {
-      await writeFile(path.join(area, 'error.json'), JSON.stringify({ kind: 'diagnostic-preparation-failed',
-        phase, message: error.diagnosticSafe ? error.message : 'Unexpected preparation error; no install or acceptance',
-        details: error.diagnosticSafe ? error.details : undefined, observedAt: new Date().toISOString() }))
+      const receipt = prepareFailureReceipt(error, phase, tool, areaCreated)
+      if (errorPathSafe) {
+        try {
+          await writeBoundedReceipt(prepareErrorPath, preparationReceipt(receipt))
+          receipt.errorReceipt = 'created'
+        }
+        catch (receiptError) {
+          receipt.errorReceipt = typedError(receiptError).code
+        }
+      }
+      if (areaCreated) {
+        try {
+          await writeBoundedReceipt(path.join(area, 'error.json'), preparationReceipt(receipt))
+          receipt.areaReceipt = 'created'
+        } catch (receiptError) { receipt.areaReceipt = typedError(receiptError).code }
+      }
+      // Workflow filters this fixed schema into its independently preflighted, exclusively owned log.
+      console.error(JSON.stringify(receipt))
       throw error
     }
   } else if (mode === '--authorize-runtime') {
+    await assertQaPath(root, prepareEntryPath); await assertQaPath(root, prepareErrorPath)
+    await assertQaPath(root, area); await assertQaPath(root, authorization)
+    const toolPaths = diagnosticToolPaths()
+    const diagnosticSource = await sourceGate(root, toolPaths)
     const record = JSON.parse(await readFile(authorization, 'utf8'))
     if (record.kind !== 'dual-source-owned-temp-diagnostic-only' || record.independentApproval !== false
       || !isDeepStrictEqual(record.originalCandidate, ORIGINAL_CANDIDATE)
@@ -277,7 +379,7 @@ async function main() {
     const stage = path.join(root, 'qa', 'diagnostic-original-source', 'qa', path.basename(record.candidatePath))
     if (record.candidatePath !== stage || !/^\.release-staging-[0-9a-f]{24}$/.test(path.basename(stage))) fail('Original candidate location changed')
     await assertQaPath(root, stage)
-    const verified = await originalVerification(root, stage)
+    const verified = await originalVerification(root, stage, toolPaths)
     if (!isDeepStrictEqual(verified.artifacts, record.originalVerification.artifacts)
       || verified.provenanceSha256 !== record.originalVerification.provenanceSha256) fail('Original candidate changed before runtime')
     console.log(JSON.stringify({ ...record, originalVerification: verified }))
@@ -285,8 +387,7 @@ async function main() {
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   await main().catch(error => {
-    console.error(`DIAGNOSTIC ONLY failed; no acceptance. ${error.diagnosticSafe || error.name === 'ArtifactVerificationError'
-      ? error.message : 'Inspect root qa receipts.'}`)
+    console.error(JSON.stringify({ kind: 'diagnostic-command-failed', ...typedError(error) }))
     process.exitCode = 1
   })
 }

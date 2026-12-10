@@ -67,6 +67,20 @@ jobs:
           npm_config_cache: ${{ github.workspace }}\qa\diagnostic-npm-cache
         run: |
           $ErrorActionPreference = 'Stop'
+          $channel = $null
+          $phase = 'bootstrap-channel-preflight'
+          $tool = 'path-policy'
+          try {
+          $p = 'qa\diagnostic-bootstrap-entry.log'
+          $qa = Get-Item -LiteralPath qa -Force
+          if (-not $qa.PSIsContainer -or ($qa.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Unsafe QA parent.' }
+          $ignore = @(git check-ignore -v -- $p)
+          if ($LASTEXITCODE -or $ignore.Count -ne 1 -or ($ignore[0] -split "`t",2)[0] -match ':!') { throw 'Unsafe entry channel.' }
+          $tracked = @(git ls-files -- $p)
+          if ($LASTEXITCODE -or $tracked.Count) { throw 'Tracked entry channel.' }
+          $channel = [IO.File]::Open((Join-Path $pwd $p), [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::Read)
+          $phase = 'bootstrap-source-binding'
+          $tool = 'source-binding'
           . .\scripts\release-json.ps1
           git checkout -B main $env:APPROVAL_COMMIT
           if ($LASTEXITCODE) { throw 'Cannot bind diagnostic approval branch.' }
@@ -89,10 +103,28 @@ jobs:
             originalApproval='4792efc4300ea46621389803e4a5bdd47d937fc1'; diagnosticApproval=$env:APPROVAL_COMMIT
             runId=$env:GITHUB_RUN_ID; runAttempt=$env:GITHUB_RUN_ATTEMPT; at=[DateTime]::UtcNow.ToString('o')} |
             ConvertTo-Json | Set-Content qa\diagnostic-workflow.json
-          "DIAGNOSTIC_PWSH=$((Get-Process -Id $PID).Path)" >> $env:GITHUB_ENV
-          "DIAGNOSTIC_PYTHON=$((Get-Command python.exe -CommandType Application).Source)" >> $env:GITHUB_ENV
-          "DIAGNOSTIC_GIT=$((Get-Command git.exe -CommandType Application).Source)" >> $env:GITHUB_ENV
-          "DIAGNOSTIC_NPM_COMMAND=$((Get-Command npm).Source)" >> $env:GITHUB_ENV
+          function Resolve-DiagnosticCommandPath([string]$Name, [string]$CommandType = 'Application') {
+            $candidates = @(Get-Command $Name -CommandType $CommandType -All | Select-Object -ExpandProperty Source)
+            if ($candidates.Count -lt 1) { throw "Required diagnostic command missing: $Name" }
+            $selected = $candidates[0]
+            if ($selected -match "[\r\n]") { throw "Invalid diagnostic command path newline: $Name" }
+            if ($selected -match '[A-Za-z]:\\.+\s+[A-Za-z]:\\') { throw "Invalid non-scalar diagnostic command path: $Name" }
+            return $selected
+          }
+          $phase = 'bootstrap-pwsh'
+          $tool = 'pwsh'
+          "DIAGNOSTIC_PWSH=$(Resolve-DiagnosticCommandPath pwsh.exe)" >> $env:GITHUB_ENV
+          $phase = 'bootstrap-python'
+          $tool = 'python'
+          "DIAGNOSTIC_PYTHON=$(Resolve-DiagnosticCommandPath python.exe)" >> $env:GITHUB_ENV
+          $phase = 'bootstrap-git'
+          $tool = 'git'
+          "DIAGNOSTIC_GIT=$(Resolve-DiagnosticCommandPath git.exe)" >> $env:GITHUB_ENV
+          $phase = 'bootstrap-npm'
+          $tool = 'npm-command'
+          "DIAGNOSTIC_NPM_COMMAND=$(Resolve-DiagnosticCommandPath npm ExternalScript)" >> $env:GITHUB_ENV
+          $phase = 'bootstrap-dependencies'
+          $tool = 'npm'
           npm ci --ignore-scripts --no-audit --no-fund *> qa\diagnostic-bootstrap.log
           if ($LASTEXITCODE) { throw 'Diagnostic verifier dependencies failed.' }
           Push-Location qa\diagnostic-original-source
@@ -100,11 +132,74 @@ jobs:
             npm ci --ignore-scripts --no-audit --no-fund *>> ..\..\qa\diagnostic-bootstrap.log
             if ($LASTEXITCODE) { throw 'Original canonical verifier dependencies failed.' }
           } finally { Pop-Location }
+          } catch {
+            $record = '{"kind":"diagnostic-workflow-failed","phase":"' + $phase + '","tool":"' + $tool + '","name":"WorkflowError","code":"FAILED"}'
+            if ($null -ne $channel) {
+              try { $bytes = [Text.Encoding]::UTF8.GetBytes("$record`n"); $channel.Write($bytes, 0, $bytes.Length); $channel.Flush() }
+              catch { Write-Output '{"kind":"diagnostic-channel-failed","name":"WorkflowError","code":"WRITE_FAILED"}' }
+            }
+            # Without an owned file, this typed failure survives only in the official job log.
+            Write-Output $record
+            exit 1
+          } finally {
+            if ($null -ne $channel) {
+              try { $channel.Dispose() }
+              catch { Write-Output '{"kind":"diagnostic-channel-failed","name":"WorkflowError","code":"CLOSE_FAILED"}'; exit 1 }
+            }
+          }
       - name: Download exact official original and verify using original canonical source
         timeout-minutes: 15
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: node scripts\windows-owned-temp-diagnostic.mjs --prepare
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $channel = $null
+          $phase = 'prepare-channel-preflight'
+          $tool = 'path-policy'
+          try {
+            $p = 'qa\diagnostic-prepare-entry.log'
+            $qa = Get-Item -LiteralPath qa -Force
+            if (-not $qa.PSIsContainer -or ($qa.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Unsafe QA parent.' }
+            $ignore = @(git check-ignore -v -- $p)
+            if ($LASTEXITCODE -or $ignore.Count -ne 1 -or ($ignore[0] -split "`t",2)[0] -match ':!') { throw 'Unsafe entry channel.' }
+            $tracked = @(git ls-files -- $p)
+            if ($LASTEXITCODE -or $tracked.Count) { throw 'Tracked entry channel.' }
+            $channel = [IO.File]::Open((Join-Path $pwd $p), [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::Read)
+            $phase = 'prepare-node'
+            $tool = 'node'
+            $records = 0
+            $invalidOutput = $false
+            & node scripts\windows-owned-temp-diagnostic.mjs --prepare 2>&1 | ForEach-Object {
+              $line = [string]$_
+              # Accept only bounded typed records; even Node bootstrap/import errors must not expand secrets.
+              if ($records -lt 2 -and $line.Length -le 512 -and
+                  $line -cmatch '\A\{"kind":"diagnostic-preparation-failed","phase":"(?:preflight-entry|preflight-error|preflight-area|preflight-authorization|prepare-entry|source-gate|prepare-area|official-metadata|complete-original-archive|safe-bounded-extraction|original-canonical-source-verification)","tool":"(?:path-policy|filesystem|source-gate|github-api|archive-download|python-extractor|original-verifier)","name":"(?:Error|TypeError|SyntaxError|RangeError|ArtifactVerificationError)","code":"(?:EACCES|EPERM|ENOENT|EEXIST|ENOSPC|EIO|EINVAL|EMFILE|ENFILE|EROFS|UNCLASSIFIED)","areaCreated":(?:true|false),"errorReceipt":"(?:unavailable|created|EACCES|EPERM|ENOENT|EEXIST|ENOSPC|EIO|EINVAL|EMFILE|ENFILE|EROFS|UNCLASSIFIED)","areaReceipt":"(?:unavailable|created|EACCES|EPERM|ENOENT|EEXIST|ENOSPC|EIO|EINVAL|EMFILE|ENFILE|EROFS|UNCLASSIFIED)"\}\z') {
+                $bytes = [Text.Encoding]::UTF8.GetBytes("$line`n")
+                $channel.Write($bytes, 0, $bytes.Length)
+                $channel.Flush()
+                $records++
+              } elseif ($line -cnotmatch '\A\{"kind":"diagnostic-command-failed","name":"(?:Error|TypeError|SyntaxError|RangeError|ArtifactVerificationError)","code":"(?:EACCES|EPERM|ENOENT|EEXIST|ENOSPC|EIO|EINVAL|EMFILE|ENFILE|EROFS|UNCLASSIFIED)"\}\z') {
+                $invalidOutput = $true
+              }
+            }
+            $nodeExit = $LASTEXITCODE
+            if ($nodeExit -ne 0 -or $invalidOutput) { throw 'Diagnostic prepare refused.' }
+          } catch {
+            $record = '{"kind":"diagnostic-workflow-failed","phase":"' + $phase + '","tool":"' + $tool + '","name":"WorkflowError","code":"FAILED"}'
+            if ($null -ne $channel) {
+              try { $bytes = [Text.Encoding]::UTF8.GetBytes("$record`n"); $channel.Write($bytes, 0, $bytes.Length); $channel.Flush() }
+              catch { Write-Output '{"kind":"diagnostic-channel-failed","name":"WorkflowError","code":"WRITE_FAILED"}' }
+            }
+            # Never write an unsafe/colliding target; official job log is then the only fallback.
+            Write-Output $record
+            exit 1
+          } finally {
+            if ($null -ne $channel) {
+              try { $channel.Dispose() }
+              catch { Write-Output '{"kind":"diagnostic-channel-failed","name":"WorkflowError","code":"CLOSE_FAILED"}'; exit 1 }
+            }
+          }
       - name: Collect diagnostic-only unchanged installed MSIX namespace and cleanup receipts
         timeout-minutes: 20
         run: |
@@ -129,8 +224,12 @@ jobs:
           path: |
             qa\diagnostic-workflow.json
             qa\diagnostic-bootstrap.log
+            qa\diagnostic-bootstrap-entry.log
+            qa\diagnostic-prepare-entry.log
             qa\diagnostic-runtime-entry.log
             qa\msix-development-certificate.json
+            qa\owned-temp-diagnostic-prepare-entry.json
+            qa\owned-temp-diagnostic-prepare-error.json
             qa\owned-temp-diagnostic\*.json
             qa\owned-temp-diagnostic\runtime
           include-hidden-files: true
