@@ -5,7 +5,7 @@ import { createReadStream, lstatSync, mkdirSync, realpathSync } from 'node:fs'
 import { access, copyFile, lstat, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { Readable } from 'node:stream'
-import { censusOwnedTemp, requireEmptyUnprovenBaseline, requireFreshStreamCensus, type TempCensus } from './owned-temp-lifecycle.js'
+import { censusOwnedTemp, requireValidTempCensus, requireBaselineRestored, requireFreshStreamCensus, type TempCensus } from './owned-temp-lifecycle.js'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import ffmpegInstaller from '@ffmpeg-installer/ffmpeg'
 import {
@@ -2465,10 +2465,31 @@ async function automateRenderedUi(command: AutomationCommand) {
 
 let ownedNetworkProbeActive = false
 const ownedNetworkProbeNonces = new Set<string>()
+let ownedNetworkCheckpoint: {
+  nonce: string; startTicks: string; phase: string; census: TempCensus; streamHandle?: string
+  released: boolean
+} | undefined
+
+function probeOwnedNetworkCheckpoint(value: unknown) {
+  const request = value as { capability?: string; nonce?: string; startTicks?: string; pid?: number; release?: string }
+  const capability = app.commandLine.getSwitchValue('owned-network-probe-capability')
+  if (!privateAutomationEnabled || !app.isPackaged || !ownedNetworkProbeActive || !ownedNetworkCheckpoint
+    || !/^[0-9a-f]{64}$/.test(request?.capability ?? '') || !/^[0-9a-f]{64}$/.test(capability)
+    || !timingSafeEqual(Buffer.from(capability), Buffer.from(request.capability!))
+    || request.pid !== process.pid || request.nonce !== ownedNetworkCheckpoint.nonce
+    || request.startTicks !== ownedNetworkCheckpoint.startTicks) throw new Error('Owned checkpoint binding refused.')
+  if (request.release !== undefined) {
+    if (request.release !== ownedNetworkCheckpoint.phase || ownedNetworkCheckpoint.released) {
+      throw new Error('Stale/duplicate checkpoint release refused.')
+    }
+    ownedNetworkCheckpoint.released = true
+  }
+  return { ...ownedNetworkCheckpoint }
+}
 
 async function probeOwnedPackagedNetwork(value: unknown) {
   const request = value as {
-    capability?: string; nonce?: string; pid?: number; startTicks?: number
+    capability?: string; nonce?: string; pid?: number; startTicks?: string
     profile?: string; program?: string; packageFullName?: string; qaRoot?: string; outputRoot?: string
   } | undefined
   const capability = app.commandLine.getSwitchValue('owned-network-probe-capability')
@@ -2478,7 +2499,8 @@ async function probeOwnedPackagedNetwork(value: unknown) {
     || !/^[0-9a-f]{64}$/.test(capability ?? '') || !/^[0-9a-f]{64}$/.test(request?.capability ?? '')
     || !timingSafeEqual(Buffer.from(capability!), Buffer.from(request!.capability!))
     || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(request?.nonce ?? '') || request?.pid !== process.pid
-    || !Number.isInteger(request?.startTicks) || typeof request?.profile !== 'string' || typeof request?.program !== 'string'
+    || typeof request?.startTicks !== 'string' || !/^[1-9][0-9]{17}$/.test(request.startTicks)
+    || typeof request?.profile !== 'string' || typeof request?.program !== 'string'
     || !request.profile || !request.program
     || path.resolve(request.profile).toLowerCase() !== path.resolve(app.getPath('userData')).toLowerCase()
     || path.resolve(request.program).toLowerCase() !== path.resolve(process.execPath).toLowerCase()
@@ -2489,7 +2511,7 @@ async function probeOwnedPackagedNetwork(value: unknown) {
     || ownedNetworkProbeNonces.size >= 4) throw new Error('Owned packaged network diagnostic capability/binding refused.')
 
   const mainMetric = app.getAppMetrics().find(metric => metric.pid === process.pid)
-  if (!mainMetric || Math.abs(mainMetric.creationTime - (request.startTicks! - 621355968000000000) / 10000) > 1) {
+  if (!mainMetric || Math.abs(mainMetric.creationTime - Number(BigInt(request.startTicks!) - 621355968000000000n) / 10000) > 1) {
     throw new Error('Owned packaged network diagnostic process lifetime refused.')
   }
   const url = `https://api.github.com/?karaoke-isolation=${request.nonce}`
@@ -2509,17 +2531,23 @@ async function probeOwnedPackagedNetwork(value: unknown) {
     binding: { pid: process.pid, startTicks: request.startTicks, processCreationTime: mainMetric.creationTime,
       profile: app.getPath('userData'), program: process.execPath, packageFullName: request.packageFullName,
       qaRoot: request.qaRoot, outputRoot: request.outputRoot },
-    attempts: [], cleanup: { destroyed: false, sessionCleared: false },
+    attempts: [], cleanup: { destroyed: false, sessionCleared: false, viewAllocated: false, sessionAllocated: false },
   }
   let view: WebContentsView | undefined
   let diagnosticSession: Electron.Session | undefined
   let executableStream: ReturnType<typeof createReadStream> | undefined
+  let attributionStream: ReturnType<typeof createReadStream> | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
   let positiveStreamProof = false
   let baseline: TempCensus | undefined
+  let canceled = false
+  let workPromise: Promise<void> | undefined
+  let workSettled = false
+  const streams = new Set<string>()
+  let call: ((method: string, params?: Record<string, unknown>) => Promise<any>) | undefined
   const lifecycle: Record<string, unknown> = {
-    schemaVersion: 1, contract: 'empty-baseline-only-unproven-owners-rejected', phase: 'entry',
-    nativeOwnershipAccepted: false,
+    schemaVersion: 2, contract: 'immutable-startup-baseline-request-delta-final-native-empty-after-exit', phase: 'entry',
+    baselineCreator: 'UNKNOWN', nativeOwnershipAccepted: false, entireTempRootEmpty: false, checkpoints: [],
   }
   receipt.cleanup.lifecycle = lifecycle
   const bounded = <T>(work: Promise<T>, milliseconds: number) => new Promise<T>((resolve, reject) => {
@@ -2528,6 +2556,23 @@ async function probeOwnedPackagedNetwork(value: unknown) {
   })
   ownedNetworkProbeActive = true
   ownedNetworkProbeNonces.add(request.nonce!)
+  const active = () => { if (canceled) throw new Error('Owned diagnostic canceled; further work refused.') }
+  const checkpoint = async (phase: string, census: TempCensus, streamHandle?: string) => {
+    active()
+    requireValidTempCensus(census)
+    const state = { nonce: request.nonce!, startTicks: request.startTicks!, phase, census, streamHandle, released: false }
+    ownedNetworkCheckpoint = state
+    const startedAt = new Date().toISOString()
+    const deadline = Date.now() + 25000
+    while (!state.released && Date.now() < deadline) {
+      active()
+      await new Promise(resolve => setTimeout(resolve, 10))
+    }
+    if (!state.released) throw new Error(`Native measurement checkpoint timed out: ${phase}`)
+    active()
+    ;(lifecycle.checkpoints as unknown[]).push({ phase, startedAt, releasedAt: new Date().toISOString() })
+    ownedNetworkCheckpoint = undefined
+  }
   try {
     const work = async () => {
       receipt.output = { ...await readOwnedNetworkOutput(), beforeFiles: await inventoryOwnedNetworkOutput(),
@@ -2535,14 +2580,16 @@ async function probeOwnedPackagedNetwork(value: unknown) {
       lifecycle.phase = 'baseline-census'
       baseline = await censusOwnedTemp(ownedNetworkOutput!.tempRoot)
       lifecycle.baseline = baseline
-      requireEmptyUnprovenBaseline(baseline)
+      requireValidTempCensus(baseline)
+      await checkpoint('baseline', baseline)
       lifecycle.phase = 'executable-hash'
       const hash = createHash('sha256')
       executableStream = createReadStream(process.execPath)
       for await (const chunk of executableStream) hash.update(chunk)
       receipt.binding.programSha256 = hash.digest('hex')
-      if (receipt.error) throw new Error(receipt.error)
+      active()
       diagnosticSession = session.fromPartition(`owned-network-${request.nonce}`, { cache: false })
+      receipt.cleanup.sessionAllocated = true
       receipt.output!.diagnosticSessionStorage = diagnosticSession.getStoragePath()
       if (receipt.output!.diagnosticSessionStorage !== null) throw new Error('Owned diagnostic session unexpectedly persists.')
       lifecycle.phase = 'renderer-allocation'
@@ -2555,6 +2602,7 @@ async function probeOwnedPackagedNetwork(value: unknown) {
         nodeIntegrationInWorker: false, nodeIntegrationInSubFrames: false, webSecurity: true,
         webviewTag: false, devTools: false, backgroundThrottling: false,
       } })
+      receipt.cleanup.viewAllocated = true
       const contents = view.webContents
       receipt.binding.webContentsId = contents.id
       diagnosticSession.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, (details, callback) =>
@@ -2564,11 +2612,15 @@ async function probeOwnedPackagedNetwork(value: unknown) {
       contents.on('will-navigate', event => event.preventDefault())
       contents.on('will-attach-webview', event => event.preventDefault())
       contents.on('login', event => event.preventDefault())
-      const call = async (method: string, params: Record<string, unknown> = {}) => {
+      call = async (method: string, params: Record<string, unknown> = {}) => {
+        if (method !== 'IO.close') active()
         const attempt: Record<string, unknown> = { method, params, startedAt: new Date().toISOString() }
         receipt.attempts.push(attempt)
         try {
           const answer = await contents.debugger.sendCommand(method, params)
+          if (method === 'Network.loadNetworkResource' && typeof answer.resource?.stream === 'string'
+            && answer.resource.stream.length) streams.add(answer.resource.stream)
+          if (method === 'IO.close') streams.delete(String(params.handle))
           if (method === 'Target.getTargetInfo' || method === 'Page.getFrameTree') attempt.result = answer
           attempt.completedAt = new Date().toISOString()
           return answer
@@ -2630,7 +2682,8 @@ async function probeOwnedPackagedNetwork(value: unknown) {
       await readOwnedNetworkOutput()
       lifecycle.phase = 'pre-resource-census'
       lifecycle.beforeResource = await censusOwnedTemp(ownedNetworkOutput!.tempRoot)
-      requireEmptyUnprovenBaseline(lifecycle.beforeResource as TempCensus)
+      await checkpoint('before-resource', lifecycle.beforeResource as TempCensus)
+      requireBaselineRestored(baseline!, lifecycle.beforeResource as TempCensus)
       lifecycle.phase = 'resource-request'
       const { resource } = await call('Network.loadNetworkResource', {
         frameId: frameTree.frame.id, url, options: { disableCache: true, includeCredentials: false },
@@ -2648,18 +2701,59 @@ async function probeOwnedPackagedNetwork(value: unknown) {
         if (hasStream) {
           lifecycle.phase = 'stream-census'
           const deadline = Date.now() + 2000
-          let files = await inventoryOwnedNetworkOutput(ownedNetworkOutput!.tempRoot)
-          while (!files.length && Date.now() < deadline) {
+          let streamCensus = await censusOwnedTemp(ownedNetworkOutput!.tempRoot)
+          while (!streamCensus.error && !streamCensus.files.some(file =>
+            !baseline!.files.some(before => before.path === file.path || before.fileId === file.fileId)) && Date.now() < deadline) {
+            active()
             await new Promise(resolve => setTimeout(resolve, 25))
-            files = await inventoryOwnedNetworkOutput(ownedNetworkOutput!.tempRoot)
+            streamCensus = await censusOwnedTemp(ownedNetworkOutput!.tempRoot)
           }
-          if (!files.length || files.some(file => file.directory) || files.length > 32) {
-            throw new Error('Actual Chromium IO temporary file location was not observed.')
-          }
-          receipt.output!.streamFiles = files
-          const streamCensus = await censusOwnedTemp(ownedNetworkOutput!.tempRoot)
           lifecycle.stream = streamCensus
-          requireFreshStreamCensus(baseline!, streamCensus)
+          await checkpoint('stream-held', streamCensus, resource.stream)
+          const delta = requireFreshStreamCensus(baseline!, streamCensus)
+          receipt.output!.streamFiles = delta.map(file => ({ path: file.path, bytes: Number(file.bytes), directory: false }))
+          if (delta.length !== 1 || BigInt(delta[0].bytes) > 2097152n) {
+            throw new Error('One bounded fresh stream file required for exact content attribution.')
+          }
+          const chunks: Buffer[] = []
+          let bytes = 0, eof = false
+          while (!eof && chunks.length < 512) {
+            const read = await call('IO.read', { handle: resource.stream, size: 65536 })
+            if (typeof read.data !== 'string' || typeof read.eof !== 'boolean'
+              || (read.base64Encoded !== undefined && typeof read.base64Encoded !== 'boolean')) {
+              throw new Error('IO.read returned an invalid payload.')
+            }
+            const chunk = Buffer.from(read.data, read.base64Encoded ? 'base64' : 'utf8')
+            if (read.base64Encoded && chunk.toString('base64') !== read.data) {
+              throw new Error('IO.read returned noncanonical base64.')
+            }
+            bytes += chunk.length
+            if (bytes > 2097152) throw new Error('Stream content attribution byte bound exceeded.')
+            chunks.push(chunk); eof = read.eof
+          }
+          if (!eof || !bytes) throw new Error('Fresh stream payload EOF/nonempty proof missing.')
+          const fileChunks: Buffer[] = []
+          let fileLength = 0
+          attributionStream = createReadStream(delta[0].path, { end: 2097152 })
+          for await (const chunk of attributionStream) {
+            fileLength += chunk.length
+            if (fileLength > 2097152) throw new Error('Fresh file attribution byte bound exceeded.')
+            fileChunks.push(Buffer.from(chunk))
+          }
+          const fileBytes = Buffer.concat(fileChunks)
+          const sha256 = createHash('sha256').update(Buffer.concat(chunks)).digest('hex')
+          const fileSha256 = createHash('sha256').update(fileBytes).digest('hex')
+          lifecycle.streamContentComparison = { handle: resource.stream, path: delta[0].path,
+            streamBytes: bytes, streamSha256: sha256, fileBytes: fileBytes.length, fileSha256, eof }
+          if (fileBytes.length !== bytes || bytes !== Number(delta[0].bytes)
+            || fileSha256 !== sha256) {
+            throw new Error('Fresh file bytes do not match the actual returned IO stream.')
+          }
+          const stable = await censusOwnedTemp(ownedNetworkOutput!.tempRoot)
+          lifecycle.streamAfterRead = stable
+          requireBaselineRestored(streamCensus, stable)
+          lifecycle.streamContent = { handle: resource.stream, path: delta[0].path, bytes, sha256,
+            eof: true, attribution: 'fresh-identity-content-match-before-matching-close-not-creator-proof' }
         }
       } catch (error) {
         lifecycle.failedPhase = lifecycle.phase
@@ -2671,29 +2765,31 @@ async function probeOwnedPackagedNetwork(value: unknown) {
           await bounded(call('IO.close', { handle: resource.stream }), 2000)
           const deadline = Date.now() + 2000
           let afterClose = await censusOwnedTemp(ownedNetworkOutput!.tempRoot)
-          while (!afterClose.error && afterClose.files.length && Date.now() < deadline) {
+          while (!afterClose.error && afterClose.files.length !== baseline!.files.length && Date.now() < deadline) {
             await new Promise(resolve => setTimeout(resolve, 25))
             afterClose = await censusOwnedTemp(ownedNetworkOutput!.tempRoot)
           }
           lifecycle.afterClose = afterClose
-          requireEmptyUnprovenBaseline(lifecycle.afterClose as TempCensus)
+          await checkpoint('after-close', afterClose)
+          requireBaselineRestored(baseline!, afterClose)
         }
       }
       positiveStreamProof = positive && hasStream && (receipt.output!.streamFiles as unknown[]).length > 0
       if (contents.getOSProcessId() !== rendererPid || contents.getURL() !== documentUrl
         || mainWindow?.webContents.getURL() !== 'karaoke://app/index.html') throw new Error('Diagnostic process/document changed.')
-      if (positive) {
-        lifecycle.phase = 'native-stream-ownership-required'
-        throw new Error('Native stream ownership/close and whole-app-stop lifecycle proof is unestablished; positive acceptance blocked.')
-      }
     }
-    await Promise.race([work(), new Promise<never>((_resolve, reject) => {
+    workPromise = work().finally(() => { workSettled = true })
+    await Promise.race([workPromise, new Promise<never>((_resolve, reject) => {
       timer = setTimeout(() => {
         receipt.error = 'Owned packaged network diagnostic timed out.'
+        canceled = true
         executableStream?.destroy()
-        view?.webContents.close({ waitForBeforeUnload: false })
+        attributionStream?.destroy()
+        try { view?.webContents.close({ waitForBeforeUnload: false }) } catch (error) {
+          receipt.cleanup.watchdogCloseError = String(error)
+        }
         reject(new Error(receipt.error))
-      }, 20000)
+      }, 130000)
     })])
   } catch (error) {
     lifecycle.failedPhase ??= lifecycle.phase
@@ -2701,6 +2797,19 @@ async function probeOwnedPackagedNetwork(value: unknown) {
   } finally {
     if (timer) clearTimeout(timer)
     executableStream?.destroy()
+    attributionStream?.destroy()
+    ownedNetworkCheckpoint = undefined
+    // Independent cleanup paths: a failed close/destroy must not skip session clearing.
+    const cleanupErrors: string[] = []
+    if (workPromise && !workSettled) {
+      try { await bounded(workPromise.catch(() => {}), 3000) } catch (error) { cleanupErrors.push(String(error)) }
+    }
+    for (const handle of streams) {
+      try {
+        if (!call) throw new Error('Stream close channel unavailable.')
+        await bounded(call('IO.close', { handle }), 2000)
+      } catch (error) { cleanupErrors.push(String(error)) }
+    }
     try {
       if (view && !view.webContents.isDestroyed()) {
         if (view.webContents.debugger.isAttached()) view.webContents.debugger.detach()
@@ -2708,36 +2817,49 @@ async function probeOwnedPackagedNetwork(value: unknown) {
         view.webContents.close({ waitForBeforeUnload: false })
         await bounded(destroyed, 5000)
       }
-      receipt.cleanup.destroyed = !!view?.webContents.isDestroyed()
+      receipt.cleanup.destroyed = !view || view.webContents.isDestroyed()
+      if (receipt.cleanup.destroyed) receipt.cleanup.destroyedAt = new Date().toISOString()
+    } catch (error) { cleanupErrors.push(String(error)) }
+    try {
       if (diagnosticSession) {
         await bounded(Promise.all([diagnosticSession.closeAllConnections(),
           diagnosticSession.clearStorageData(), diagnosticSession.clearCache()]), 5000)
         diagnosticSession.webRequest.onBeforeRequest(null)
         receipt.cleanup.sessionCleared = true
-      }
+      } else receipt.cleanup.sessionCleared = true
+      if (receipt.cleanup.sessionCleared) receipt.cleanup.sessionClearedAt = new Date().toISOString()
+    } catch (error) { cleanupErrors.push(String(error)) }
+    try {
+      if (cleanupErrors.length) throw new Error(cleanupErrors.join('; '))
       await readOwnedNetworkOutput()
       const deadline = Date.now() + 2000
       let remaining = await inventoryOwnedNetworkOutput(ownedNetworkOutput!.tempRoot)
-      while (remaining.length && Date.now() < deadline) {
+      while (baseline && remaining.length !== baseline.files.length && Date.now() < deadline) {
         await new Promise(resolve => setTimeout(resolve, 25))
         remaining = await inventoryOwnedNetworkOutput(ownedNetworkOutput!.tempRoot)
       }
       lifecycle.final = await censusOwnedTemp(ownedNetworkOutput!.tempRoot)
-      requireEmptyUnprovenBaseline(lifecycle.final as TempCensus)
-      if (remaining.length) throw new Error('Owned Chromium temporary output remains after bounded cleanup.')
+      if (!baseline) throw new Error('Baseline never captured; no cleanup proof.')
+      await checkpoint('resources-destroyed', lifecycle.final as TempCensus)
+      requireBaselineRestored(baseline, lifecycle.final as TempCensus)
       receipt.cleanup.outputFiles = await inventoryOwnedNetworkOutput()
       if (receipt.resource?.success === true && !positiveStreamProof) {
         throw new Error('Owned positive diagnostic stream/file/close proof is incomplete.')
       }
-      receipt.cleanup.tempFilesRemoved = true
+      receipt.cleanup.requestDeltaRemoved = true
+      lifecycle.entireTempRootEmpty = (lifecycle.final as TempCensus).files.length === 0
       receipt.cleanup.outputContained = true
       lifecycle.phase = 'probe-complete'
     } catch (error) {
       lifecycle.cleanupFailedPhase = lifecycle.phase
       receipt.cleanup.error = String(error)
     } finally {
+      receipt.cleanup.workSettled = workSettled
+      receipt.cleanup.unclosedStreams = [...streams]
       ownedNetworkProbeActive = receipt.cleanup.destroyed !== true || receipt.cleanup.sessionCleared !== true
-        || receipt.cleanup.tempFilesRemoved !== true || receipt.cleanup.outputContained !== true
+        || receipt.cleanup.requestDeltaRemoved !== true || receipt.cleanup.outputContained !== true
+        || !!receipt.cleanup.error || !workSettled
+      ownedNetworkCheckpoint = undefined
     }
   }
   return receipt
@@ -2747,6 +2869,8 @@ async function handleAutomation(command: AutomationCommand) {
   switch (command.action) {
     case 'owned-network-probe':
       return probeOwnedPackagedNetwork(command.value)
+    case 'owned-network-checkpoint':
+      return probeOwnedNetworkCheckpoint(command.value)
     case 'status':
       {
         const playback = rendererPlaybackStatus

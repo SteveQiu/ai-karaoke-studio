@@ -48,16 +48,38 @@ export async function censusOwnedTemp(root: string): Promise<TempCensus> {
   return result
 }
 
-export function requireEmptyUnprovenBaseline(census: TempCensus) {
-  if (census.error || census.files.length) {
-    throw new Error('Owned diagnostic temporary baseline ownership/lifecycle is unproven; native witness review required.')
+export function requireValidTempCensus(census: TempCensus) {
+  if (census.error || !census.completedAt) throw new Error('Temporary census incomplete.')
+}
+
+export function separateTempBaseline(baseline: TempCensus, current: TempCensus) {
+  // Preservation is not ownership or emptiness. Whole-root emptiness is a
+  // separate native observation after the app and known child lifetimes exit.
+  requireValidTempCensus(baseline)
+  requireValidTempCensus(current)
+  for (const before of baseline.files) {
+    const after = current.files.find(file => file.path === before.path)
+    if (!after || Object.keys(before).some(key =>
+      before[key as keyof TempFileObservation] !== after[key as keyof TempFileObservation])) {
+      throw new Error('Immutable startup baseline changed; creator remains unknown and cleanup is refused.')
+    }
   }
+  const delta = current.files.filter(file => !baseline.files.some(before =>
+    before.path === file.path || before.fileId === file.fileId))
+  if (current.files.length !== baseline.files.length + delta.length) {
+    throw new Error('Baseline identity/path reuse refused.')
+  }
+  return delta
+}
+
+export function requireBaselineRestored(baseline: TempCensus, current: TempCensus) {
+  if (separateTempBaseline(baseline, current).length) throw new Error('Request resource delta remains; no files deleted.')
 }
 
 export function requireFreshStreamCensus(baseline: TempCensus, stream: TempCensus) {
-  requireEmptyUnprovenBaseline(baseline)
-  if (stream.error || !stream.files.length || stream.files.length > 32
-    || new Set(stream.files.map(file => file.fileId)).size !== stream.files.length) {
+  const delta = separateTempBaseline(baseline, stream)
+  if (!delta.length || delta.length > 32 || delta.some(file => BigInt(file.bytes) <= 0n)) {
     throw new Error('Actual fresh regular Chromium IO temporary file census is incomplete.')
   }
+  return delta
 }

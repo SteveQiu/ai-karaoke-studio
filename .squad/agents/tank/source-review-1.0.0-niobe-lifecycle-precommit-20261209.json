@@ -1,0 +1,161 @@
+{
+  "schemaVersion": 1,
+  "kind": "karaoke-release-evidence",
+  "reviewer": {"identity": "Tank", "role": "independent-release-reviewer"},
+  "verdict": "APPROVE",
+  "status": "passed",
+  "passed": 8,
+  "total": 8,
+  "createdAt": "2026-12-10T01:14:30.5876434Z",
+  "scope": "Exact unstaged Niobe implementation and explicitly proposed lifecycle boundary semantics APPROVED for genuine full EXE/MSIX measurement-capable source. Not merely generic instrumentation. Not a canonical source-SHA approval envelope, native ownership acceptance, installed acceptance or delivery.",
+  "baselineHead": "21f8275aa20828b5919373d4f051bdf4d9f26fa8",
+  "sourceCommit": null,
+  "branch": "main",
+  "packageVersion": "1.0.0",
+  "msixVersion": "1.0.0.0",
+  "target": "full",
+  "handoff": {
+    "path": "qa\\niobe-lifecycle-handoff.json",
+    "bytes": 33469,
+    "sha256": "92e14c2f425eea714b6144ba1dc3a3527b26970d2482214b5712681549e13fa7"
+  },
+  "reviewedSource": [
+    {"path": "electron\\main.ts", "bytes": 137125, "sha256": "e079004b49baeb4686dba8dba7d9500d69e0543a7fa96d92abe88f3f6f73ea8f", "lfBytes": 137125, "lfSha256": "e079004b49baeb4686dba8dba7d9500d69e0543a7fa96d92abe88f3f6f73ea8f"},
+    {"path": "electron\\owned-temp-lifecycle.ts", "bytes": 4363, "sha256": "2056e05a8ede18e236ef793d8b4650b88fb8304f221ef0909d79ae2f3d82062d", "lfBytes": 4363, "lfSha256": "2056e05a8ede18e236ef793d8b4650b88fb8304f221ef0909d79ae2f3d82062d"},
+    {"path": "scripts\\owned-temp-lifecycle.ps1", "bytes": 31296, "sha256": "4d78a27b0ac9e4f6fa7034b160f165d8ced5e80bfe9e28aa807282b859a1fd7c", "lfBytes": 30800, "lfSha256": "335e8c918b67012b8955444e770b145397708b65514281751af3667ad8e54f31"},
+    {"path": "scripts\\windows-msix-runtime.ps1", "bytes": 103838, "sha256": "143d5343620210413ff7fa944f411124b8b4cd1221a2a1fbda7ed3a0fc824b01", "lfBytes": 102256, "lfSha256": "df7664dc56ec1d814469f90796aed207db2eeef5d724d47a84be782fcb17b193"},
+    {"path": "scripts\\capture-release-ui.mjs", "bytes": 29351, "sha256": "4eb2c7ec11cee2022be92d6f91c16261a837d333ac626363ccddae34ceae1ee6", "lfBytes": 29351, "lfSha256": "4eb2c7ec11cee2022be92d6f91c16261a837d333ac626363ccddae34ceae1ee6"},
+    {"path": "scripts\\release-artifact-verification.mjs", "bytes": 86437, "sha256": "0f909f78818fbd81b7d44ad79c83773a1d5952bfa6b945d56fbb370a0f17a338", "lfBytes": 86437, "lfSha256": "0f909f78818fbd81b7d44ad79c83773a1d5952bfa6b945d56fbb370a0f17a338"}
+  ],
+  "reviewedMetadata": [
+    {"path": ".squad\\routing.md", "bytes": 3888, "sha256": "f294545647246ceb8046ed7b2f97f02521f213fd24b0ca5cfa76b126e52f3da3"},
+    {"path": ".squad\\team.md", "bytes": 1558, "sha256": "8040bb3caba2aa1769ca9653376cf43cf50fb1745a3acf8d6075ae01abc4e78a"},
+    {"path": ".squad\\agents\\niobe\\charter.md", "bytes": 1056, "sha256": "923e5f75d4d8cbf681bccb45edf9062b74f3f933282743a7582b32c74b287368"},
+    {"path": ".squad\\agents\\niobe\\history.md", "bytes": 1722, "sha256": "0126b905df2441c5604aa59d9e92344b00198ec7b8df35d979ee5a7f6660a68e"},
+    {"path": ".squad\\agents\\tank\\native-run14-owned-temp-diagnostic-verdict-20261209.json", "bytes": 17026, "sha256": "8d5055410716e6fe4094531aa9febf50b33e9af97fef0dce82aba297fed152a1"}
+  ],
+  "checks": [
+    {
+      "name": "exact coherent six-path source delta and coordinator-authorized metadata",
+      "status": "passed",
+      "observed": "Read all changed hunks/current complete relevant functions against baseline HEAD; independently matched physical and LF-normalized handoff hashes before and after the lifecycle replay. No workflow/package/config, reviewer registry, prior approval, original primary evidence or index edits. New Niobe charter/history and single team/routing rows are benign authorized metadata."
+    },
+    {
+      "name": "primary original run14 evidence remains unchanged and cannot become new accepted evidence",
+      "status": "passed",
+      "observed": "Rehashed entire 9684794-byte ZIP to official 880d2802cf38356047284111545cc7b95bafe8442e97fec2a9805b12451ab3c2; independently rehashed every one of 96 restored files against Tank's prior genuine archive-entry inventory. Recorded mtimes also match retained author preservation inventory. Both old incomplete live DTOs still fail the new native assertion and JSON parsing. Tank run14 verdict exact bytes/hash preserved.",
+      "qualification": "No new archive extraction or alteration, no healed prefix, no retroactive addition of native fields to run14. Mtime comparison is preservation bookkeeping against the recorded inventory, not independent ownership evidence."
+    },
+    {
+      "name": "actual production transport fairness, caps, deadline and exact-owner failure controls",
+      "status": "passed",
+      "observed": "Independently replayed 21 named actual-body PowerShell controls, then added three controls using the actual Receive-OwnedTempCollector body with known inert Node writers rather than its author's custom pump. Final large case delivered 1500000 stdout and 50000 concurrent stderr bytes and both EOFs in 3919ms under a 10000ms control deadline; delayed case delivered 90000/0 bytes in 408ms; empty case reached both EOFs in 57ms. Production deadline remains 20000ms, caps 2097152/65536 UTF-8 bytes. Unicode budget, overflow, parse binding, timeout and failed exact-owner termination preserve bounded partial data and refuse unsafe continuation.",
+      "qualification": "Only inert pipe writers ran; no ownership collector or native helper ran. These timings are this control execution, not native installed performance."
+    },
+    {
+      "name": "actual producer baseline, stream-content, close, cancellation and own-resource teardown",
+      "status": "passed",
+      "observed": "Independently replayed 18 named Node controls using actual TypeScript-stripped producer/module functions, mocked Electron/CDP/session/view objects and own real filesystem fixtures. Positive and exact-denial paths, capability/nonce/lifetime/checkpoint replay refusal, changed baseline, wrong content, failed IO.close, failed destroy, independent session clearing and late-stream cancellation controls passed. Actual source tracks a returned handle before validation, reads it to bounded nonempty EOF, compares exact file length/SHA256 while the handle remains open, rechecks identity and closes its exact handle before the after-close checkpoint."
+    },
+    {
+      "name": "native file-type/environment/ownership contracts and held measurement ordering",
+      "status": "passed",
+      "observed": "Reviewed complete same-snapshot held CREATE_NEW/DeleteOnClose probe and dynamic file object-type derivation; no hardcoded type 51 assumption or unknown-entry absence conversion. Important failures/matches are retained and other handles counted with executable accounting invariants. Root/child held live parent+creation proof remains around duplication. New native x64 TEMP/TMP readback is bounded, architecture/layout/pointer/read/key/stability checked and fails closed. Native/Node identities remain explicitly different; exact FILE_ID and baseline metadata are independently preserved across held phases. Stream native user/handle, request creation window, exact content/close and resource destruction are all required by executable validation.",
+      "qualification": "Native implementation review plus exact C# static compilation and inert DTO mutation controls only. Actual process memory, environment, same-snapshot type probe, handle duplication and stream backing-file behavior remain unexecuted."
+    },
+    {
+      "name": "exact known-child lifetime receipts, retained scope and real final whole-root-empty requirement",
+      "status": "passed",
+      "observed": "Added four actual Measure-OwnedChildExit body controls with inert process objects/query failure: exited, same-live, PID reuse by exactly one 100ns tick, and query access error. Only exited/reused lifetimes are absent; same-live and access failure remain non-absence. Stop-App includes all held native checkpoint process rows, retains immutable appScope, keeps owners on incomplete native/child/final-file/error evidence and does not delete startup files. Actual final verifier branch controls require request-bound original post-stop native files=[], correct app/profile/lifetime/host/hash, chronology and every known child exit receipt, and reject partial raw, remaining baseline or unknown/live child."
+    },
+    {
+      "name": "six independent static checks and unchanged full installer configuration",
+      "status": "passed",
+      "observed": "Two production PS AST parses, two Node syntax checks, Electron TypeScript noEmit incremental=false, and exact AST-extracted C# x64 library static compilation passed. Compiler scratch and generated source/DLL stayed under preflighted root qa; DLL was never loaded. Exact C# source SHA256 is 400ef49a8193bd45ce75aaffae65edbed1eb8e13d0f073b48d2f6eec2cc83b26. Independently invoked unchanged readPackageMetadata and verifyWindowsInstallerPolicy(target=full) read-only: PASS version1.0.0, reserved identity SteDeveloper.KaraokeStudiofrommp3, publisher CN=41A33F4A-C0EF-4249-830F-F0F0A7EE9122."
+    },
+    {
+      "name": "authority, local-only QA and separate acceptance gates",
+      "status": "passed",
+      "observed": "All new QA exact paths preflighted under ignored/untracked root qa; no QA staged or tracked. No source/index mutation by Tank, native execution, installer/uninstaller, Application Control workaround, excluded-author contact, nesting, package generation, stage/commit/push/dispatch or approval envelope. Existing source/installed/final/public/Store gates remain distinct; final native emptiness is not startup-baseline subtraction."
+    }
+  ],
+  "explicitBoundaryDecision": {
+    "decision": "APPROVE the proposed lifecycle boundaries for source measurement, explicitly rather than silently treating a nonempty root as empty.",
+    "duringOperation": "Unknown startup baseline is immutable and separately inventoried. Request cleanup proves only attributable new resource delta restoration. entireTempRootEmpty must equal actual current membership and remains false while startup rows remain. Baseline rows cannot be deleted, relabeled request-created or omitted from the final whole-root census.",
+    "attribution": "Required positive evidence is a unique new nonempty regular single-link/nonreparse identity in the request window, held request-bound native FILE_ID/current package process user and matching handle row, actual returned CDP IO handle, bounded actual IO.read EOF, exact backing-file length/SHA256, stable identity, successful matching IO.close and observed delta disappearance. This is resource association, not OS creator instrumentation; baseline creator stays UNKNOWN.",
+    "heldNativeBoundaries": ["baseline", "before-resource", "stream-held", "after-close", "resources-destroyed"],
+    "deniedWithoutStreamBoundaries": ["baseline", "before-resource", "resources-destroyed"],
+    "finalEmptiness": "The original final emptiness/ownership requirement is NOT waived: actual native files=[] in the retained correct root only after exact app root exit and all known witnessed child lifetime exits, with bound original DTO, host identity and ordering. Any remaining startup file, unknown known-child state, malformed/raw loss, failed final census or unresolved process owner fails and retains ownership.",
+    "wholeTree": "wholeTreeExitVerified=false remains an explicit missing proof, not a pass and not redefined as known-child absence. No exhaustive never-witnessed/compiler tree-exit acceptance is granted by this source review. An installed contract requiring that additional proof still blocks installed acceptance until independently satisfied.",
+    "positiveGate": "APPROVE replacement of the unconditional positive refusal with the substantive executable source-reviewed proof gate above, independently exercised with positive and refusal inert controls. This does not claim that positive native evidence has already passed. Real positive HTTP200 through the intended renderer/CDP path and actual complete native file/handle/process/cleanup observations must pass on the next authorized disposable run."
+  },
+  "validationSummary": {
+    "distinctNamedInertScenariosPassed": 46,
+    "breakdown": {"authorPowerShellReplayed": 21, "authorNodeReplayed": 18, "TankActualReceiveAdded": 3, "TankActualChildExitAdded": 4},
+    "additionalReadOnlyIdentityControls": 3,
+    "staticChecksPassed": 6,
+    "fullInstallerConfiguration": "PASS read-only",
+    "commands": [
+      "node qa\\tank-niobe-review.mjs",
+      "& .\\qa\\tank-niobe-transport.ps1",
+      "& .\\qa\\tank-niobe-static.ps1",
+      "readPackageMetadata + verifyWindowsInstallerPolicy target=full (Node read-only invocation)",
+      "git diff --check; git diff --cached --check"
+    ],
+    "harnessCorrection": "An initial added child-access control used a throwing PowerShell ScriptProperty Handle and overexpected status=unresolved. PowerShell accessor behavior instead allowed exact same-live identity corroboration, still exactLifetimeAbsent=false. Corrected the inert mock to throw at Get-Process query, exercising the actual catch/access-error path; all four final controls then passed. This was a control-model correction, not native evidence or a production source change."
+  },
+  "primaryValidationArtifacts": [
+    {"path": "qa\\tank-niobe-review.json", "bytes": 3050, "sha256": "a403ab532132e6527d0356074d83f3074e9ad7121694736d752590771ea0576c"},
+    {"path": "qa\\tank-niobe-lifecycle-results.json", "bytes": 4282, "sha256": "327eed1cc3e4466263c77614b66a46e58313bf00711e3d98e03ba5c88a65c5ae"},
+    {"path": "qa\\tank-niobe-transport-results.json", "bytes": 5011, "sha256": "eb9a5402db1c571c00d705a38d5411fa0564be5fadc589cbe401971b9f7fec2f"},
+    {"path": "qa\\tank-niobe-static-results.json", "bytes": 945, "sha256": "e42df17752aafbf8e681b101cea94580ce56a085b982f022f9ca3604f9fb6032"}
+  ],
+  "localReviewScripts": [
+    {"path": "qa\\tank-niobe-review.mjs", "sha256": "fbd877a52e8e4373af772697fd94610e1a36cd81587dd36c746a6a1e9cb98c32"},
+    {"path": "qa\\tank-niobe-transport.ps1", "sha256": "4259e70b97b14d576dcdbc778bc159b17861d8b0df3c1abe2d51fdf18005179f"},
+    {"path": "qa\\tank-niobe-static.ps1", "sha256": "be39e491656057bff8eb51c6db62efc7411e7f7e3e5b1f17a436add2982460fb"}
+  ],
+  "prospectiveSourceCommitInventory": [
+    "electron\\main.ts",
+    "electron\\owned-temp-lifecycle.ts",
+    "scripts\\capture-release-ui.mjs",
+    "scripts\\owned-temp-lifecycle.ps1",
+    "scripts\\release-artifact-verification.mjs",
+    "scripts\\windows-msix-runtime.ps1",
+    ".squad\\routing.md",
+    ".squad\\team.md",
+    ".squad\\agents\\niobe\\charter.md",
+    ".squad\\agents\\niobe\\history.md",
+    ".squad\\agents\\tank\\native-run14-owned-temp-diagnostic-verdict-20261209.json",
+    ".squad\\agents\\tank\\source-review-1.0.0-niobe-lifecycle-precommit-20261209.json"
+  ],
+  "remainingGatesAndNextAction": [
+    "Coordinator may commit only the exact twelve reviewed prospective paths, preserving both authentic Tank process attestations and the empty prior index. Supply the actual source SHA for canonical committed blob/aggregate, authority/policy/freshness binding and a separately authorized dedicated schema3 FULL approval child. This precommit report is not an envelope and cannot dispatch packaging.",
+    "After canonical source approval, a fresh genuine full disposable Windows run must execute this exact revision, preserve complete original raw RPC/native DTOs and obtain HTTP200/stream-held content/close/teardown, effective child TEMP/TMP, native FILE_ID/current users, exact child/root exits, true final empty census, initial/final restarted -138, native10013, unchanged effective filters and restoration evidence.",
+    "All new native branches remain UNEXECUTED here. Prior eleven native-body cases blocked by Application Control remain UNEXECUTED and must not be bypassed or counted as passed. Source static/inert approval does not discharge those native/adversarial gaps.",
+    "No candidate was produced or read back for this revision. Separately require exact real EXE+MSIX package bytes, full independent installed/UI/offline/restart/coexistence/separate-data/uninstall acceptance, signatures and final destination rehash. Public/Store work is a separate Mouse gate. The requested working real paired packages remain undelivered."
+  ],
+  "authorEligibility": {
+    "currentAuthor": "Niobe",
+    "newRejection": false,
+    "NiobeRemainsEligible": true,
+    "excludedAuthorsPreserved": ["Switch", "Neo", "Apoc", "Trinity", "Cypher", "Morpheus", "Dozer", "Link", "Sparks"]
+  },
+  "proofLedger": {
+    "sourceImplementationAndExplicitBoundary": "APPROVED exact working bytes in this precommit scope",
+    "canonicalSourceApproval": "NOT YET ISSUED; actual source SHA required",
+    "nativeInstalledBehavior": "NOT VERIFIED FOR THIS REVISION",
+    "wholeTreeCompilerClosure": "NOT VERIFIED",
+    "startupCreator": "UNKNOWN",
+    "candidate": "NOT PRODUCED FOR THIS REVISION",
+    "installedAcceptance": "NOT ISSUED",
+    "finalDelivery": "BLOCKED",
+    "publicAvailabilityAndStore": "NOT EVALUATED"
+  },
+  "hygiene": {
+    "QA": "Only own exact preflighted ignored/untracked root qa paths; real fixture files were created/removed only in own qa\\tank-niobe-fixture. Compiler DLL never loaded. Existing author outputs were preserved by replaying bodies into separate Tank output paths.",
+    "index": "No staged entries or index mutation by Tank; all existing source/metadata edits remain the author's/coordinator's work.",
+    "processReport": "This authentic nonexecutable Tank source-review attestation is authorized process documentation, not executable QA.",
+    "toolOutputDisclosure": "Two initial read-only whole diffs exceeded tool display limits and were automatically spilled to C:\\Users\\qiuyu\\AppData\\Local\\Temp\\1796864872285-copilot-tool-output-16992-f7677a5a-140b-4347-a455-7d6ba584d179.txt and C:\\Users\\qiuyu\\AppData\\Local\\Temp\\1796864872332-copilot-tool-output-16992-c40b297b-f6d3-4915-904b-5e13652aa1d4.txt. Neither was opened, reused, cleaned or claimed compliant QA placement. Complete relevant source functions and remaining hunk inventory were subsequently read directly in bounded ranges."
+  }
+}

@@ -1,0 +1,174 @@
+{
+  "schemaVersion": 1,
+  "kind": "independent-primary-native-diagnostic-process-verdict",
+  "reviewer": {"identity": "Tank", "role": "independent-release-reviewer"},
+  "createdAt": "2026-12-10T00:18:40.7594876Z",
+  "scope": "Narrow original run14 native diagnostic interpretation. Not installed acceptance, a broad source re-review, approval revocation, or rejection of the intentional baseline/positive blocks.",
+  "verdict": "PRIMARY EVIDENCE SUPPORTS A BOUNDED REPAIR DESIGN; REJECT THE NEWLY DEMONSTRATED LARGE-DTO COLLECTOR TRANSPORT DEFECT",
+  "runId": "48434727587",
+  "runAttempt": 1,
+  "runtimeArtifactId": "16348809145",
+  "sourceCommit": "b9689b6bb76cc58de5112d137022feb9f96a9a4c",
+  "sourceApprovalCommit": "21f8275aa20828b5919373d4f051bdf4d9f26fa8",
+  "sourceApprovalSha256": "68f31d7b4bdccb711d502676272476837142c2588fafb114bdfb339d828aa1a7",
+  "sourceProtectedAggregate": "c36efade8100e0feb51a9fc7c555f3fdd4db247bd39fe4384978819c2ed6e4bc",
+  "archive": {
+    "path": "qa\\delivery-1.0.0\\run-48434727587\\runtime.zip",
+    "bytes": 9684794,
+    "sha256": "880d2802cf38356047284111545cc7b95bafe8442e97fec2a9805b12451ab3c2",
+    "originalEntries": 96,
+    "independentlyMatchedRestoredEntries": 96,
+    "exactRestoredMembership": true,
+    "method": "Independent Python complete archive SHA-256, ZIP entry/CRC reads, safe names/type/casefold uniqueness/containment/link checks and complete byte equality of every original entry against the exact restored file set. No extraction, evidence modification, native collector or application execution.",
+    "expectedIdentity": "User-supplied official artifact digest/length and independent official upload count; retained API metadata agrees. No fresh GitHub metadata fetch was necessary or performed."
+  },
+  "primaryReports": [
+    {"path": "qa\\runtime-48434727587-1\\msix\\observations.json", "bytes": 1688062, "sha256": "38ad3917210648f31d7b935e2095ea1028d9a4838a6eb1e605163423546c0874"},
+    {"path": "qa\\runtime-48434727587-1\\observations.json", "bytes": 2408109, "sha256": "410996795d2ba920d3b49cdf2a89cb7434d557f8b8e69b984eb4272268f68fb2"}
+  ],
+  "newOperationalDefect": {
+    "artifact": "scripts\\windows-msix-runtime.ps1 at reviewed source b9689b6bb76cc58de5112d137022feb9f96a9a4c",
+    "physicalBytes": 97168,
+    "physicalSha256": "5782f27b9395ff809c8cb5be797430d99cb927283911e11450fe2d47608629e7",
+    "canonicalLfSha256": "818a820632b8ca425f0f8eb60fc8f6dd147bfcaa7739a232fef76f1f26076e0a",
+    "locations": "New-OwnedTempRawCapture/Read-OwnedTempRawCapture lines 638-655 and Invoke-OwnedTempCensus lines 847-857; helper final Console.Out.WriteLine at scripts\\owned-temp-lifecycle.ps1:374",
+    "observed": "Both native collections reached a completed native diagnostic interval in approximately 50-63 ms but the wrapper timed out around 20 seconds while receiving their JSON. It killed both exact collectors while their stdout JSON strings were unfinished. Neither payload reached its final counters/coverage/complete suffix. Read buffers were below the configured 2 MiB limit, with no capture error, no configured truncation, and EOF only after termination. Both original buffers fail JSON parsing. Thus expected failed-but-parsed native evidence and child lifetime receipts were lost to collector transport, not to the intentional baseline gate.",
+    "mechanism": "The caller drains only already-completed 4096-character ReadAsync tasks and then waits up to 100 ms for process exit. An asynchronous next read may complete immediately after that check, imposing a repeated exit-wait delay while the writer is blocked on the pipe. A 16-read ready-only cap is not a guarantee of sustained throughput. Console.Out.WriteLine receives the fully serialized DTO as its argument; received partial output proves serialization had reached the write, but not that the write completed. The native scan completion times do not measure transport completion.",
+    "safetyClassification": "New genuine diagnostic liveness/evidence-delivery defect. Not demonstrated unauthorized duplication, PID-reuse authorization, unsafe kill, false ownership acceptance or false cleanup. Exact collector termination was confirmed and downstream unknowns remained blocked.",
+    "lockout": "REJECT this newly demonstrated defective collector-transport revision. Under the existing rejected-artifact author lockout, Sparks is excluded from authoring its replacement, in addition to the prior excluded authors Switch/Neo/Apoc/Trinity/Cypher/Morpheus/Dozer/Link. Coordinator must assign a fresh eligible engineer; Tank did not contact or delegate to any author. This is not a rejection merely because diagnostic source intentionally blocks positive/baseline acceptance."
+  },
+  "nativeBeforeAfter": {
+    "rawStatus": "Original incomplete JSON only; no healed/reconstructed whole DTO, no diagnosticResult, diagnosticRequestBound=false. Independently decoded only complete original scalar/array values and complete handle rows before the cut. These fragments are diagnostic clues, not machine-accepted native witnesses.",
+    "before": {
+      "collectorPid": 2624,
+      "collectorStartTicks": "639324583610238868",
+      "nativeStartedAt": "2026-12-10T00:12:42.3630474Z",
+      "nativeCompletedAt": "2026-12-10T00:12:42.4128514Z",
+      "stdoutBytes": 700672,
+      "stdoutSha256": "eb8dfe49cdc189c2b65a2c66f126864e1b5e02579254b8fdb0d7c258356e52fa",
+      "completeOriginalHandleRows": 1689,
+      "completeRowOutcomes": {"unknown-file-type": 1174, "duplicate-failed": 439, "other-disk-file": 46, "non-disk": 30},
+      "duplicateFailureNativeCode": 50,
+      "duplicateFailureObjectTypeIndex": 51
+    },
+    "after": {
+      "collectorPid": 1424,
+      "collectorStartTicks": "639324583841012192",
+      "nativeStartedAt": "2026-12-10T00:13:04.5123652Z",
+      "nativeCompletedAt": "2026-12-10T00:13:04.5748652Z",
+      "stdoutBytes": 729344,
+      "stdoutSha256": "88498e4606a4df8e690afb5de34045084703150f3f862ed79e5dfd17247f75ea",
+      "completeOriginalHandleRows": 1756,
+      "completeRowOutcomes": {"unknown-file-type": 1234, "duplicate-failed": 440, "other-disk-file": 52, "non-disk": 30},
+      "duplicateFailureNativeCode": 50,
+      "duplicateFailureObjectTypeIndex": 51
+    },
+    "common": {
+      "nativePhaseInOriginalPrefix": "partial-owned-handles",
+      "nativeErrorInOriginalPrefix": "Native owned handle coverage incomplete; exact per-handle observations retained.",
+      "stderrBytes": 0,
+      "configuredCaptureTruncation": false,
+      "collectorExitCode": -1,
+      "collectorExitConfirmed": true,
+      "killRequestsEach": 1,
+      "collectorOwnerRetained": false,
+      "terminationErrors": [],
+      "wholeTreeExitVerified": false
+    },
+    "interpretation": "All complete captured duplicate-failed rows report exact Win32 50 (ERROR_NOT_SUPPORTED), and all have observed objectTypeIndex 51. This establishes numeric failures, not their underlying cause or a stable type-name mapping. Do not hardcode type 51 as safe/non-file. Counts are prefix-only lower bounds, never complete scan counters. Missing per-handle suffix means the matching file row and final rechecks cannot independently be read back. GetFileType unknown rows are not proof that no file is held."
+  },
+  "startupFile": {
+    "basename": "9bb5fcf5-a856-4470-b3aa-9f9e1b0359b1.tmp",
+    "nativeFileId": "08032094372094b0f36c0000000002000000000000000000",
+    "nativeFileIdKind": "FILE_ID_INFO-volume64-file128-le",
+    "creationWriteAccessTicks1601": "134413351604557664",
+    "bytes": 0,
+    "links": 1,
+    "nodeIdentity": "2485125896:562949953449203",
+    "nodeBirthtimeMtimeNs1970": "1796861560455766400",
+    "nodeCtimeNs1970": "1796861560457761500",
+    "completeOriginalFilesArrayObservation": "Both original partial buffers contain the same complete files array with this path/FILE_ID/length/link/times. Each original files[0].handleOwners array reports PID 4604, exact startTicks 639324583603817123, handle 43c; observations occurred at the respective native completion times. Producer baseline/final Node census is also unchanged. Native and Node identity encodings stay distinct.",
+    "handleUserConclusion": "Positive contemporaneous native collector reports of a file user are finally present, in complete original files-array fragments. The full DTOs are unbound/incomplete and matching per-handle rows were beyond the received cuts; do not promote these fragments into accepted authorization or exhaustive holder coverage.",
+    "creatorConclusion": "UNKNOWN. File user, package-child relation, zero length, UUID, timing and later disappearance do not establish creator, Chromium component/process role or diagnostic/CDP stream association.",
+    "processesInCompleteOriginalArray": [
+      {"pid": 2976, "parentPid": 0, "startTicks": "639324583599080429"},
+      {"pid": 7040, "parentPid": 2976, "startTicks": "639324583602901112"},
+      {"pid": 6196, "parentPid": 2976, "startTicks": "639324583602979901"},
+      {"pid": 4604, "parentPid": 2976, "startTicks": "639324583603817123"}
+    ]
+  },
+  "producer": {
+    "originalPrivateStdoutBytes": 19018,
+    "originalPrivateStdoutSha256": "aaa0b9d0b7677ae7fb508469e003113b7fd9d09c11109d824a696ef1e75e7f6b",
+    "failedPhase": "baseline-census",
+    "error": "Error: Owned diagnostic temporary baseline ownership/lifecycle is unproven; native witness review required.",
+    "attempts": [],
+    "rendererOrCdpRequestOccurred": false,
+    "cleanup": "destroyed=false/sessionCleared=false; diagnostic resources had not been allocated. Do not call this demonstrated resource leakage.",
+    "bindingPrecision": "Original private JS startTicks numeric value is rounded to 639324583599080400; native/request/stop lifetime is exactly 639324583599080429. Do not authorize native handles from this lossy JS value; retain exact string lifetime for new cross-language bindings."
+  },
+  "stopAndPostStop": {
+    "profile": "network-positive-profile",
+    "scope": "Stop receipt, probe expected profile/outputRoot and post-stop expected profile/outputRoot independently agree exactly. Prior mutable-profile defect is not repeated.",
+    "rootPid": 2976,
+    "rootStartTicks": "639324583599080429",
+    "rootExitConfirmed": true,
+    "ownerRetained": true,
+    "childWitnessErrors": 2,
+    "childExits": [],
+    "observedLifetimesExited": false,
+    "wholeTreeExitVerified": false,
+    "meaning": "Malformed native DTOs correctly prevent request-bound child witness adoption. No child exit receipts were obtained. Root exit and empty temp do not establish whole-tree exit. Owner remains unresolved; package removal is refused, rather than falsely reporting uninstall/cleanup success.",
+    "nativeFileCensus": {
+      "collectorPid": 5628,
+      "exitCode": 0,
+      "exitConfirmed": true,
+      "killRequests": 0,
+      "stderrBytes": 0,
+      "stdoutBytes": 885,
+      "stdoutSha256": "a5458b33bd8ef86768ec23a55c680f2750d614374a1cebaf7bf6d3e8cb3506ce",
+      "diagnosticRequestBound": true,
+      "startedAt": "2026-12-10T00:13:24.7335345Z",
+      "completedAt": "2026-12-10T00:13:24.7335345Z",
+      "coverage": "file-census-only-no-handle-or-tree-proof",
+      "fileCensusRechecked": true,
+      "complete": true,
+      "files": [],
+      "acceptedOwnership": false
+    },
+    "disappearance": "The actual correct-scope native post-stop temp census is empty. This establishes absence at that observation, not who deleted the file, when it vanished, which child exited or that the file belonged to a diagnostic stream."
+  },
+  "boundedNextRepairHandoff": [
+    "Coordinator assigns a fresh eligible engineer for the rejected transport artifact; no unchanged-source rerun and no request merely for another generic census. Preserve these original 96 entries and incomplete buffers unchanged.",
+    "Repair bounded simultaneous stdout/stderr transport so large legitimate DTOs drain while the writer runs, rather than sleeping on process exit while output is ready. Keep hard time/byte limits, exact owner/creation binding, confirmed termination, bounded original partial retention and refusal to continue after unconfirmed exit. Do not solve this solely by raising the timeout. Inert scheduling/large-output controls must cover delayed read completion, both streams, EOF, overflow and timeout; actual native confirmation remains disposable-only.",
+    "Reduce diagnostic volume without laundering coverage: retain exact failures and matching file rows, bounded summaries of irrelevant handles and exact scan counters, with a coherent serialized size below the configured transport cap. If restricting duplication to file object types, derive/verify the file type from a held known file in that same native snapshot; never guess indices or silently treat an unclassified/failed entry as absent. Keep held live parent/creation-chain validation around every authorized duplicate.",
+    "There is enough primary information to implement a real conservative lifecycle repair proposal now: distinguish immutable startup baseline from request-owned stream resources. Capture exact baseline FILE_ID/link/metadata and contemporaneous users; preserve unknown baseline files and never relabel them request-created or delete them by UUID/path/zero length. Track request resources using actual returned stream handles plus explicit creation/ownership evidence; close every allocated CDP IO stream, destroy only its own context and clear only its own session on every path.",
+    "A baseline-aware design must preserve/recheck baseline identity and report it separately from stream delta; it cannot claim the entire temp root is empty while a startup file remains. If the original whole-root-empty contract applies during operation, use a genuinely isolated request temp architecture proven effective in all relevant child processes; simply renaming census fields or subtracting unknown files is not a repair. Full original emptiness can instead be claimed only at its actual required lifecycle boundary after exact root/child-exit and native file checks. Contract changes require explicit review, not an implicit waiver.",
+    "Carry exact lifetime strings across JS/PowerShell/native boundaries. Obtain complete request-bound live file evidence, exact known-child exit receipts, correct-scope post-stop FILE_ID census and explicit unresolved-tree status. No parsing/healing truncated JSON or accepting an unbound prefix for native ownership authorization.",
+    "Keep positive acceptance blocked until the revised implementation is independently source-approved, committed and approved for a fresh disposable run that actually obtains HTTP200 through the intended renderer/CDP path and shows stream closure/context/session/final file and process receipts. A handle user is not creator/stream attribution; creator may remain UNKNOWN if the design safely never relies on it. Separately complete offline/restart/uninstall and exact paired-artifact acceptance before final delivery."
+  ],
+  "proofLedger": {
+    "source": "Existing approval historical and exact; this new operational defect requires a newly reviewed replacement before another diagnostic run.",
+    "nativeDiagnosis": "96-entry identity PASS; partial live buffers plus successful request-bound post-stop file-only evidence interpreted narrowly.",
+    "candidate": "Artifact 16349193738 reported as 2248340860 bytes SHA256 8839f193707ef3e11bae4c3d7d40dd8531d4b8aadcc3262b84fae5e9e602bd64; not downloaded or independently accepted.",
+    "installedAcceptance": "NOT ISSUED",
+    "finalDelivery": "BLOCKED; working real paired EXE/MSIX contract unchanged",
+    "publicationAndStore": "NOT EVALUATED"
+  },
+  "independentCheck": {
+    "script": "qa\\tank-run14-check.py",
+    "scriptSha256": "3e52f860937a94133d59b66c13ac5d59a8a70e96603e68c92d4f81eaed7064ad",
+    "report": "qa\\tank-run14-check.json",
+    "reportBytes": 569007,
+    "reportSha256": "9cd350e200e50cf7fcacc76362298e9b24f3c55cdea8a7e125f3466da503bcc4",
+    "execution": "python qa\\tank-run14-check.py exited 0; read-only archive/raw evidence checks only, no subprocess/native execution or fabricated fixtures."
+  },
+  "hygieneAndAuthority": {
+    "sourceIndexMutation": false,
+    "commitEnvelopePushDispatch": false,
+    "peerContactOrNesting": false,
+    "newQa": "Only preflighted ignored/untracked root qa\\tank-run14-check.py and qa\\tank-run14-check.json.",
+    "processAttestation": "This authentic nonexecutable Tank diagnostic verdict is separately authorized process documentation, not executable QA.",
+    "toolOutputDisclosure": "Despite intended bounded console output, the first check printed hundreds of complete error rows and the framework automatically spilled that read-only output to C:\\Users\\qiuyu\\AppData\\Local\\Temp\\1796861863430-copilot-tool-output-16992-58eda25d-fb12-47b1-8cc5-1dc7c104fe22.txt. It was not opened, reused, cleaned or claimed compliant QA placement. Printing was corrected to bounded error counts and rerun. The full evidence report itself remains only under root qa."
+  }
+}

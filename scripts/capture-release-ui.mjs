@@ -4,7 +4,6 @@ import { pathToFileURL } from 'node:url'
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { assertQaContainer, assertQaPath } from './release-target-policy.mjs'
-import { sendCommand } from './control.mjs'
 
 export function assertOwnedTempNativeObservation(observation, expected) {
   const native = observation?.result
@@ -18,8 +17,16 @@ export function assertOwnedTempNativeObservation(observation, expected) {
     && Date.parse(left.observedAt) >= Date.parse(native.startedAt)
     && Date.parse(left.observedAt) <= Date.parse(native.completedAt)
   if (!observation || observation.error || observation.exitCode !== 0 || observation.stderr !== ''
+    || observation.exitConfirmed !== true || observation.stdoutCapture?.eof !== true || observation.stderrCapture?.eof !== true
+    || observation.stdoutCapture.truncated || observation.stderrCapture.truncated
+    || observation.stdoutCapture.error || observation.stderrCapture.error
+    || !Number.isSafeInteger(observation.collector?.pid) || observation.collector.pid <= 0
+    || !ticks(observation.collector?.startTicks)
+    || !/^[0-9a-f]{64}$/.test(observation.collector?.programSha256 ?? '')
+    || !isDeepStrictEqual(observation.expectedCollector, {
+      program: observation.collector?.program, programSha256: observation.collector?.programSha256 })
     || observation.acceptedOwnership !== false || !isDeepStrictEqual(observation.expected, expected)
-    || typeof observation.stdout !== 'string' || observation.stdout.length > 2097152
+    || typeof observation.stdout !== 'string' || Buffer.byteLength(observation.stdout) > 2097152
     || !isDeepStrictEqual(JSON.parse(observation.stdout), native)
     || native?.kind !== 'owned-temp-native-observation' || native.complete !== true || native.error !== null || native.phase !== 'complete'
     || native.ownership !== 'unproven-stream-association' || native.fileIdKind !== 'FILE_ID_INFO-volume64-file128-le'
@@ -27,14 +34,33 @@ export function assertOwnedTempNativeObservation(observation, expected) {
     || !Array.isArray(processes) || !processes.length || processes.length > 64
     || new Set(processes.map(row => row.pid)).size !== processes.length
     || processes[0].pid !== expected.pid || processes[0].parentPid !== 0
-    || !ticks(processes[0].startTicks) || Number(processes[0].startTicks) !== expected.startTicks
+    || !ticks(processes[0].startTicks) || processes[0].startTicks !== expected.startTicks
     || !processes.every((row, index) => Number.isSafeInteger(row.pid) && row.pid > 0 && ticks(row.startTicks)
       && row.program.toLowerCase() === expected.program.toLowerCase() && row.packageFullName === expected.packageFullName
-      && Number(row.startTicks) >= expected.startTicks - 256
+      && BigInt(row.startTicks) >= BigInt(expected.startTicks)
+      && row.tempEnvironmentVerified === true && row.environmentTemp === native.root && row.environmentTmp === native.root
       && (index === 0 || processes.slice(0, index).some(parent =>
-        parent.pid === row.parentPid && BigInt(row.startTicks) >= BigInt(parent.startTicks))))
+        parent.pid === row.parentPid && BigInt(row.startTicks) > BigInt(parent.startTicks))))
     || !Number.isSafeInteger(native.inspectedOwnedHandles) || native.inspectedOwnedHandles < 0
     || native.inspectedOwnedHandles > 8192 || native.unreadableOwnedDiskHandles !== 0
+    || native.requestNonce !== expected.nonce || native.fileObjectTypeVerified !== true
+    || !Number.isInteger(native.fileObjectTypeIndex) || native.fileObjectTypeIndex <= 0 || native.fileObjectTypeIndex > 65535
+    || native.coverage !== 'same-snapshot-file-type-owned-handles-rechecked-not-creator-proof'
+    || native.handleTableScanComplete !== true || native.fileCensusRechecked !== true || native.processLifetimesRechecked !== true
+    || native.duplicateFailures !== 0 || native.unknownFileTypes !== 0
+    || !['skippedNonFileHandles', 'duplicateSuccesses', 'otherDiskFiles', 'nonDiskFiles']
+      .every(key => Number.isSafeInteger(native[key]) && native[key] >= 0)
+    || !Array.isArray(native.handles) || native.handles.length > 1024
+    || native.inspectedOwnedHandles !== native.skippedNonFileHandles + native.duplicateSuccesses
+    || native.duplicateSuccesses !== native.otherDiskFiles + native.nonDiskFiles + native.handles.length
+    || native.handles.some(row => row.outcome !== 'matched-file' || row.error !== null || row.win32Error !== null
+      || row.fileType !== 1 || row.objectTypeIndex !== native.fileObjectTypeIndex
+      || !native.files?.some(file => file.fileId === row.fileId)
+      || !processes.some(owner => owner.pid === row.pid && owner.startTicks === row.startTicks
+        && owner.parentPid === row.parentPid)
+      || ![row.beforeChainValidatedAt, row.afterChainValidatedAt].every(value =>
+        Number.isFinite(Date.parse(value)) && Date.parse(value) >= Date.parse(native.startedAt)
+        && Date.parse(value) <= Date.parse(native.completedAt)))
     || !Array.isArray(native.files) || native.files.length > 256
     || new Set(native.files.map(row => row.fileId)).size !== native.files.length
     || new Set(native.files.map(row => row.path.toLowerCase())).size !== native.files.length
@@ -44,7 +70,9 @@ export function assertOwnedTempNativeObservation(observation, expected) {
       && ticks(row.creationTicks) && ticks(row.writeTicks) && ticks(row.accessTicks)
       && Array.isArray(row.handleOwners) && row.handleOwners.length <= 64
       && new Set(row.handleOwners.map(owner => owner.pid)).size === row.handleOwners.length
-      && row.handleOwners.every(owner => processes.some(process => sameProcess(owner, process))))
+      && row.handleOwners.every(owner => processes.some(process => sameProcess(owner, process))
+        && native.handles.some(handle => handle.pid === owner.pid && handle.startTicks === owner.startTicks
+          && handle.handleValue === owner.handleValue && handle.fileId === row.fileId)))
     || ![observation.startedAt, observation.completedAt, native.startedAt, native.completedAt]
       .every(value => typeof value === 'string' && Number.isFinite(Date.parse(value)))
     || Date.parse(native.startedAt) < Date.parse(observation.startedAt)
@@ -62,7 +90,7 @@ export function assertOwnedDiagnosticOutput(result, expected) {
   const output = result?.output
   const stream = result?.resource?.stream
   const hasStream = typeof stream === 'string' && stream.length > 0
-  const close = result?.attempts?.[4]
+  const close = result?.attempts?.at(-1)
   const canonical = value => typeof value === 'string' && /^[a-z]:\\/i.test(value)
     && !value.slice(2).includes(':') && path.win32.resolve(value) === value
   const under = (root, value) => canonical(root) && canonical(value)
@@ -81,6 +109,12 @@ export function assertOwnedDiagnosticOutput(result, expected) {
     && value.files.every(row => path.win32.dirname(row.path) === output.tempRoot
       && /^[0-9]+:[1-9][0-9]*$/.test(row.fileId)
       && [row.bytes, row.birthtimeNs, row.mtimeNs, row.ctimeNs].every(field => typeof field === 'string' && /^[0-9]+$/.test(field)))
+  const restored = value => census(value) && census(lifecycle.baseline)
+    && isDeepStrictEqual([...value.files].sort((a, b) => a.path.localeCompare(b.path)),
+      [...lifecycle.baseline.files].sort((a, b) => a.path.localeCompare(b.path)))
+  const streamDelta = census(lifecycle?.stream) && census(lifecycle?.baseline)
+    ? lifecycle.stream.files.filter(file => !lifecycle.baseline.files.some(before =>
+      before.path === file.path || before.fileId === file.fileId)) : []
   if (!output || output.schemaVersion !== 1 || !canonical(expected.qaRoot)
     || path.win32.basename(expected.qaRoot) !== 'qa' || !under(expected.qaRoot, expected.profile)
     || expected.outputRoot !== path.win32.join(expected.profile, 'owned-network-output')
@@ -100,24 +134,37 @@ export function assertOwnedDiagnosticOutput(result, expected) {
     || !Number.isFinite(Date.parse(output.configuredAt)) || !Number.isFinite(Date.parse(output.verifiedAt))
     || Date.parse(output.configuredAt) > Date.parse(output.verifiedAt)
     || Date.parse(output.verifiedAt) > Date.parse(result.attempts?.[0]?.startedAt)
-    || lifecycle?.schemaVersion !== 1 || lifecycle.contract !== 'empty-baseline-only-unproven-owners-rejected'
+    || lifecycle?.schemaVersion !== 2 || lifecycle.contract !== 'immutable-startup-baseline-request-delta-final-native-empty-after-exit'
+    || lifecycle.baselineCreator !== 'UNKNOWN'
     || lifecycle.nativeOwnershipAccepted !== false || lifecycle.phase !== 'probe-complete'
     || lifecycle.failedPhase !== undefined || lifecycle.cleanupFailedPhase !== undefined
     || !isDeepStrictEqual(lifecycle, result.cleanup?.lifecycle)
-    || !census(lifecycle.baseline) || lifecycle.baseline.files.length !== 0
-    || !census(lifecycle.beforeResource) || lifecycle.beforeResource.files.length !== 0
-    || !census(lifecycle.final) || lifecycle.final.files.length !== 0
+    || !census(lifecycle.baseline)
+    || !restored(lifecycle.beforeResource) || !restored(lifecycle.final)
+    || lifecycle.entireTempRootEmpty !== (lifecycle.final.files.length === 0)
     || !rows(output.beforeFiles, output.outputRoot) || !rows(output.streamFiles, output.tempRoot)
-    || output.beforeFiles.some(row => row.path.startsWith(`${output.tempRoot}\\`))
     || output.streamFiles.some(row => row.directory) || output.streamFiles.length > 32
     || (result.resource?.success === true && result.resource.httpStatusCode === 200 && !hasStream)
     || (stream !== undefined && !hasStream)
     || (hasStream
-      ? !output.streamFiles.length || result.attempts.length !== 5 || close?.method !== 'IO.close'
-        || !census(lifecycle.stream) || !lifecycle.stream.files.length
-        || !census(lifecycle.afterClose) || lifecycle.afterClose.files.length !== 0
-        || lifecycle.stream.files.length !== output.streamFiles.length
-        || !lifecycle.stream.files.every(file => output.streamFiles.some(row => row.path === file.path && String(row.bytes) === file.bytes))
+      ? output.streamFiles.length !== 1 || close?.method !== 'IO.close'
+        || !census(lifecycle.stream) || !census(lifecycle.streamAfterRead) || !restored(lifecycle.afterClose)
+        || !isDeepStrictEqual(lifecycle.stream.files, lifecycle.streamAfterRead.files)
+        || streamDelta.length !== 1 || streamDelta[0].path !== output.streamFiles[0].path
+        || streamDelta[0].bytes !== String(output.streamFiles[0].bytes)
+        || !lifecycle.baseline.files.every(before => lifecycle.stream.files.some(file => isDeepStrictEqual(before, file)))
+        || lifecycle.streamContent?.handle !== stream || lifecycle.streamContent?.path !== streamDelta[0].path
+        || lifecycle.streamContent?.bytes !== output.streamFiles[0].bytes || lifecycle.streamContent.bytes <= 0
+        || lifecycle.streamContent.bytes > 2097152 || lifecycle.streamContent.eof !== true
+        || lifecycle.streamContentComparison?.handle !== stream
+        || lifecycle.streamContentComparison.path !== lifecycle.streamContent.path
+        || lifecycle.streamContentComparison.streamBytes !== lifecycle.streamContent.bytes
+        || lifecycle.streamContentComparison.fileBytes !== lifecycle.streamContent.bytes
+        || lifecycle.streamContentComparison.streamSha256 !== lifecycle.streamContent.sha256
+        || lifecycle.streamContentComparison.fileSha256 !== lifecycle.streamContent.sha256
+        || lifecycle.streamContentComparison.eof !== true
+        || !/^[0-9a-f]{64}$/.test(lifecycle.streamContent.sha256)
+        || lifecycle.streamContent.attribution !== 'fresh-identity-content-match-before-matching-close-not-creator-proof'
         || Date.parse(lifecycle.stream.completedAt) > Date.parse(close.startedAt)
         || Date.parse(lifecycle.afterClose.startedAt) < Date.parse(close.completedAt)
         || close.params?.handle !== stream || close.error !== undefined
@@ -125,15 +172,84 @@ export function assertOwnedDiagnosticOutput(result, expected) {
         || !Number.isFinite(Date.parse(close.startedAt)) || !Number.isFinite(Date.parse(close.completedAt))
         || Date.parse(close.completedAt) < Date.parse(close.startedAt)
       : output.streamFiles.length !== 0)
-    || result.cleanup?.tempFilesRemoved !== true || result.cleanup?.outputContained !== true
+    || result.cleanup?.requestDeltaRemoved !== true || result.cleanup?.outputContained !== true
     || !rows(result.cleanup?.outputFiles, output.outputRoot)
-    || result.cleanup.outputFiles.some(row => row.path.startsWith(`${output.tempRoot}\\`))) {
+    || result.cleanup.outputFiles.filter(row => row.path.startsWith(`${output.tempRoot}\\`)).length !== lifecycle.final.files.length
+    || !lifecycle.final.files.every(file => result.cleanup.outputFiles.some(row =>
+      !row.directory && row.path === file.path && String(row.bytes) === file.bytes))) {
     throw new Error('Owned diagnostic output roots/readback/temp-file cleanup differ or are unknown.')
   }
-  if (result.resource?.success === true) {
-    throw new Error('Native stream ownership/close and whole-app-stop lifecycle proof is not yet established; acceptance blocked.')
-  }
   return output
+}
+
+export function assertOwnedTempLifecycleMeasurements(attempt, result, expected) {
+  const lifecycle = result.output.lifecycle
+  const hasStream = typeof result.resource?.stream === 'string' && result.resource.stream.length > 0
+  const phases = hasStream ? ['baseline', 'before-resource', 'stream-held', 'after-close', 'resources-destroyed']
+    : ['baseline', 'before-resource', 'resources-destroyed']
+  const fields = { baseline: 'baseline', 'before-resource': 'beforeResource', 'stream-held': 'stream',
+    'after-close': 'afterClose', 'resources-destroyed': 'final' }
+  const allocation = result.attempts?.find(row => row.method === 'Network.loadNetworkResource')
+  const close = result.attempts?.find(row => row.method === 'IO.close')
+  if (!Array.isArray(attempt.nativeCheckpoints) || attempt.nativeCheckpoints.length !== phases.length
+    || !Array.isArray(lifecycle.checkpoints) || lifecycle.checkpoints.length !== phases.length
+    || ![allocation?.startedAt, allocation?.completedAt, ...(hasStream ? [close?.startedAt, close?.completedAt] : [])]
+      .every(value => Number.isFinite(Date.parse(value)))) {
+    throw new Error('Complete held native lifecycle measurements required.')
+  }
+  let baseline
+  const sameFiles = (left, right) => left.length === right.length && left.every(file => right.some(other =>
+    ['path', 'fileId', 'bytes', 'links', 'creationTicks', 'writeTicks', 'accessTicks'].every(key => file[key] === other[key])))
+  for (const [index, phase] of phases.entries()) {
+    const sample = attempt.nativeCheckpoints[index]
+    const state = sample.state
+    const checkpoint = lifecycle.checkpoints[index]
+    const native = assertOwnedTempNativeObservation(sample.native, expected)
+    if (state?.phase !== phase || state.nonce !== expected.nonce || state.startTicks !== expected.startTicks
+      || state.released !== false || checkpoint.phase !== phase
+      || !isDeepStrictEqual(state.census, lifecycle[fields[phase]])
+      || sample.release?.phase !== phase || sample.release.released !== true
+      || sample.release.nonce !== expected.nonce || sample.release.startTicks !== expected.startTicks
+      || !isDeepStrictEqual(sample.release.census, state.census)
+      || Date.parse(native.startedAt) < Date.parse(state.census.completedAt)
+      || Date.parse(native.startedAt) < Date.parse(checkpoint.startedAt)
+      || Date.parse(native.completedAt) > Date.parse(checkpoint.releasedAt)
+      || !Number.isFinite(Date.parse(checkpoint.startedAt)) || !Number.isFinite(Date.parse(checkpoint.releasedAt)))
+      throw new Error(`Held native checkpoint binding/interval differs: ${phase}`)
+    if ((index > 0 && Date.parse(checkpoint.startedAt) < Date.parse(lifecycle.checkpoints[index - 1].releasedAt))
+      || (['baseline', 'before-resource'].includes(phase) && Date.parse(native.completedAt) > Date.parse(allocation?.startedAt))
+      || (phase === 'stream-held' && (Date.parse(native.startedAt) < Date.parse(allocation?.completedAt)
+        || Date.parse(native.completedAt) > Date.parse(close?.startedAt)))
+      || (phase === 'after-close' && Date.parse(native.startedAt) < Date.parse(close?.completedAt))
+      || (phase === 'resources-destroyed' && (![result.cleanup?.destroyedAt, result.cleanup?.sessionClearedAt]
+        .every(value => Number.isFinite(Date.parse(value)) && Date.parse(value) <= Date.parse(native.startedAt))))) {
+      throw new Error(`Native resource/close/destruction order differs: ${phase}`)
+    }
+    if (native.files.length !== state.census.files.length || !native.files.every(file =>
+      state.census.files.some(row => row.path === file.path && row.bytes === String(file.bytes)
+        && BigInt(row.birthtimeNs) / 100n + 116444736000000000n === BigInt(file.creationTicks)
+        && BigInt(row.mtimeNs) / 100n + 116444736000000000n === BigInt(file.writeTicks)))) {
+      throw new Error(`Native/Node file identities are distinct but path/size/times must corroborate: ${phase}`)
+    }
+    if (!baseline) baseline = native.files
+    if (phase === 'stream-held') {
+      const delta = native.files.filter(file => !baseline.some(before => before.path === file.path || before.fileId === file.fileId))
+      const allocatedAt = Date.parse(result.attempts?.find(row => row.method === 'Network.loadNetworkResource')?.startedAt)
+      if (state.streamHandle !== result.resource.stream || sample.release.streamHandle !== state.streamHandle
+        || delta.length !== 1 || delta[0].path !== lifecycle.streamContent.path
+        || !Number.isFinite(allocatedAt)
+        || BigInt(delta[0].creationTicks) < BigInt(allocatedAt) * 10000n + 116444736000000000n
+        || BigInt(delta[0].creationTicks) >= BigInt(Date.parse(native.completedAt) + 1) * 10000n + 116444736000000000n
+        || !sameFiles(baseline, native.files.filter(file => !delta.includes(file)))
+        || !delta[0].handleOwners.length || !delta[0].handleOwners.every(owner => native.handles.some(row =>
+          row.pid === owner.pid && row.startTicks === owner.startTicks && row.handleValue === owner.handleValue
+          && row.fileId === delta[0].fileId && row.outcome === 'matched-file'))) {
+        throw new Error('Fresh stream file/native user/matching handle/immutable baseline proof incomplete.')
+      }
+    } else if (!sameFiles(baseline, native.files)) {
+      throw new Error(`Native immutable baseline changed or request delta remains: ${phase}`)
+    }
+  }
 }
 
 export function assertOwnedNetworkDiagnostic(result, expected) {
@@ -150,13 +266,15 @@ export function assertOwnedNetworkDiagnostic(result, expected) {
   const renderer = result?.rendererRequest
   if (result?.kind !== 'owned-packaged-network-diagnostic' || result.error || result.cleanup?.error
     || result.cleanup?.destroyed !== true || result.cleanup?.sessionCleared !== true
+    || result.cleanup.viewAllocated !== true || result.cleanup.sessionAllocated !== true
+    || result.cleanup.workSettled !== true || !Array.isArray(result.cleanup.unclosedStreams) || result.cleanup.unclosedStreams.length
     || typeof expected.nonce !== 'string'
     || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(expected.nonce ?? '') || result.nonce !== expected.nonce
     || result.url !== url || result.csp !== csp || result.documentUrl !== documentUrl
     || !Number.isSafeInteger(binding?.pid) || binding.pid <= 0 || binding.pid !== expected.pid
-    || !Number.isInteger(binding.startTicks) || binding.startTicks !== expected.startTicks
+    || typeof binding.startTicks !== 'string' || !/^[1-9][0-9]{17}$/.test(binding.startTicks) || binding.startTicks !== expected.startTicks
     || !Number.isFinite(binding.processCreationTime)
-    || Math.abs(binding.processCreationTime - (binding.startTicks - 621355968000000000) / 10000) > 1
+    || Math.abs(binding.processCreationTime - Number(BigInt(binding.startTicks) - 621355968000000000n) / 10000) > 1
     || !samePath(binding.profile, expected.profile) || !samePath(binding.program, expected.program)
     || binding.packageFullName !== expected.packageFullName || !binding.packageFullName
     || !/^[0-9a-f]{64}$/.test(binding.programSha256 ?? '') || binding.programSha256 !== expected.programSha256
@@ -164,7 +282,7 @@ export function assertOwnedNetworkDiagnostic(result, expected) {
     || !Number.isSafeInteger(binding.rendererPid) || binding.rendererPid <= 0 || binding.rendererPid === binding.pid
     || !Number.isFinite(binding.rendererCreationTime) || binding.rendererCreationTime < binding.processCreationTime
     || typeof binding.targetId !== 'string' || !binding.targetId || typeof binding.frameId !== 'string' || !binding.frameId
-    || !Array.isArray(result.attempts) || result.attempts.length < 4 || result.attempts.length > 5
+    || !Array.isArray(result.attempts) || result.attempts.length < 4 || result.attempts.length > 517
     || result.attempts[0].method !== 'Network.enable'
     || result.attempts[1].method !== 'Target.getTargetInfo' || result.attempts[2].method !== 'Page.getFrameTree'
     || result.attempts[1].result?.targetInfo?.targetId !== binding.targetId
@@ -177,8 +295,10 @@ export function assertOwnedNetworkDiagnostic(result, expected) {
     || network[0].params?.frameId !== binding.frameId || network[0].params?.url !== url
     || network[0].params?.options?.disableCache !== true || network[0].params?.options?.includeCredentials !== false
     || (result.resource?.stream
-      ? result.attempts.length !== 5 || result.attempts[4].method !== 'IO.close'
-        || result.attempts[4].params?.handle !== result.resource.stream
+      ? result.attempts.length < 6 || result.attempts.at(-1).method !== 'IO.close'
+        || result.attempts.at(-1).params?.handle !== result.resource.stream
+        || !result.attempts.slice(4, -1).every(attempt => attempt.method === 'IO.read'
+          && attempt.params?.handle === result.resource.stream && attempt.params?.size === 65536)
       : result.attempts.length !== 4)
     || typeof renderer?.requestId !== 'string' || !renderer.requestId || renderer.frameId !== binding.frameId
     || renderer.url !== rendererUrl || renderer.type !== 'Fetch'
@@ -196,7 +316,8 @@ export function assertOwnedNetworkDiagnostic(result, expected) {
 
 async function capture(argv) {
 const [profile, output, rawBinding] = argv
-const networkProbe = output === '--network-probe'
+if (output === '--network-probe') throw new Error('Use windows-msix-runtime.ps1 held-boundary coordinator; an uncoordinated probe cannot prove native lifecycle.')
+const networkProbe = output === '--validate-network-probe'
 await assertQaPath(process.cwd(), path.resolve(profile, 'DevToolsActivePort'))
 if (networkProbe) {
   const expected = JSON.parse(rawBinding)
@@ -205,21 +326,19 @@ if (networkProbe) {
   for (const directory of [expected.outputRoot, path.join(expected.outputRoot, 'temp'),
     path.join(expected.outputRoot, 'session-data'), path.join(expected.outputRoot, 'session-data', 'Cache'),
     path.join(expected.outputRoot, 'crash-dumps')]) await assertQaPath(process.cwd(), directory)
-  const attempt = { kind: 'owned-packaged-network-attempt', expected, startedAt: new Date().toISOString() }
-  let responded = false
-  try {
-    const result = await sendCommand({ action: 'owned-network-probe',
-      value: { ...expected, capability: process.env.KARAOKE_NETWORK_PROBE_CAPABILITY } }, { timeoutMs: 35000 })
-    console.log(JSON.stringify(result))
-    responded = true
-    assertOwnedNetworkDiagnostic(result, expected)
-  } catch (error) {
-    const failure = JSON.stringify({ ...attempt, error: String(error) })
-    if (!responded) console.log(failure)
-    console.error(failure)
-    process.exitCode = 2
+  if (output === '--validate-network-probe') {
+    const chunks = []
+    let bytes = 0
+    for await (const chunk of process.stdin) {
+      bytes += chunk.length
+      if (bytes > 33554432) throw new Error('Held-boundary validation input limit exceeded.')
+      chunks.push(chunk)
+    }
+    const envelope = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+    assertOwnedNetworkDiagnostic(envelope.result, expected)
+    assertOwnedTempLifecycleMeasurements(envelope.attempt, envelope.result, expected)
+    return
   }
-  return
 }
 if (!networkProbe) await assertQaPath(process.cwd(), path.resolve(output))
 const port = Number((await fs.readFile(path.join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0])

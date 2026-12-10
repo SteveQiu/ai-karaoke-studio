@@ -199,12 +199,12 @@ $script:ownedTempCollector = $null
 function Measure-Case($Name, [scriptblock]$Body) {
   $evidence.checks[$Name] = 'failed'; & $Body; $evidence.checks[$Name] = 'measured'
 }
-function Automation([string]$PipeName, [string]$Action) {
+function Automation([string]$PipeName, [string]$Action, $Value = $null) {
   $pipe = [IO.Pipes.NamedPipeClientStream]::new('.', ($PipeName -split '\\')[-1], [IO.Pipes.PipeDirection]::InOut, [IO.Pipes.PipeOptions]::Asynchronous)
   try {
     $pipe.Connect(3000)
     $writer = [IO.StreamWriter]::new($pipe); $writer.AutoFlush = $true
-    $writer.WriteLine((@{ action = $Action } | ConvertTo-Json -Compress))
+    $writer.WriteLine((@{ action = $Action; value = $Value } | ConvertTo-Json -Depth 10 -Compress))
     $task = [IO.StreamReader]::new($pipe).ReadToEndAsync()
     if (!$task.Wait(10000)) { throw 'Private automation observation timed out.' }
     $answer = $task.Result | ConvertFrom-ReleaseJson
@@ -217,6 +217,7 @@ function Stop-App {
     $scope = $script:appScope
     $stop = @{ pid = $script:app.Id; startTicks = $script:appStart; profile = $scope.profile; outputRoot = $scope.outputRoot
       startedAt = [DateTime]::UtcNow.ToString('o'); observedLifetimesExited = $false
+      error = $null
       wholeTreeExitVerified = $false; tempEmpty = $false; rootExitConfirmed = $false; terminationErrors = @()
       childExits = @(); childWitnessErrors = @()
       limitations = @('Only exact children witnessed in request-bound diagnostics are checked; no complete tree/creator proof.',
@@ -234,6 +235,7 @@ function Stop-App {
             if (!$script:app.WaitForExit(5000)) { throw 'Owned packaged app did not stop.' }
           }
           $stop.rootExitConfirmed = $script:app.HasExited
+          if ($stop.rootExitConfirmed) { $stop.rootExitConfirmedAt = [DateTime]::UtcNow.ToString('o') }
         } catch { $stop.terminationErrors += $_.ToString() }
       }
       if (!$stop.rootExitConfirmed) { throw 'Owned packaged app exit unconfirmed; exact owner retained for cleanup retry.' }
@@ -243,7 +245,8 @@ function Stop-App {
             $attempt.expected.profile -cne $scope.profile -or $attempt.expected.outputRoot -cne $scope.outputRoot -or
             $attempt.expected.qaRoot -cne $scope.qaRoot -or $attempt.expected.program -cne $scope.program -or
             $attempt.expected.packageFullName -cne $scope.packageFullName) { continue }
-        foreach ($observation in @($attempt.nativeBefore, $attempt.nativeAfter)) {
+        foreach ($observation in @($attempt.nativeBefore, $attempt.nativeAfter) +
+            @($attempt.nativeCheckpoints | ForEach-Object { $_.native })) {
           if (!$observation) { continue }
           Read-OwnedTempObservation $observation $attempt.expected
           if (!$observation.diagnosticRequestBound) {
@@ -264,7 +267,7 @@ function Stop-App {
       }
       $stop.observedLifetimesExited = !$stop.childWitnessErrors.Count -and
         !@($stop.childExits | Where-Object { !$_.exactLifetimeAbsent }).Count
-      $expected = @{ pid = $scope.pid; startTicks = $scope.startTicks; profile = $scope.profile
+      $expected = @{ nonce = [guid]::NewGuid().ToString(); pid = $scope.pid; startTicks = $scope.startTicks; profile = $scope.profile
         outputRoot = $scope.outputRoot; qaRoot = $scope.qaRoot; program = $scope.program
         packageFullName = $scope.packageFullName; mode = 'post-stop-files'; rootExitConfirmed = $true }
       $stop.nativeFiles = Invoke-OwnedTempCensus $expected
@@ -282,7 +285,7 @@ function Stop-App {
       throw
     } finally {
       $stop.completedAt = [DateTime]::UtcNow.ToString('o')
-      $stop.ownerRetained = !$stop.observedLifetimesExited
+      $stop.ownerRetained = !$stop.rootExitConfirmed -or !$stop.observedLifetimesExited -or !$stop.tempEmpty -or !!$stop.error
       if (!$stop.ownerRetained) { $script:app.Dispose(); $script:app = $null; $script:appScope = $null }
     }
   }
@@ -299,7 +302,7 @@ function Start-App([switch]$Restart) {
   $activation = "$($script:installed.PackageFamilyName)!$($pkg.build.appx.applicationId)"
   $script:app = [PackageIdentity]::Activate($activation, $arguments)
   $null = $script:app.Handle
-  $script:appStart = $script:app.StartTime.ToUniversalTime().Ticks
+  $script:appStart = $script:app.StartTime.ToUniversalTime().Ticks.ToString()
   $script:appScope.pid = $script:app.Id
   $script:appScope.startTicks = $script:appStart
   $deadline = [DateTime]::UtcNow.AddSeconds(60)
@@ -608,7 +611,7 @@ function Probe-InstallHost([string]$Address) {
 $ErrorActionPreference='Stop'
 $client=[Net.Sockets.TcpClient]::new([Net.Sockets.AddressFamily]::InterNetwork)
 $result=[ordered]@{pid=$PID;program=(Get-Process -Id $PID).Path;address='__ADDRESS__';port=443;connected=$false;socketError=$null;nativeErrorCode=$null}
-$result.startTicks=(Get-Process -Id $PID).StartTime.ToUniversalTime().Ticks
+$result.startTicks=(Get-Process -Id $PID).StartTime.ToUniversalTime().Ticks.ToString()
 $result.powerShellVersion=$PSVersionTable.PSVersion.ToString()
 $result.programSha256=(Get-FileHash -LiteralPath $result.program).Hash.ToLowerInvariant()
 try {
@@ -637,7 +640,7 @@ $result | ConvertTo-Json -Compress
 }
 function New-OwnedTempRawCapture($Reader, [int]$Limit) {
   $capture = @{ reader = $Reader; buffer = [char[]]::new(4096); text = [Text.StringBuilder]::new()
-    limit = $Limit; truncated = $false; eof = $false; error = $null; pending = $null }
+    limit = $Limit; budgetBytes = 0; truncated = $false; eof = $false; error = $null; pending = $null }
   $capture.pending = $Reader.ReadAsync($capture.buffer, 0, $capture.buffer.Length)
   return $capture
 }
@@ -647,12 +650,36 @@ function Read-OwnedTempRawCapture($Capture) {
     try {
       $count = $Capture.pending.GetAwaiter().GetResult()
       if (!$count) { $Capture.eof = $true; break }
-      $keep = [Math]::Min($count, $Capture.limit - $Capture.text.Length)
+      # UTF-8 budgeting is conservative if a surrogate pair straddles reads.
+      $bytes = [Text.Encoding]::UTF8.GetByteCount($Capture.buffer, 0, $count)
+      $keep = if ($Capture.budgetBytes + $bytes -le $Capture.limit) { $count } else {
+        [Math]::Min($count, [Math]::Max(0, [int][Math]::Floor(($Capture.limit - $Capture.budgetBytes) / 3)))
+      }
       if ($keep -gt 0) { $null = $Capture.text.Append($Capture.buffer, 0, $keep) }
+      $Capture.budgetBytes += $bytes
       if ($keep -lt $count) { $Capture.truncated = $true }
       $Capture.pending = $Capture.reader.ReadAsync($Capture.buffer, 0, $Capture.buffer.Length)
     } catch { $Capture.error = $_.ToString() }
   }
+}
+function Wait-OwnedTempRawCapture($Stdout, $Stderr, [int]$Milliseconds = 10) {
+  $tasks = @($Stdout, $Stderr | Where-Object { $_ -and !$_.eof -and !$_.error } |
+    ForEach-Object { $_.pending })
+  if ($tasks.Count) { $null = [Threading.Tasks.Task]::WaitAny([Threading.Tasks.Task[]]$tasks, $Milliseconds) }
+  else { Start-Sleep -Milliseconds $Milliseconds }
+}
+function Receive-OwnedTempCollector($Owner, [int]$TimeoutMilliseconds = 20000) {
+  $clock = [Diagnostics.Stopwatch]::StartNew()
+  while ($clock.ElapsedMilliseconds -lt $TimeoutMilliseconds) {
+    Read-OwnedTempRawCapture $Owner.stdout
+    Read-OwnedTempRawCapture $Owner.stderr
+    if ($Owner.stdout.truncated -or $Owner.stderr.truncated -or $Owner.stdout.error -or $Owner.stderr.error) {
+      throw 'Native census transport byte limit/read failure; exact owner termination required.'
+    }
+    if ($Owner.process.HasExited -and $Owner.stdout.eof -and $Owner.stderr.eof) { return }
+    Wait-OwnedTempRawCapture $Owner.stdout $Owner.stderr
+  }
+  throw 'Native census timed out; ownership remains unknown.'
 }
 function Stop-OwnedTempCollector {
   $owner = $script:ownedTempCollector
@@ -667,9 +694,9 @@ function Stop-OwnedTempCollector {
       $null = $owner.process.Handle
       if (!$owner.process.HasExited) {
         if ($null -eq $owner.pid) { $owner.pid = $owner.process.Id }
-        if ($null -eq $owner.startTicks) { $owner.startTicks = $owner.process.StartTime.ToUniversalTime().Ticks }
+        if ($null -eq $owner.startTicks) { $owner.startTicks = $owner.process.StartTime.ToUniversalTime().Ticks.ToString() }
         if ($owner.process.Id -ne $owner.pid -or
-            $owner.process.StartTime.ToUniversalTime().Ticks -ne $owner.startTicks) { throw 'Collector lifetime changed; termination refused.' }
+            $owner.process.StartTime.ToUniversalTime().Ticks.ToString() -cne $owner.startTicks) { throw 'Collector lifetime changed; termination refused.' }
         $termination.killRequests++
         $owner.process.Kill()
         if (!$owner.process.WaitForExit(2500)) { throw 'Exact collector termination wait failed.' }
@@ -688,13 +715,14 @@ function Stop-OwnedTempCollector {
     if (!$termination.exitConfirmed -or
         ((!$owner.stdout -or $owner.stdout.eof -or $owner.stdout.error) -and
          (!$owner.stderr -or $owner.stderr.eof -or $owner.stderr.error))) { break }
-    Start-Sleep -Milliseconds 10
+    Wait-OwnedTempRawCapture $owner.stdout $owner.stderr
   }
   foreach ($stream in @('stdout', 'stderr')) {
     $capture = $owner[$stream]
     if ($capture) {
       $observation[$stream] = $capture.text.ToString()
-      $observation["${stream}Capture"] = @{ eof = $capture.eof; truncated = $capture.truncated; error = $capture.error }
+      $observation["${stream}Capture"] = @{ eof = $capture.eof; truncated = $capture.truncated; error = $capture.error
+        bytes = [Text.Encoding]::UTF8.GetByteCount($observation[$stream]); limit = $capture.limit }
     }
   }
   $observation.exitConfirmed = $termination.exitConfirmed
@@ -716,8 +744,10 @@ function Read-OwnedTempObservation($Observation, $Expected) {
         $Observation.stdoutCapture.eof -cne $true -or $Observation.stderrCapture.eof -cne $true -or
         $Observation.stdoutCapture.truncated -or $Observation.stderrCapture.truncated -or
         $Observation.stdoutCapture.error -or $Observation.stderrCapture.error -or
-        $Observation.stdout -isnot [string] -or $Observation.stdout.Length -gt 2097152 -or
+        $Observation.stdout -isnot [string] -or [Text.Encoding]::UTF8.GetByteCount($Observation.stdout) -gt 2097152 -or
         $Observation.collector.programSha256 -cnotmatch '\A[0-9a-f]{64}\z' -or
+        $Observation.collector.program -cne $Observation.expectedCollector.program -or
+        $Observation.collector.programSha256 -cne $Observation.expectedCollector.programSha256 -or
         !$Observation.collector.pid -or !$Observation.collector.startTicks -or
         ($Observation.expected | ConvertTo-Json -Depth 8 -Compress) -cne ($Expected | ConvertTo-Json -Depth 8 -Compress)) {
       throw 'Native diagnostic transport/collector/request binding incomplete.'
@@ -725,7 +755,7 @@ function Read-OwnedTempObservation($Observation, $Expected) {
     $native = $Observation.stdout | ConvertFrom-ReleaseJson
     $postStop = $Expected.mode -ceq 'post-stop-files'
     $kind = if ($postStop) { 'owned-temp-native-post-stop-files' } else { 'owned-temp-native-observation' }
-    if ($native.kind -cne $kind -or $native.root -cne (Join-Path $Expected.outputRoot 'temp') -or
+    if ($native.kind -cne $kind -or $native.requestNonce -cne $Expected.nonce -or $native.root -cne (Join-Path $Expected.outputRoot 'temp') -or
         $native.ownership -cne 'unproven-stream-association' -or $native.complete -isnot [bool] -or
         $native.fileIdKind -cne 'FILE_ID_INFO-volume64-file128-le' -or $native.fileTimeEpoch -cne '1601-01-01') {
       throw 'Native diagnostic kind/root/identity contract differs.'
@@ -771,9 +801,16 @@ function Read-OwnedTempObservation($Observation, $Expected) {
           $native.coverage -cne 'file-census-only-no-handle-or-tree-proof')) { throw 'Native file recheck/coverage incomplete.' }
       if (!$postStop -and ($native.handleTableScanComplete -cne $true -or $native.processLifetimesRechecked -cne $true -or
           $native.duplicateFailures -ne 0 -or $native.unreadableOwnedDiskHandles -ne 0 -or $native.unknownFileTypes -ne 0 -or
-          $native.inspectedOwnedHandles -gt 2048 -or @($native.handles).Count -ne $native.inspectedOwnedHandles -or
-          $native.coverage -cne 'all-snapshotted-owned-handles-rechecked-not-creator-proof')) {
+          $native.inspectedOwnedHandles -gt 8192 -or $native.fileObjectTypeVerified -cne $true -or
+          $native.fileObjectTypeIndex -le 0 -or @($native.handles).Count -gt 1024 -or
+          $native.inspectedOwnedHandles -ne ($native.skippedNonFileHandles + $native.duplicateSuccesses + $native.duplicateFailures) -or
+          $native.duplicateSuccesses -ne ($native.otherDiskFiles + $native.nonDiskFiles + @($native.handles).Count) -or
+          $native.coverage -cne 'same-snapshot-file-type-owned-handles-rechecked-not-creator-proof')) {
         throw 'Native complete flag contradicts handle coverage/rechecks.'
+      }
+      if (!$postStop -and @($native.processes | Where-Object { !$_.tempEnvironmentVerified -or
+          $_.environmentTemp -cne $native.root -or $_.environmentTmp -cne $native.root }).Count) {
+        throw 'Effective root/child TEMP/TMP readback incomplete.'
       }
     }
     if ($Observation.exitCode -ne 0 -or $Observation.stderr -or $native.complete -cne $true -or $native.error) {
@@ -804,7 +841,10 @@ function Measure-OwnedChildExit($Child) {
     if ($_.FullyQualifiedErrorId -ceq 'NoProcessFoundForGivenId,Microsoft.PowerShell.Commands.GetProcessCommand') {
       $exit.status = 'pid-not-present'; $exit.exactLifetimeAbsent = $true
     }
-  } finally { if ($process) { $process.Dispose() } }
+  } finally {
+    if ($process) { $process.Dispose() }
+    $exit.completedAt = [DateTime]::UtcNow.ToString('o')
+  }
   return $exit
 }
 function Invoke-OwnedTempCensus($Expected) {
@@ -819,6 +859,7 @@ function Invoke-OwnedTempCensus($Expected) {
   if ($hostItem.PSIsContainer -or ($hostItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
     throw 'Native census host refused.'
   }
+  $observation.expectedCollector = @{ program = $nativeHost; programSha256 = (Get-FileHash $nativeHost).Hash.ToLowerInvariant() }
   $request = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes(($Expected | ConvertTo-Json -Compress)))
   $helper = Join-Path $PSScriptRoot 'owned-temp-lifecycle.ps1'
   $helperEncoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($helper))
@@ -843,18 +884,12 @@ function Invoke-OwnedTempCensus($Expected) {
     $script:ownedTempCollector = $owner
     $null = $process.Handle
     $owner.pid = $process.Id
-    $owner.startTicks = $process.StartTime.ToUniversalTime().Ticks
+    $owner.startTicks = $process.StartTime.ToUniversalTime().Ticks.ToString()
     $owner.stdout = New-OwnedTempRawCapture $process.StandardOutput 2097152
     $owner.stderr = New-OwnedTempRawCapture $process.StandardError 65536
     $owner.programSha256 = (Get-FileHash $nativeHost).Hash.ToLowerInvariant()
-    $clock = [Diagnostics.Stopwatch]::StartNew()
-    $exited = $false
-    for ($wait = 0; $wait -lt 200 -and $clock.ElapsedMilliseconds -lt 20000; $wait++) {
-      Read-OwnedTempRawCapture $owner.stdout
-      Read-OwnedTempRawCapture $owner.stderr
-      if ($process.WaitForExit(100)) { $exited = $true; break }
-    }
-    if (!$exited) { throw 'Native census timed out; ownership remains unknown.' }
+    if ($owner.programSha256 -cne $observation.expectedCollector.programSha256) { throw 'Collector host changed across start.' }
+    Receive-OwnedTempCollector $owner
   } catch { $observation.error = $_.ToString() }
   finally {
     if ($owner) {
@@ -879,17 +914,83 @@ function Probe-PackagedApp {
       $app.Path -ine $installedExecutable -or !$scope -or $scope.pid -ne $app.Id -or $scope.startTicks -ne $appStart) {
     throw 'Packaged network probe process identity/scope changed.'
   }
-  $expected = @{ nonce = [guid]::NewGuid().ToString(); pid = $app.Id; startTicks = $appStart
+  $expected = @{ nonce = [guid]::NewGuid().ToString(); mode = 'live-owned-handles'; pid = $app.Id; startTicks = [string]$appStart
     program = $app.Path; profile = $scope.profile; packageFullName = $scope.packageFullName
     qaRoot = $scope.qaRoot; outputRoot = $scope.outputRoot
     programSha256 = (Get-FileHash $app.Path).Hash.ToLowerInvariant() }
-  $attempt = @{ expected = $expected; startedAt = [DateTime]::UtcNow.ToString('o') }
+  $attempt = @{ expected = $expected; startedAt = [DateTime]::UtcNow.ToString('o'); nativeCheckpoints = @() }
   if (!$evidence.observations.offline.ContainsKey('packagedProbeAttempts')) { $evidence.observations.offline.packagedProbeAttempts = @() }
   $evidence.observations.offline.packagedProbeAttempts += @($attempt)
   $attempt.nativeBefore = Invoke-OwnedTempCensus $expected
   if ($attempt.nativeBefore.exitConfirmed -cne $true) { throw 'Pre-probe collector exit unconfirmed; private RPC and further census blocked.' }
-  $answer = node scripts\capture-release-ui.mjs $expected.profile --network-probe ($expected | ConvertTo-Json -Compress)
-  $probeExit = $LASTEXITCODE
+  # Keep the private RPC pending while collecting each explicitly held resource boundary.
+  # Neither release of a checkpoint nor this producer is an independent acceptance.
+  $pipe = [IO.Pipes.NamedPipeClientStream]::new('.', ($msixPipe -split '\\')[-1],
+    [IO.Pipes.PipeDirection]::InOut, [IO.Pipes.PipeOptions]::Asynchronous)
+  $answer = $null; $probeExit = 2; $capture = $null
+  try {
+    $pipe.Connect(3000)
+    $writer = [IO.StreamWriter]::new($pipe); $writer.AutoFlush = $true
+    $binding = @{}; foreach ($key in $expected.Keys) { $binding[$key] = $expected[$key] }
+    $binding.capability = $env:KARAOKE_NETWORK_PROBE_CAPABILITY
+    $writer.WriteLine((@{ action = 'owned-network-probe'; value = $binding } | ConvertTo-Json -Compress))
+    $reader = [IO.StreamReader]::new($pipe)
+    $capture = New-OwnedTempRawCapture $reader 2097152
+    $deadline = [DateTime]::UtcNow.AddSeconds(160)
+    $seen = @{}
+    while (!$capture.eof -and [DateTime]::UtcNow -lt $deadline) {
+      Read-OwnedTempRawCapture $capture
+      if ($capture.truncated -or $capture.error) { throw 'Private probe response limit/read failed.' }
+      if ($capture.eof) { break }
+      $query = @{ capability = $binding.capability; nonce = $expected.nonce; pid = $expected.pid; startTicks = $expected.startTicks }
+      $state = $null
+      try { $state = Automation $msixPipe 'owned-network-checkpoint' $query } catch {
+        $attempt.lastCheckpointPollError = $_.ToString()
+      }
+      if ($state -and !$state.released -and !$seen.ContainsKey($state.phase)) {
+        if ($state.nonce -cne $expected.nonce -or $state.startTicks -cne $expected.startTicks -or
+            $state.phase -cnotin @('baseline','before-resource','stream-held','after-close','resources-destroyed')) {
+          throw 'Native checkpoint request identity/phase differs.'
+        }
+        $seen[$state.phase] = $true
+        $measurement = @{ state = $state; startedAt = [DateTime]::UtcNow.ToString('o') }
+        $attempt.nativeCheckpoints += @($measurement)
+        $measurement.native = Invoke-OwnedTempCensus $expected
+        if (!$measurement.native.exitConfirmed) { throw 'Held-boundary collector exit unresolved; no checkpoint release.' }
+        $query.release = $state.phase
+        $measurement.release = Automation $msixPipe 'owned-network-checkpoint' $query
+        $measurement.completedAt = [DateTime]::UtcNow.ToString('o')
+      }
+      Wait-OwnedTempRawCapture $capture $null
+    }
+    if (!$capture.eof) { throw 'Private held-boundary probe timed out; app owner retained for exact cleanup.' }
+    $rpc = $capture.text.ToString() | ConvertFrom-ReleaseJson
+    if (!$rpc.ok) { throw $rpc.error }
+    $answer = $rpc.result | ConvertTo-Json -Depth 30 -Compress
+    $attempt.stdout = $answer
+    $validationSamples = @($attempt.nativeCheckpoints | ForEach-Object {
+      $native = @{}
+      foreach ($key in $_.native.Keys) { if ($key -cne 'diagnosticResult') { $native[$key] = $_.native[$key] } }
+      @{ state = $_.state; release = $_.release; native = $native }
+    })
+    $validation = (@{ result = $rpc.result; attempt = @{ nativeCheckpoints = $validationSamples } } |
+      ConvertTo-Json -Depth 40 -Compress) |
+      node scripts\capture-release-ui.mjs $expected.profile --validate-network-probe ($expected | ConvertTo-Json -Compress) 2>&1
+    $probeExit = $LASTEXITCODE
+    $attempt.validationMessages = @($validation | ForEach-Object { $_.ToString() })
+  } catch {
+    $attempt.error = $_.ToString()
+    throw
+  } finally {
+    if ($capture) {
+      $attempt.rpcStdout = $capture.text.ToString()
+      $attempt.rpcCapture = @{ eof = $capture.eof; truncated = $capture.truncated; error = $capture.error
+        bytes = [Text.Encoding]::UTF8.GetByteCount($attempt.rpcStdout); limit = $capture.limit }
+    }
+    $attempt.exitCode = $probeExit
+    $attempt.completedAt = [DateTime]::UtcNow.ToString('o')
+    $pipe.Dispose()
+  }
   $attempt.stdout = $answer
   $attempt.completedAt = [DateTime]::UtcNow.ToString('o')
   $attempt.exitCode = $probeExit

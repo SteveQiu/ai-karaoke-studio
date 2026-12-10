@@ -56,7 +56,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 
 public static class OwnedTempCensus {
-  const int MaxFiles = 256, MaxProcesses = 64, MaxHandles = 8192, MaxHandleRows = 2048,
+  const int MaxFiles = 256, MaxProcesses = 64, MaxHandles = 8192, MaxHandleRows = 1024,
     MaxBuffer = 64 * 1024 * 1024;
   static readonly Stopwatch Clock = new Stopwatch();
   static void Bound() { if (Clock.ElapsedMilliseconds > 8000) throw new Exception("Native census deadline exceeded."); }
@@ -81,13 +81,15 @@ public static class OwnedTempCensus {
   [DllImport("kernel32.dll", SetLastError=true)] static extern bool CloseHandle(IntPtr handle);
   [DllImport("kernel32.dll", SetLastError=true)] static extern bool GetFileInformationByHandle(IntPtr handle, out FileInfo info);
   [DllImport("kernel32.dll", SetLastError=true)] static extern bool GetFileInformationByHandleEx(IntPtr handle, int kind, byte[] info, uint size);
-  [DllImport("kernel32.dll")] static extern uint GetFileType(IntPtr handle);
+  [DllImport("kernel32.dll", SetLastError=true)] static extern uint GetFileType(IntPtr handle);
   [DllImport("kernel32.dll", SetLastError=true)] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
   [DllImport("kernel32.dll")] static extern uint GetProcessId(IntPtr process);
   [DllImport("kernel32.dll")] static extern uint WaitForSingleObject(IntPtr handle, uint milliseconds);
   [DllImport("ntdll.dll")] static extern int NtQueryInformationProcess(IntPtr process, int kind,
     out ProcessBasicInfo info, int size, out int returned);
   [DllImport("kernel32.dll", SetLastError=true)] static extern bool GetProcessTimes(IntPtr process, out long creation, out long exit, out long kernel, out long user);
+  [DllImport("kernel32.dll", SetLastError=true)] static extern bool ReadProcessMemory(IntPtr process, IntPtr address, byte[] bytes, IntPtr size, out IntPtr read);
+  [DllImport("kernel32.dll", SetLastError=true)] static extern bool IsWow64Process2(IntPtr process, out ushort machine, out ushort nativeMachine);
   [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)] static extern bool QueryFullProcessImageName(IntPtr process, uint flags, StringBuilder name, ref uint length);
   [DllImport("kernel32.dll", CharSet=CharSet.Unicode)] static extern int GetPackageFullName(IntPtr process, ref uint length, StringBuilder name);
   [DllImport("kernel32.dll", SetLastError=true)] static extern bool DuplicateHandle(IntPtr source, IntPtr handle, IntPtr target, out IntPtr duplicate, uint access, bool inherit, uint options);
@@ -98,6 +100,10 @@ public static class OwnedTempCensus {
   [DllImport("ntdll.dll")] static extern int NtQuerySystemInformation(int kind, IntPtr buffer, int size, out int needed);
   public sealed class ProcessRow {
     public uint pid, parentPid; public string startTicks, program, packageFullName;
+    public string environmentTemp, environmentTmp;
+    public bool tempEnvironmentVerified;
+    public int environmentPageReadFallbacks;
+    public List<int> environmentPageReadErrorCodes = new List<int>();
     internal IntPtr handle;
     internal ProcessRow parent;
     internal uint observedParentPid;
@@ -114,18 +120,23 @@ public static class OwnedTempCensus {
     public uint pid, parentPid, observedParentPid, grantedAccess, attributes;
     public ushort objectTypeIndex;
     public string startTicks, parentStartTicks, handleValue, operation = "DuplicateHandle",
-      beforeChainValidatedAt, afterChainValidatedAt, outcome, error;
+      beforeChainValidatedAt, afterChainValidatedAt, outcome, error, fileId;
     public int? win32Error;
     public uint? fileType;
   }
   public sealed class Result {
     public string kind = "owned-temp-native-observation", ownership = "unproven-stream-association";
     public string fileIdKind = "FILE_ID_INFO-volume64-file128-le", fileTimeEpoch = "1601-01-01";
-    public string startedAt, completedAt, root, error, phase = "root-process";
+    public string startedAt, completedAt, root, error, requestNonce, phase = "root-process";
+    public int? nativeErrorCode;
     public List<ProcessRow> processes = new List<ProcessRow>();
     public List<FileRow> files = new List<FileRow>();
     public List<HandleRow> handles = new List<HandleRow>();
     public int inspectedOwnedHandles, unreadableOwnedDiskHandles, duplicateFailures, duplicateSuccesses, unknownFileTypes;
+    public int skippedNonFileHandles, otherDiskFiles, nonDiskFiles;
+    public ushort fileObjectTypeIndex;
+    public bool fileObjectTypeVerified;
+    public string handleRows = "exact-failures-and-matching-files;other-handles-counted";
     public bool complete, handleTableScanComplete, fileCensusRechecked, processLifetimesRechecked;
     public string coverage = "incomplete", duplicateOperation = "same-access/options=2/desired-access=0/inherit=false";
     public uint stoppedPid; public string stoppedStartTicks;
@@ -180,10 +191,76 @@ public static class OwnedTempCensus {
       process=process.parent; childStart=parentStart;
     }
   }
+  static byte[] ReadMemory(ProcessRow process, IntPtr address, int size) {
+    Bound();
+    if(address.ToInt64()<65536 || size<1 || size>262144) throw new Exception("Environment memory bounds refused.");
+    byte[] bytes=new byte[size]; IntPtr read;
+    if(!ReadProcessMemory(process.handle,address,bytes,new IntPtr(size),out read) || read.ToInt64()!=size)
+      throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(),"Held process environment read failed.");
+    return bytes;
+  }
+  static IntPtr Pointer(ProcessRow process, IntPtr address) {
+    return new IntPtr(BitConverter.ToInt64(ReadMemory(process,address,8),0));
+  }
+  static string EnvironmentBlock(ProcessRow process, IntPtr address) {
+    var bytes=new List<byte>(); bool zero=false;
+    for(int offset=0;offset<262144;) {
+      Bound(); byte[] chunk;
+      try { chunk=ReadMemory(process,new IntPtr(address.ToInt64()+offset),512); }
+      catch(System.ComponentModel.Win32Exception error) {
+        process.environmentPageReadFallbacks++;
+        if(!process.environmentPageReadErrorCodes.Contains(error.NativeErrorCode))
+          process.environmentPageReadErrorCodes.Add(error.NativeErrorCode);
+        // A final readable UTF-16 pair can precede an unreadable page.
+        chunk=ReadMemory(process,new IntPtr(address.ToInt64()+offset),2);
+      }
+      for(int i=0;i<chunk.Length;i+=2) {
+        bool next=chunk[i]==0 && chunk[i+1]==0;
+        bytes.Add(chunk[i]); bytes.Add(chunk[i+1]); offset+=2;
+        if(zero && next) return Encoding.Unicode.GetString(bytes.ToArray());
+        zero=next;
+      }
+    }
+    throw new Exception("Held process environment terminator/bound exceeded.");
+  }
+  static void ReadTempEnvironment(ProcessRow process, string root) {
+    ValidateChain(process);
+    ushort machine,nativeMachine;
+    if(!IsWow64Process2(process.handle,out machine,out nativeMachine))
+      throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(),"Held process architecture query failed.");
+    if(machine!=0 || nativeMachine!=0x8664)
+      throw new Exception("Environment layout requires verified native x64 process.");
+    ProcessBasicInfo info; int returned, size=Marshal.SizeOf(typeof(ProcessBasicInfo));
+    if(NtQueryInformationProcess(process.handle,0,out info,size,out returned)!=0 || returned!=size)
+      throw new Exception("Held environment PEB unavailable.");
+    // Native x64 PEB.ProcessParameters and RTL_USER_PROCESS_PARAMETERS.Environment.
+    // Reject unsupported architecture/layout, null pointers, changes and missing/duplicate keys.
+    IntPtr parameters=Pointer(process,new IntPtr(info.Peb.ToInt64()+0x20));
+    IntPtr environment=Pointer(process,new IntPtr(parameters.ToInt64()+0x80));
+    string block=EnvironmentBlock(process,environment);
+    foreach(string row in block.Split('\0')) {
+      int split=row.IndexOf('=');
+      if(split<=0) continue;
+      string key=row.Substring(0,split), value=row.Substring(split+1);
+      if(String.Equals(key,"TEMP",StringComparison.OrdinalIgnoreCase)) {
+        if(process.environmentTemp!=null) throw new Exception("Duplicate TEMP key.");
+        process.environmentTemp=value;
+      }
+      if(String.Equals(key,"TMP",StringComparison.OrdinalIgnoreCase)) {
+        if(process.environmentTmp!=null) throw new Exception("Duplicate TMP key.");
+        process.environmentTmp=value;
+      }
+    }
+    if(Pointer(process,new IntPtr(info.Peb.ToInt64()+0x20))!=parameters ||
+        Pointer(process,new IntPtr(parameters.ToInt64()+0x80))!=environment ||
+        EnvironmentBlock(process,environment)!=block || process.environmentTemp!=root || process.environmentTmp!=root)
+      throw new Exception("Effective held-process TEMP/TMP differs or changed.");
+    ValidateChain(process); process.tempEnvironmentVerified=true;
+  }
   static ProcessRow ReadProcess(uint pid, ProcessRow parent, string program, string package, long minimumTicks) {
     Bound();
-    IntPtr h = OpenProcess(0x100440, false, pid);
-    if (h == IntPtr.Zero) throw new Exception("Owned process read/duplicate access unavailable.");
+    IntPtr h = OpenProcess(0x100450, false, pid);
+    if (h == IntPtr.Zero) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(),"Owned process read/duplicate access unavailable.");
     try {
       long start, exit, kernel, user; uint size=32768;
       var name = new StringBuilder((int)size);
@@ -221,6 +298,12 @@ public static class OwnedTempCensus {
   }
   static void RecheckFiles(Result result) {
     result.phase="file-recheck";
+    int count=0;
+    foreach(string path in Directory.EnumerateFileSystemEntries(result.root)) {
+      Bound(); count++;
+      if(!result.files.Exists(file=>file.path==path)) throw new Exception("Native census membership changed.");
+    }
+    if(count!=result.files.Count) throw new Exception("Native census membership changed.");
     foreach (var file in result.files) {
       var after=ReadFile(file.path);
       if (after.fileId!=file.fileId || after.bytes!=file.bytes ||
@@ -249,6 +332,7 @@ public static class OwnedTempCensus {
     Clock.Restart();
     var result = new Result { root=root,startedAt=DateTime.UtcNow.ToString("o") };
     IntPtr buffer=IntPtr.Zero, snapshot=IntPtr.Zero;
+    FileStream probe=null;
     try {
       long absolute;
       if (!Int64.TryParse(expectedTicks,System.Globalization.NumberStyles.None,
@@ -281,6 +365,16 @@ public static class OwnedTempCensus {
         }
       } while (added);
       var byId=CensusFiles(root,result);
+      result.phase="effective-child-environment";
+      foreach(var process in result.processes) ReadTempEnvironment(process,root);
+      // The held known disk file and target handles must occur in the SAME snapshot.
+      // This owned CREATE_NEW/DeleteOnClose probe never enters or deletes baseline storage.
+      string probePath=Path.Combine(Path.GetDirectoryName(root),"native-collector",Guid.NewGuid().ToString("N")+".probe");
+      probe=new FileStream(probePath,FileMode.CreateNew,FileAccess.ReadWrite,FileShare.ReadWrite|FileShare.Delete,
+        1,FileOptions.DeleteOnClose);
+      IntPtr probeHandle=probe.SafeFileHandle.DangerousGetHandle();
+      string probeId=Identity(probeHandle);
+      if(GetFileType(probeHandle)!=1) throw new Exception("Known-file type probe is not a disk file.");
       int capacity=1024*1024, needed, status;
       result.phase="owned-handles";
       while (true) {
@@ -293,12 +387,33 @@ public static class OwnedTempCensus {
       }
       long count=Marshal.ReadInt64(buffer); int stride=Marshal.SizeOf(typeof(HandleEntry));
       if (count<0 || count>(capacity-16)/stride) throw new Exception("Native handle table bounds differ.");
+      uint collectorPid=(uint)Process.GetCurrentProcess().Id;
+      for(long index=0;index<count;index++) {
+        Bound();
+        var e=(HandleEntry)Marshal.PtrToStructure(new IntPtr(buffer.ToInt64()+16+index*stride),typeof(HandleEntry));
+        if(e.Pid.ToInt64()==collectorPid && e.Value==probeHandle) {
+          if(result.fileObjectTypeVerified || e.Type==0) throw new Exception("Ambiguous known-file object type.");
+          result.fileObjectTypeIndex=e.Type; result.fileObjectTypeVerified=true;
+        }
+      }
+      if(!result.fileObjectTypeVerified || Identity(probeHandle)!=probeId || GetFileType(probeHandle)!=1)
+        throw new Exception("Same-snapshot known-file object type unavailable/changed.");
       for (long index=0;index<count;index++) {
         Bound();
         var e=(HandleEntry)Marshal.PtrToStructure(new IntPtr(buffer.ToInt64()+16+index*stride),typeof(HandleEntry));
         var owner=result.processes.Find(p=>(long)p.pid==e.Pid.ToInt64());
         if (owner==null) continue;
         if (++result.inspectedOwnedHandles>MaxHandles) throw new Exception("Owned handle bound exceeded.");
+        if(e.Type==0) {
+          if(result.handles.Count>=MaxHandleRows) throw new Exception("Native per-handle observation bound exceeded.");
+          result.unknownFileTypes++;
+          result.handles.Add(new HandleRow { pid=owner.pid,parentPid=owner.parentPid,startTicks=owner.startTicks,
+            handleValue=e.Value.ToInt64().ToString("x"),objectTypeIndex=e.Type,grantedAccess=e.Access,
+            attributes=e.Attributes,operation="same-snapshot-object-type-classification",
+            outcome="unclassified-object-type",error="Zero object type cannot be classified as a non-file." });
+          continue;
+        }
+        if(e.Type!=result.fileObjectTypeIndex) { result.skippedNonFileHandles++; continue; }
         if (result.handles.Count>=MaxHandleRows) throw new Exception("Native per-handle observation bound exceeded.");
         var row=new HandleRow { pid=owner.pid, parentPid=owner.parentPid, observedParentPid=owner.observedParentPid,
           startTicks=owner.startTicks, parentStartTicks=owner.parent==null ? null : owner.parent.startTicks,
@@ -323,7 +438,8 @@ public static class OwnedTempCensus {
           row.fileType=fileType;
           if (fileType!=1) {
             row.outcome=fileType==0 ? "unknown-file-type" : "non-disk";
-            if(fileType==0) result.unknownFileTypes++;
+            if(fileType==0) { row.win32Error=Marshal.GetLastWin32Error(); result.unknownFileTypes++; }
+            else { result.nonDiskFiles++; result.handles.Remove(row); }
             continue; // Never query pipe/object names.
           }
           string id;
@@ -334,7 +450,9 @@ public static class OwnedTempCensus {
             row.error=error.Message; row.outcome="disk-identity-failed"; result.unreadableOwnedDiskHandles++; continue;
           }
           FileRow f;
+          row.fileId=id;
           row.outcome=byId.TryGetValue(id,out f) ? "matched-file" : "other-disk-file";
+          if(f==null) { result.otherDiskFiles++; result.handles.Remove(row); }
           if (f!=null && !f.handleOwners.Exists(p=>p.pid==owner.pid))
             f.handleOwners.Add(new OwnerRow { pid=owner.pid,startTicks=owner.startTicks,handleValue=row.handleValue,
               observedAt=DateTime.UtcNow.ToString("o") });
@@ -346,17 +464,20 @@ public static class OwnedTempCensus {
       foreach (var p in result.processes) ValidateChain(p);
       result.processLifetimesRechecked=true;
       result.complete=result.duplicateFailures==0 && result.unreadableOwnedDiskHandles==0 && result.unknownFileTypes==0;
-      result.coverage=result.complete ? "all-snapshotted-owned-handles-rechecked-not-creator-proof" : "incomplete";
+      result.coverage=result.complete ? "same-snapshot-file-type-owned-handles-rechecked-not-creator-proof" : "incomplete";
       result.phase=result.complete ? "complete" : "partial-owned-handles";
       if(!result.complete) result.error="Native owned handle coverage incomplete; exact per-handle observations retained.";
       result.completedAt=DateTime.UtcNow.ToString("o");
       return result;
     } catch (Exception error) {
       result.complete=false; result.error=error.Message;
+      var nativeError=error as System.ComponentModel.Win32Exception;
+      if(nativeError!=null) result.nativeErrorCode=nativeError.NativeErrorCode;
       result.completedAt=DateTime.UtcNow.ToString("o");
       return result;
     } finally {
       foreach(var p in result.processes) if(p.handle!=IntPtr.Zero) CloseHandle(p.handle);
+      if(probe!=null) probe.Dispose();
       if(buffer!=IntPtr.Zero) Marshal.FreeHGlobal(buffer);
       if(snapshot!=IntPtr.Zero && snapshot!=new IntPtr(-1)) CloseHandle(snapshot);
     }
@@ -371,4 +492,5 @@ if ($mode -ceq 'post-stop-files') {
     [string]$binding.program, [string]$binding.packageFullName)
 }
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+$result.requestNonce = [string]$binding.nonce
 [Console]::Out.WriteLine(($result | ConvertTo-Json -Depth 8 -Compress))

@@ -12,7 +12,7 @@ import {
 } from './release-target-policy.mjs'
 import { assertMsixIdentity, MSIX_KITS_SHA256, MSIX_MAKEAPPX_PATH, MSIX_TOOLSET, verifyActualMsix } from './windows-store-package.mjs'
 import { assertDevelopmentMsixSigning, DEVELOPMENT_MSIX_SIGNING } from './windows-msix-signing.mjs'
-import { assertOwnedNetworkDiagnostic, assertOwnedTempNativeObservation } from './capture-release-ui.mjs'
+import { assertOwnedNetworkDiagnostic, assertOwnedTempNativeObservation, assertOwnedTempLifecycleMeasurements } from './capture-release-ui.mjs'
 
 const require = createRequire(import.meta.url)
 const asar = require('@electron/asar')
@@ -1472,7 +1472,7 @@ function assertFinalMsixDenial(runtime, { provenance, msix }) {
     && binding?.sourceCommit === provenance.source.head && binding?.sourceApprovalSha256 === provenance.approval.sha256
     && binding?.packageVersion === provenance.packageVersion
   const identityMatches = value => value && Number.isSafeInteger(value.pid) && value.pid > 0
-    && Number.isInteger(value.startTicks) && value.startTicks > 0
+    && typeof value.startTicks === 'string' && /^[1-9][0-9]{17}$/.test(value.startTicks)
     && value.pid === process?.pid && value.startTicks === process?.startTicks
     && value.program === process?.program && value.packageFullName === process?.packageFullName
   const filters = final?.beforeFilters
@@ -1480,8 +1480,8 @@ function assertFinalMsixDenial(runtime, { provenance, msix }) {
   const end = Date.parse(final?.completedAt)
   const inFinalInterval = value => Number.isFinite(Date.parse(value))
     && Date.parse(value) >= start && Date.parse(value) <= end
-  // .NET UTC ticks exceed JS safe integers; allow only millisecond rounding at interval boundaries.
-  const nativeStartedAt = (host?.startTicks - 621355968000000000) / 10000
+  const nativeStartedAt = typeof host?.startTicks === 'string' && /^[1-9][0-9]{17}$/.test(host.startTicks)
+    ? Number(BigInt(host.startTicks) - 621355968000000000n) / 10000 : NaN
   const denyFilter = rule => validNativePackageIntent(rule) && rule.group === final?.group && rule.enabled === 'True'
     && rule.direction === 'Outbound' && rule.action === 'Block' && rule.profile === 'Any'
     && rule.protocol === 'Any' && ['localPort', 'remotePort', 'localAddress', 'remoteAddress']
@@ -1497,7 +1497,7 @@ function assertFinalMsixDenial(runtime, { provenance, msix }) {
     || Date.parse(host?.measuredAt) < Date.parse(app?.measuredAt)
     || !identityMatches(app) || typeof app?.program !== 'string' || !app.program
     || app.packageFullName !== runtime.observations?.installed?.packageFullName
-    || app.startTicks <= (offline?.appNegative?.startTicks ?? Infinity)
+    || BigInt(app.startTicks) <= BigInt(offline?.appNegative?.startTicks ?? app.startTicks)
     || offline?.appPositive?.result?.resource?.success !== true || offline?.appPositive?.result?.resource?.httpStatusCode !== 200
     || offline?.appNegative?.result?.resource?.success !== false || offline?.appNegative?.result?.resource?.netError !== -138
     || offline?.installHostNegative?.connected !== false || offline?.installHostNegative?.socketError !== 'AccessDenied'
@@ -1505,7 +1505,7 @@ function assertFinalMsixDenial(runtime, { provenance, msix }) {
     || app.result?.resource?.success !== false || app.result?.resource?.netError !== -138
     || !sameProgram(host?.program, positiveHost?.program) || !/\\WindowsPowerShell\\v1\.0\\powershell\.exe$/i.test(host?.program ?? '')
     || !/^5\.1\./.test(host?.powerShellVersion ?? '')
-    || !Number.isSafeInteger(host?.pid) || host.pid <= 0 || !Number.isInteger(host?.startTicks) || host.startTicks <= 0
+    || !Number.isSafeInteger(host?.pid) || host.pid <= 0 || !Number.isFinite(nativeStartedAt)
     || nativeStartedAt < start - 1 || nativeStartedAt > end + 1
     || host.connected !== false || host.socketError !== 'AccessDenied' || host.nativeErrorCode !== 10013
     || host.programSha256 !== positiveHost?.programSha256 || !/^[0-9a-f]{64}$/.test(host.programSha256 ?? '')
@@ -1543,6 +1543,9 @@ function assertFinalMsixDenial(runtime, { provenance, msix }) {
         || expected.qaRoot !== probe.result.binding.qaRoot || expected.outputRoot !== probe.result.binding.outputRoot
         || probe.packageFullName !== runtime.observations.installed.packageFullName || probe.program !== app.program
         || !isDeepStrictEqual(JSON.parse(attempt.stdout), probe.result)
+        || attempt.rpcCapture?.eof !== true || attempt.rpcCapture.truncated || attempt.rpcCapture.error
+        || typeof attempt.rpcStdout !== 'string' || Buffer.byteLength(attempt.rpcStdout) > 2097152
+        || JSON.parse(attempt.rpcStdout).ok !== true || !isDeepStrictEqual(JSON.parse(attempt.rpcStdout).result, probe.result)
         || !Number.isFinite(Date.parse(attempt.startedAt)) || !Number.isFinite(Date.parse(attempt.completedAt))
         || Date.parse(attempt.startedAt) < probe.result.binding.processCreationTime
         || Date.parse(attempt.completedAt) < Date.parse(attempt.startedAt)
@@ -1553,13 +1556,79 @@ function assertFinalMsixDenial(runtime, { provenance, msix }) {
       }
       assertOwnedTempNativeObservation(attempt.nativeBefore, expected)
       assertOwnedTempNativeObservation(attempt.nativeAfter, expected)
+      assertOwnedTempLifecycleMeasurements(attempt, probe.result, expected)
+      for (const observation of [attempt.nativeBefore, ...attempt.nativeCheckpoints.map(row => row.native), attempt.nativeAfter]) {
+        if (!sameProgram(observation.collector.program, positiveHost.program)
+          || observation.collector.programSha256 !== positiveHost.programSha256) {
+          throw new Error('Collector identity differs from independently measured native host.')
+        }
+      }
+      const stops = runtime.observations.ownedTempAppStops?.filter(stop =>
+        stop.pid === probe.pid && stop.startTicks === probe.startTicks && stop.profile === probe.profile
+        && stop.outputRoot === expected.outputRoot)
+      const stop = stops?.[0]
+      const post = stop?.nativeFiles
+      const native = post?.diagnosticResult
+      if (stops?.length !== 1 || stop.error || stop.rootExitConfirmed !== true || stop.observedLifetimesExited !== true
+        || stop.ownerRetained !== false || stop.tempEmpty !== true || stop.wholeTreeExitVerified !== false
+        || !Array.isArray(stop.childWitnessErrors) || stop.childWitnessErrors.length
+        || !Array.isArray(stop.terminationErrors) || stop.terminationErrors.length
+        || post?.error || post.exitConfirmed !== true || post.exitCode !== 0 || post.stderr !== ''
+        || !sameProgram(post.collector?.program, positiveHost.program)
+        || post.collector.programSha256 !== positiveHost.programSha256
+        || !isDeepStrictEqual(post.expectedCollector, {
+          program: post.collector.program, programSha256: post.collector.programSha256 })
+        || post.stdoutCapture?.eof !== true || post.stderrCapture?.eof !== true
+        || post.stdoutCapture.truncated || post.stderrCapture.truncated || post.stdoutCapture.error || post.stderrCapture.error
+        || post.diagnosticRequestBound !== true || post.acceptedOwnership !== false
+        || !isDeepStrictEqual(JSON.parse(post.stdout), native)
+        || native?.kind !== 'owned-temp-native-post-stop-files' || native.complete !== true || native.error !== null
+        || native.phase !== 'complete' || native.ownership !== 'unproven-stream-association'
+        || native.fileIdKind !== 'FILE_ID_INFO-volume64-file128-le' || native.fileTimeEpoch !== '1601-01-01'
+        || native.stoppedPid !== probe.pid || native.stoppedStartTicks !== probe.startTicks
+        || native.requestNonce !== post.expected?.nonce || native.root !== `${expected.outputRoot}\\temp`
+        || native.coverage !== 'file-census-only-no-handle-or-tree-proof' || native.fileCensusRechecked !== true
+        || native.processLifetimesRechecked !== false || native.handleTableScanComplete !== false
+        || !Array.isArray(native.files) || native.files.length || !Array.isArray(native.processes) || native.processes.length
+        || post.expected.rootExitConfirmed !== true || post.expected.profile !== expected.profile
+        || post.expected.mode !== 'post-stop-files' || post.expected.pid !== probe.pid
+        || post.expected.qaRoot !== expected.qaRoot || post.expected.program !== expected.program
+        || post.expected.packageFullName !== expected.packageFullName
+        || post.expected.outputRoot !== expected.outputRoot || post.expected.startTicks !== probe.startTicks
+        || ![stop.startedAt, stop.rootExitConfirmedAt, stop.completedAt, native.startedAt, native.completedAt,
+          post.startedAt, post.completedAt].every(value => Number.isFinite(Date.parse(value)))
+        || Date.parse(stop.startedAt) < Date.parse(probe.measuredAt)
+        || Date.parse(stop.rootExitConfirmedAt) < Date.parse(stop.startedAt)
+        || Date.parse(native.startedAt) < Date.parse(stop.rootExitConfirmedAt)
+        || Date.parse(native.startedAt) < Date.parse(post.startedAt)
+        || Date.parse(native.completedAt) < Date.parse(native.startedAt)
+        || Date.parse(native.completedAt) > Date.parse(post.completedAt)
+        || Date.parse(post.completedAt) > Date.parse(stop.completedAt)) {
+        throw new Error('Final actual whole-root emptiness after exact app/known-child exit is unproven.')
+      }
+      const known = new Map()
+      for (const observation of [attempt.nativeBefore, ...attempt.nativeCheckpoints.map(row => row.native), attempt.nativeAfter]) {
+        for (const child of observation.result.processes.filter(row => row.pid !== probe.pid)) {
+          known.set(`${child.pid}:${child.startTicks}`, child)
+        }
+      }
+      if (!Array.isArray(stop.childExits) || stop.childExits.length !== known.size
+        || ![...known.values()].every(child => stop.childExits.some(exit => exit.pid === child.pid
+          && exit.startTicks === child.startTicks && exit.exactLifetimeAbsent === true
+          && ['pid-not-present', 'pid-reused-original-lifetime-absent', 'queried-process-exited'].includes(exit.status)
+          && Number.isFinite(Date.parse(exit.observedAt)) && Number.isFinite(Date.parse(exit.completedAt))
+          && Date.parse(exit.observedAt) >= Date.parse(stop.rootExitConfirmedAt)
+          && Date.parse(exit.completedAt) >= Date.parse(exit.observedAt)
+          && Date.parse(exit.completedAt) <= Date.parse(native.startedAt)))) {
+        throw new Error('Known child lifetime exit receipts are missing, ambiguous or later than final native census.')
+      }
     } catch (error) {
       throw new ArtifactVerificationError(`Packaged positive/initial/final owned diagnostic provenance: ${error.message}`)
     }
   }
   if (offline.appPositive.profile !== offline.appPositiveProfile || offline.appNegative.profile !== app.profile
     || offline.appPositive.profile === app.profile
-    || offline.appPositive.startTicks >= offline.appNegative.startTicks
+    || BigInt(offline.appPositive.startTicks) >= BigInt(offline.appNegative.startTicks)
     || !Array.isArray(offline.packagedProbeAttempts) || offline.packagedProbeAttempts.length !== 3
     || offline.appPositive.programSha256 !== app.programSha256 || offline.appNegative.programSha256 !== app.programSha256
     || new Set([offline.appPositive.result.nonce, offline.appNegative.result.nonce, app.result.nonce]).size !== 3
