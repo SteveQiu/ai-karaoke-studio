@@ -1,0 +1,190 @@
+{
+  "schemaVersion": 1,
+  "kind": "Tank independent coherent dual-source diagnostic replay precommit source review",
+  "reviewer": {"identity": "Tank", "role": "independent-release-reviewer", "name": "Tank Reviewer", "email": "tank@squad.local"},
+  "createdAt": "2026-12-10T06:16:48.0721834Z",
+  "verdict": "APPROVE",
+  "status": "passed",
+  "purpose": "owned-temp-diagnostic-only",
+  "sourceCommit": null,
+  "protectedSourceSha256": null,
+  "scope": "Exact coherent eight production/input paths below, plus authentic process inventory. Source approval only for diagnostic replay of unchanged original candidate with fresh collector. No native execution, installed acceptance, full product readiness, promotion, delivery, publication or Store certification.",
+  "baseHead": "4792efc4300ea46621389803e4a5bdd47d937fc1",
+  "sourceApprovalEnvelopeIssued": false,
+  "handoff": {
+    "path": "qa\\ghost-reuse-handoff.json",
+    "sha256": "0fa608527b7a1ef237ef87a0f32648f32744bc21505e087574cd7ac13d620c13",
+    "independentlyMatched": true
+  },
+  "sources": [
+    {
+      "path": ".gitattributes",
+      "bytes": 1362,
+      "sha256": "93745d474648f78e6d0ffc5f487a4acbf528187fa1c3283ae3db51167d392205",
+      "lfBytes": 1362,
+      "lfSha256": "93745d474648f78e6d0ffc5f487a4acbf528187fa1c3283ae3db51167d392205"
+    },
+    {
+      "path": ".github\\workflows\\windows-owned-temp-diagnostic.yml",
+      "bytes": 7290,
+      "sha256": "830ed26b9a2b4a9cd13fd859f5ed08fe7b7f0167568c828957fadc3dd9e657da",
+      "lfBytes": 7290,
+      "lfSha256": "830ed26b9a2b4a9cd13fd859f5ed08fe7b7f0167568c828957fadc3dd9e657da"
+    },
+    {
+      "path": "scripts\\capture-release-ui.mjs",
+      "bytes": 41978,
+      "sha256": "95039d3ca9d5527bb64c3d7ba9fe7f62d4c6ea3eac62912d08f616da6605bd9c",
+      "lfBytes": 41978,
+      "lfSha256": "95039d3ca9d5527bb64c3d7ba9fe7f62d4c6ea3eac62912d08f616da6605bd9c"
+    },
+    {
+      "path": "scripts\\owned-temp-lifecycle.ps1",
+      "bytes": 48956,
+      "sha256": "46d876f3d149f7a8bdf2880255de279f21ca6375eed35a00d2db9965c5705dc8",
+      "lfBytes": 48154,
+      "lfSha256": "9cb840721415c43fe238dd076dd4c751bc5f5bc4aabb5534f73535b60a793aa1"
+    },
+    {
+      "path": "scripts\\release-artifact-verification.mjs",
+      "bytes": 86494,
+      "sha256": "fc8170bd00a62dd6bdbb2a8c55f4f414c67392fc7f7611d6c9071850f0cfa22a",
+      "lfBytes": 86494,
+      "lfSha256": "fc8170bd00a62dd6bdbb2a8c55f4f414c67392fc7f7611d6c9071850f0cfa22a"
+    },
+    {
+      "path": "scripts\\windows-msix-runtime.ps1",
+      "bytes": 132084,
+      "sha256": "60e622951d1135847da99c8edda4c0da44c3849090b973de4d17313c31c805a3",
+      "lfBytes": 130092,
+      "lfSha256": "6b866adcbc3e5b6d2f1d04435a4ada22c2bb3822cb08d44ea0479ef353ebe1de"
+    },
+    {
+      "path": "scripts\\windows-owned-temp-diagnostic.mjs",
+      "bytes": 19498,
+      "sha256": "b7d3f545fd975724f26f99035046d6b1da5f210170e7301ef04cffe1c24776a3",
+      "lfBytes": 19498,
+      "lfSha256": "b7d3f545fd975724f26f99035046d6b1da5f210170e7301ef04cffe1c24776a3"
+    },
+    {
+      "path": "scripts\\extract-owned-diagnostic-candidate.py",
+      "bytes": 9727,
+      "sha256": "ce71fb965f44acee68563ab6752c8b6655981f0695f092420e0f23921aa378ea",
+      "lfBytes": 9543,
+      "lfSha256": "887838db0bed7767db621fb97ce416f863f30958c683562da02f76c14ff586cb"
+    }
+  ],
+  "originalCandidate": {
+    "repository": "SteveQiu/ai-karaoke-studio",
+    "runId": "48466413766",
+    "attempt": 1,
+    "artifactId": "16363703730",
+    "archiveBytes": 2248363425,
+    "archiveSha256": "c36d4a4d0321d8aa0774fa719abdab0b6aae6e24023760c0abe8a56665d99a6b",
+    "sourceCommit": "ab9a32e28f6436a4cb5c696d6798d93bd23918c2",
+    "approvalCommit": "4792efc4300ea46621389803e4a5bdd47d937fc1",
+    "approvalPath": ".squad/approvals/release-1.0.0-full-ghost-run16-ab9a32e2-20261209.json",
+    "identityQualification": "Fixed independently supplied official artifact identity, not downloaded or installed by Tank in this review. Workflow must still fetch and fully verify actual2.248GB before mutation."
+  },
+  "authorityAndFreshness": {
+    "currentCanonicalRegistryUnchanged": true,
+    "originalCreatedAt": "2026-12-10T03:39:08.8691271Z",
+    "originalExpiresAt": "2026-12-11T03:39:08.8691271Z",
+    "actualCurrentTimeFreshness": "PASS",
+    "method": "Executed exact production validateApproval timestamp block using actual new Date(), actual unchanged original envelope and production seven-day maximum. Expiry is earlier and remains controlling. Negative expired/future envelope mutations refused. No substituted historical observation clock or receipt reinterpretation.",
+    "originalApprovalSha256": "b3019fda8e46b60d4ae2de9d6f6be55f6727edac67fae5a4c07af77b8bafcf3a",
+    "notClaimed": "No full original candidate verification on current dirty shared checkout. Full registry/author/committer/trailers/committed blobs/attributes/index/source and original bytes validation still executes from original clean checkout on disposable runner, twice, at actual current time.",
+    "freshCollectorGate": "Clean canonical approval-only main HEAD, current protected inventory, validateApproval expected full/source/head, exact executing workflow blob and genuine registered Tank purpose evidence must all pass before prepare/runtime.",
+    "purposeBinding": "Fresh bound karaoke-release-evidence must additionally contain purpose owned-temp-diagnostic-only, ACTUAL new sourceCommit/protectedSourceSha256 and EXACT originalCandidate object. These supplement existing envelope/schema/registry; no new authority or envelope fields.",
+    "afterExpiry": "Do not dispatch if either real gate expires; no clock override, altered original approval, freshness bypass or receipt relabeling."
+  },
+  "endToEndFindings": [
+    "Dedicated workflow pins genuine windows-2022, read-only contents/actions permissions, original exact approval checkout, Node25.8.1 and immutable action SHAs. No build, re-sign, canonical package command, finalize or publication step. Original package workflow unchanged.",
+    "New diagnostic workflow path is explicitly protected. Existing scripts directory protection covers both new genuine production helpers, including Python. Explicit Python LF attribute is safe input metadata, not ignored QA migration.",
+    "Two separate clean checkouts and fresh npm ci --ignore-scripts verifier-only trees preserve original/fresh source identity. Bootstrap cache is owned ignored rootqa orchestration cache, not a claim of immutable package rebuild dependencies. Original package/lock bytes must equal fresh runtime metadata contract.",
+    "Fixed GitHub API origin checks artifact ID/name/length/expiry/run/head/repository IDs and original run attempt/head/repository/event/workflow/completed state. Runtime failure is deliberately permitted because existing candidate build succeeded; it is not acceptance.",
+    "Artifact response requires one expected302 to exact HTTPS approved Azure result storage, then200 with complete pinned archive byte count and SHA256. Token goes only to fixed api.github.com and is removed from child environment; signed location is not logged. Optional server digest, when present, must equal fixed independently supplied digest; complete archive hash is ALWAYS required.",
+    "Extractor validates bounded entry counts/bytes/ratios/compression/flags/extra metadata, NFC Windows paths/reserved aliases/case and file-directory collisions, unsupported file/link/reparse types, local ancestor containment and regular-file hardlink count. It preflights exact planned output ignore membership/tracked absence, uses exclusive files, reads CRC/length and hashes all bytes, preserves original staging basename and marks extracted files read-only.",
+    "Original production verifier runs from original clean approval/source with actual currentSource/freshness gates, verifies original target/provenance/ASAR/MSIX/artifact hashes and is rerun before runtime. No requireCurrentSource:false, old provenance editing or new collector SHA assigned to original package.",
+    "Authorization receipt records separate original package/source/approval and fresh diagnostic source/approval/aggregate/tool identities. Runtime revalidates fresh source and exact original candidate again, comparing artifacts/provenance. Tool files must be regular singly linked; original ASAR resolution must stay beneath original node_modules.",
+    "Diagnostic mode reuses existing install, activation, online probe, held checkpoints, bounded collectors, Stop-App, known-child exit, separate native final census and uninstall routines. Full remains default. Original root/child/parent creation, effective environment, temporary FILE_ID, HTTP200/stream/hash/IO.close contracts remain unchanged.",
+    "ObserveOnly watchdog is explicitly diagnostic-restricted and rejects mutation targets/profiles. Its planned firewall arrays are empty; shared watchdog still observes exact parent/runner lifetimes/control plane and owns/removes its scheduled task. Full-mode firewall branch still executes. This is not a new network-denial proof.",
+    "Only exact original MSIX CMS signer public certificate, matching original signature/provenance/publisher/fingerprint/thumbprint/validity and absent trust entry, is imported. No private key/signing. Public-only cleanup removes only exact TrustedPeople certificate, confirms absence and never invokes private-key deletion. Failed exact app/collector cleanup blocks package/certificate mutation and success status.",
+    "Full runtime retains original required gates. Diagnostic runtime has distinct kind/status, independentApproval=false and explicit refused-incomplete ownership/product-not-verified. Existing final validator rejects diagnostic kind; ordinary full final native checks remain mandatory.",
+    "All raw diagnostic/error/cleanup receipts upload on always; original candidate ZIP/payload is not reuploaded. No names authorize exclusion, including familiar device namespaces. Unknown/bad/unsupported/empty native outcomes remain unresolved; current-time gates do not become historical proof."
+  ],
+  "parentPidCoupling": {
+    "finding": "Necessary directly coupled fix: original ProcessRow.observedParentPid was internal, so original native JSON could not satisfy previously approved namespace decoder's strict same-snapshot public-field binding.",
+    "change": "Expose already-measured held-rechecked uint as public; no new parent discovery or adoption inference.",
+    "independentProof": "Exact current native here-string reverts byte-for-byte to previously reviewed C# SHA844645c770681d56af6c1f05df9401575b3d8efda6648b395e1b30610f14ab1d by changing this single public modifier back to internal.",
+    "actualSerializationAndNativeOutcome": "UNEXECUTED; public field behavior/source inspected. No DLL loaded or actual native calls on shared host."
+  },
+  "independentValidation": {
+    "passed": 48,
+    "total": 48,
+    "countDefinition": "21 actual-JS/purpose/metadata/current-time/native-coupling/final-kind decisions +11 actual ZIP/extraction decisions +6 actual-PowerShell primitive decisions with inert mocks +10 static parse checks (runtime AST,2Node,Python,YAML,5inlinePS). Not producer40/28/590/8/6 claims and not prior72 controls rerun.",
+    "commands": [
+      "node qa\\tank-reuse-check.mjs",
+      "python -B qa\\tank-reuse-extract.py",
+      "pwsh -NoLogo -NoProfile -File qa\\tank-reuse-primitives.ps1",
+      "node --check scripts\\windows-owned-temp-diagnostic.mjs",
+      "node --check scripts\\release-artifact-verification.mjs",
+      "Python ast.parse for production extractor; YAML parse plus5 inline PowerShell AST parses without execution"
+    ],
+    "positiveAndRefusalCoverage": [
+      "Exact official metadata with failed runtime accepted; altered repository/head/digest/workflow/length/attempt refused.",
+      "Approved storage URL accepted; lookalike/nondefault-port/path escape refused.",
+      "Actual canonical validator wrapper shape supports exact diagnostic purpose; ordinary purpose/wrong aggregate/provenance reassignment refused.",
+      "Actual original current-time freshness passed; expired/future fields refused without changing clock.",
+      "Actual tiny extractor readback/CRC/read-only files/staging basename positive; wrong digest, aliases/collisions/existing stage refused.",
+      "Actual observe-only branch zero firewall calls, target refusal, original full branch still executes firewall read.",
+      "Actual public-only certificate cleanup removes only mocked exact trust/receipt; wrong fingerprint and failed deletion refuse.",
+      "Valid synthetic final report shape passes actual final validator; changing ONLY its kind to diagnostic refuses."
+    ],
+    "reports": [
+      {"path":"qa\\tank-reuse-check.json","bytes":2489,"sha256":"815837a7a09164fd57a5f4c6dcfd3cc037fdb0e0324b02aa0c2f7c944c9ee8fc"},
+      {"path":"qa\\tank-reuse-extract.json","bytes":1320,"sha256":"bb4fce32997ee747e0100c99fed1c71628e6e807a4c31a39c278b632853f76fe"},
+      {"path":"qa\\tank-reuse-primitives.json","bytes":880,"sha256":"bb0bd49b493d6fcda44ea14a17fab8a05999bca6eeed5c400061c9e445fc2835"}
+    ],
+    "ownHarnessCorrection": "First own synthetic extractor fixture mistakenly used26hex staging token; production correctly refused Original staging basename missing. Corrected ONLY own fixture to24hex, preflighted corrected exact paths, reran successfully. No source/artifact defect or healed original evidence.",
+    "unexecuted": [
+      "Official complete candidate download and real metadata/current-time dual-clean-checkout candidate verification.",
+      "Actual certificate trust, Add-AppxPackage, activation, NtQueryObject namespace output, scheduled watchdog and native cleanup.",
+      "Native pending/stall/forced-termination controls blocked previously; no Application Control bypass or claim they ran.",
+      "Product fixture/model/audio-endpoint feasibility and actual paired installed core functions.",
+      "Any packaging, final delivery, publication or Store certification."
+    ]
+  },
+  "evidencePreserved": {
+    "all101OriginalRuntimeBytesHashesMtimesRechecked": true,
+    "runtimeArchive": {"path":"qa\\delivery-1.0.0\\run-48466413766\\runtime.zip","bytes":8676213,"sha256":"a5c53c5c33aef7c7c610bd2037341e57bee83fea5c119b251b302f3427356bf9","crcPass":true},
+    "priorReports": [
+      {"path":".squad\\agents\\tank\\native-run17-owned-temp-diagnostic-verdict-20261209.json","bytes":19704,"sha256":"8ca243443b3e86f1378e6570336ab5a9f798ec8ef1e934f4216f2756338fbcbe"},
+      {"path":".squad\\agents\\tank\\source-review-1.0.0-ghost-run17-namespace-precommit-20261209.json","bytes":17306,"sha256":"197a9db3fedb979580bdba4dd88805fa0ade375d200a54b45e347835c12339f7"}
+    ],
+    "priorReviewRelationship": "Prior namespace source review preserved authentically, not rewritten. This coherent review supersedes its old native/PS exact hashes only for current public DTO/reuse-mode delta; unchanged JS hash and diagnostic non-adoption semantics retained.",
+    "coreProductPlan": {"path":"qa\\tank-product-acceptance-plan-20261209.json","sha256":"70ea69ac3b81aae139be63409bb60f8e493e5820de5425b2b0c3a10f992edd8e","status":"PLAN_READY_NOT_EXECUTED"}
+  },
+  "prospectiveSourceCommitInventory": [
+    ".gitattributes",
+    ".github\\workflows\\windows-owned-temp-diagnostic.yml",
+    "scripts\\capture-release-ui.mjs",
+    "scripts\\owned-temp-lifecycle.ps1",
+    "scripts\\release-artifact-verification.mjs",
+    "scripts\\windows-msix-runtime.ps1",
+    "scripts\\windows-owned-temp-diagnostic.mjs",
+    "scripts\\extract-owned-diagnostic-candidate.py",
+    ".squad\\agents\\tank\\native-run17-owned-temp-diagnostic-verdict-20261209.json",
+    ".squad\\agents\\tank\\source-review-1.0.0-ghost-run17-namespace-precommit-20261209.json",
+    ".squad\\agents\\tank\\source-review-1.0.0-ghost-reuse-precommit-20261209.json"
+  ],
+  "hygiene": {
+    "sourceOrIndexMutationByTank": false,
+    "allExecutableControlsFixturesAndOutputs": "Only exact preflighted ignored/untracked rootqa paths. Synthetic original-root fixture is nested under qa\\tank-reuse-fixture, not real immediate release staging.",
+    "genuineNonexecutableProcessReport": "This sole new Tank process attestation outside qa, untracked and unstaged.",
+    "frameworkException": "One oversized diff response automatically spilled by tool to C:\\Users\\qiuyu\\AppData\\Local\\Temp\\1796882727108-copilot-tool-output-16992-8afdb00d-b64a-4815-a906-10f9c6f0f3f5.txt. Tank did not request/use/access/move/delete that file; subsequent diffs bounded. No QA script/output deliberately created outside rootqa.",
+    "noNativeApisDllLoadsSystemMutations": true,
+    "noNewAgentsExcludedAuthorConsultStageCommitPushDispatch": true
+  },
+  "nextPermittedAction": "Ghost remains eligible. Coordinator may commit EXACT11-path inventory after final physical/hash recheck. Supply actual source SHA; Tank must independently bind canonical blobs/aggregate/full existing gates and issue fresh dedicated diagnostic-purpose approval-only child with exact existing registry/trailers before dispatch. Current precommit review alone does not authorize dispatch. Then one genuine disposable same-candidate diagnostic run; no rebuild solely to learn names. Native names remain measurements, never ownership proof."
+}

@@ -1,0 +1,194 @@
+{
+  "schemaVersion": 1,
+  "kind": "Tank independent exact-source precommit diagnostic namespace review",
+  "reviewer": {
+    "identity": "Tank",
+    "role": "independent-release-reviewer",
+    "name": "Tank Reviewer",
+    "email": "tank@squad.local"
+  },
+  "createdAt": "2026-12-10T05:29:38.3346877Z",
+  "verdict": "APPROVE",
+  "status": "passed",
+  "scope": "Exact three-file Ghost namespace-measurement source ONLY. Diagnostic-only disposable execution remains subject to committed source binding and approved execution route. No namespace exclusion, native/installed acceptance, package provenance reassignment or delivery approval.",
+  "baseHead": "4792efc4300ea46621389803e4a5bdd47d937fc1",
+  "baseApprovedSource": "ab9a32e28f6436a4cb5c696d6798d93bd23918c2",
+  "sourceCommit": null,
+  "officialApprovalEnvelopeIssued": false,
+  "handoff": {
+    "path": "qa\\ghost-run17-handoff.json",
+    "sha256": "7d951ae7e96cd05171437c85935efc180d8275bb97c3721a67e47313a6051cf5",
+    "independentlyMatched": true
+  },
+  "sources": [
+    {
+      "path": "scripts\\owned-temp-lifecycle.ps1",
+      "bytes": 48958,
+      "sha256": "fb0949f781f43bdb3323570adf0b4d35dca785862c5faae56b0ad5c9231c3d67",
+      "lfBytes": 48156,
+      "lfSha256": "d32022bbd758cc4821c13eabb68c84ed843150c653402155bd4a28b68d6f45b2"
+    },
+    {
+      "path": "scripts\\windows-msix-runtime.ps1",
+      "bytes": 124334,
+      "sha256": "47bf80e3c13a861d34a4ead1d9edd2998f771f1047c787876426cbaf1262456c",
+      "lfBytes": 122460,
+      "lfSha256": "c0cc0b7e6877c2733e68a2ecab7d9667ff829577ee060e0aac96ab8408356553"
+    },
+    {
+      "path": "scripts\\capture-release-ui.mjs",
+      "bytes": 41978,
+      "sha256": "95039d3ca9d5527bb64c3d7ba9fe7f62d4c6ea3eac62912d08f616da6605bd9c",
+      "lfBytes": 41978,
+      "lfSha256": "95039d3ca9d5527bb64c3d7ba9fe7f62d4c6ea3eac62912d08f616da6605bd9c"
+    }
+  ],
+  "substantiveFindings": [
+    "Native per-handle namespace observation applies only to held same-snapshot File-type duplicates with UNKNOWN/NO_ERROR, failed full identity and successful generic device type 0x22 observation. Same-access duplication does not close application handles.",
+    "NtQueryObject class 1 is explicitly a native diagnostic proposal; public Win32 documentation only specifies classes 0/2. Neither support nor endpoint meaning has been demonstrated. This is not a public compatibility or Store application-API claim.",
+    "Bounded 16 rows, two calls maximum per row, initial 1024-byte buffer, retry only recognized sizing statuses with strictly larger returned demand <=8192. Full initialized allocation and returned status/ReturnLength are recorded, not zero/error-derived identity.",
+    "x64 UNICODE_STRING decoder checks returned/allocation regions, length/maximum byte alignment and ordering, pointer/header/allocation bounds, strict UTF-16 and embedded NUL. Empty names are recorded but are not positive exclusion evidence.",
+    "Durable nonce/collector/held-owner/handle/API/class/attempt/buffer before receipt precedes native call; after receipt preserves original raw data and status. Native 8-second bound and outer exact-owner 20-second containment remain unchanged. A blocked synchronous call still requires outer containment.",
+    "Unexpected native pending retains BOTH allocations and duplicate until collector teardown. Synchronous failures free only collector-owned allocations/duplicate. Existing unconfirmed collector termination poison, retained owner and Stop-App failure protections are unchanged by exact diff.",
+    "Both actual validators reject classification adoption whenever objectName is nonnull, even on otherwise valid or fabricated complete-device proof. Namespace decoder returns classification unresolved for measured, empty or failed outcomes; malformed measurements remain diagnostic errors.",
+    "Generic class59/5 follow-up calls are deliberately removed from this producer after all42 real run17 calls returned unsupported c0000010; this is a measurement-only change, not a claim those APIs are universally unsupported. Previously proved full FILE_ID/device classifications remain; generic coverage cannot become complete on names.",
+    "Live-parent creation/held chain, original/stream FILE_ID proof, real HTTP200/2262/hash/IO.close, known-child exit, separate final empty file census, scope/lifetime strings, raw retention, native environment checks and final ownership acceptance have not been relaxed. Creator remains UNKNOWN; wholeTreeExitVerified remains unproved.",
+    "No concrete current source safety defect found. Missing native support/endpoint semantics is unexecuted proof, not an author rejection. Ghost remains eligible."
+  ],
+  "officialReferences": [
+    {
+      "url": "https://learn.microsoft.com/en-us/windows/win32/api/winternl/nf-winternl-ntqueryobject",
+      "independentlyRead": true,
+      "constraint": "May change/remove without notice; ReturnLength reports required/actual buffer size; public page specifies ObjectBasicInformation and ObjectTypeInformation, NOT ObjectNameInformation compatibility."
+    },
+    {
+      "url": "https://learn.microsoft.com/en-us/windows/win32/api/ntdef/ns-ntdef-_unicode_string",
+      "constraint": "Lengths in bytes; Length excludes terminator. Existing x64 allocation/layout checks, not arbitrary managed-string claims."
+    }
+  ],
+  "independentValidation": {
+    "passed": 72,
+    "total": 72,
+    "countDefinition": "20 actual-JS adoption +14 actual-JS namespace decisions +20 actual-PowerShell adoption +14 actual-PowerShell namespace decisions +4 static checks. Does NOT include Ghost's claimed590 decisions or count native APIs as executed.",
+    "command": "node qa\\tank-run17-namespace-check.mjs && pwsh -NoLogo -NoProfile -File qa\\tank-run17-namespace-check.ps1",
+    "positives": [
+      "Ordinary matched disk, matching full UNKNOWN identity, distinct full identity, positive NETWORK device still adopted.",
+      "Opaque named-pipe and relative strings measured without adopting ownership.",
+      "One bounded sizing retry and exact8192-byte boundary measured."
+    ],
+    "refusals": [
+      "Raw-name substitution to KsecDD, forged future interval, typed parent coercion and odd maximum rejected.",
+      "Invalid UTF16, pointer inside header, incorrect child-parent creation, unsupported retry rejected.",
+      "Empty/failed measurements never positive; namespace attached to otherwise valid NETWORK proof or fabricated complete counters never adopted.",
+      "Actual failed-caller diagnostic branch remains present; original stdout and parsed diagnostic preserved."
+    ],
+    "javascript": {
+      "path": "qa\\tank-run17-namespace-check.json",
+      "bytes": 4397,
+      "sha256": "73fc062a9f259d4d2cb5cde7014433cbd347f6ab0e94beb17e82e59e301954f5"
+    },
+    "powershell": {
+      "path": "qa\\tank-run17-namespace-ps.json",
+      "bytes": 4549,
+      "sha256": "03dc1746ef40413f3d615bcbb1ef0e348503b8fe56a97f36319129bcb560ce5e"
+    },
+    "static": {
+      "path": "qa\\tank-run17-namespace-static.json",
+      "bytes": 349,
+      "sha256": "7bf0d3c0d277a5db7e4ddad61a5393e5b614194a857c3771ad859a1cd01e316b",
+      "checks": ["Collector AST", "Caller AST", "Node syntax", "Exact40907-prior/45263-current-byte C# static compilation"],
+      "nativeSourceBytes": 45263,
+      "nativeSourceSha256": "844645c770681d56af6c1f05df9401575b3d8efda6648b395e1b30610f14ab1d",
+      "dllBytes": 34304,
+      "dllSha256": "50ce9c43bacc21dc64ab4641af24bc7f5497eef61455607dcc7f954a49194383",
+      "dllLoaded": false
+    },
+    "nativeUnexecuted": [
+      "Actual NtQueryObject class1, returned namespaces and authoritative endpoint semantics.",
+      "Actual new native pending/stall/forced-termination failure controls; prior Application Control blocks remain unexecuted and were not bypassed.",
+      "No original candidate download/install/activation or any native ownership query on shared host."
+    ]
+  },
+  "primaryEvidencePreservation": {
+    "archive": "qa\\delivery-1.0.0\\run-48466413766\\runtime.zip",
+    "bytes": 8676213,
+    "sha256": "a5c53c5c33aef7c7c610bd2037341e57bee83fea5c119b251b302f3427356bf9",
+    "independentArchiveHashAndCrcPass": true,
+    "all101OriginalRestoredByteHashMtimeBindingsRechecked": true,
+    "originalVerdict": {
+      "path": ".squad\\agents\\tank\\native-run17-owned-temp-diagnostic-verdict-20261209.json",
+      "bytes": 19704,
+      "sha256": "8ca243443b3e86f1378e6570336ab5a9f798ec8ef1e934f4216f2756338fbcbe"
+    },
+    "noneHealedOrRewritten": true
+  },
+  "sameCandidateDiagnosticReuse": {
+    "status": "NO_EXISTING_APPROVED_REUSE_ROUTE_FOUND",
+    "originalCandidate": {
+      "artifactId": "16363703730",
+      "runId": "48466413766",
+      "attempt": 1,
+      "archiveBytes": 2248363425,
+      "archiveSha256": "c36d4a4d0321d8aa0774fa719abdab0b6aae6e24023760c0abe8a56665d99a6b",
+      "packageSource": "ab9a32e28f6436a4cb5c696d6798d93bd23918c2",
+      "packageApproval": "4792efc4300ea46621389803e4a5bdd47d937fc1",
+      "identityOrigin": "Coordinator supplied official original artifact identity; Tank did NOT download/verify these2.248GB in this source review.",
+      "acceptance": "CANDIDATE ONLY; no installed/final acceptance."
+    },
+    "whyNotCurrentWorkflow": [
+      ".github\\workflows\\windows-exe-candidate.yml:1-23 exposes approval_commit/path and full|exe, no artifact-reuse mode.",
+      "Same workflow:63-77 binds executing workflow blob to approved target;97-160 always invokes canonical packager and verifies newly produced candidate. No direct dispatch skips build.",
+      "scripts\\release-artifact-verification.mjs:1145-1252 validates candidate against current protected source and original approval. New collector checkout differs from original candidate's protected source. Even requireCurrentSource:false still passes currentSource to validateApproval; it is not an authorized dual-source reuse mechanism.",
+      "scripts\\windows-msix-runtime.ps1:1-11 and147-194 are full runtime collection entry, not a standalone fresh-source-approved diagnostic-reuse authorization gate. Direct invocation with old candidate does not manufacture missing authorization/provenance checks.",
+      "No existing workflow found for names-only diagnostic replay. Do not edit old provenance/approval, simulate GitHub-hosted flags, cherry-pick helpers into original source or call canonical packager with spoofed inputs."
+    ],
+    "minimumReviewedProductionProposal": {
+      "preferredSurfaces": [
+        "Dedicated tracked production diagnostic workflow, e.g. .github\\workflows\\windows-owned-temp-diagnostic.yml. Leave canonical package workflow and target semantics unchanged.",
+        "Existing scripts\\windows-msix-runtime.ps1 explicit diagnostic-only entry/mode reusing existing owned launch/census/transport/Stop-App/cleanup primitives. Avoid copied ownership/cleanup implementation.",
+        "If needed a genuine shared driver for existing runtime primitives; no tracked QA script. All test fixtures/helpers/generated evidence only root qa."
+      ],
+      "authorization": "Not implemented/approved by this report. New workflow and execution entry need independent source review, actual committed-source binding and fresh canonical source approval covering diagnostic-only purpose under existing registry before dispatch. Current dirty source review is NOT dispatch permission.",
+      "requiredSequence": [
+        "Pinned read-only workflow on genuine GitHub-hosted windows-2022, exact canonical repository and explicit source-approval SHA/path. Bind executing workflow blob, all collector/caller scripts and actual tool identities to fresh committed source; no arbitrary script URL/ref execution.",
+        "Fetch exact original official artifact by fixed repository/run/attempt/id; verify metadata origin, complete archive byte count and SHA-256, safe bounded extraction and immutable original candidate structure. Preserve original staging basename/provenance paths. Never assume artifact filename means same bytes.",
+        "Validate original candidate and its original approval/provenance/ASAR/MSIX using original canonical source checkout and production verifier. Respect actual approval freshness and all gates; no clock override, requireCurrentSource bypass or fabricated original approval. Produce durable original-verification receipt.",
+        "Use separate clean canonical checkouts or explicit serial checked-out phases: original package source for candidate verification, fresh approved diagnostic source for collector. Validate each phase independently before use. Preserve two immutable identities in raw report; original packages NEVER acquire new collector source SHA as build provenance.",
+        "Install only unchanged original MSIX needed to reproduce generic handles on disposable Windows; import only exact bound public development certificate as necessary, no re-sign/rebuild. Existing exact program/package/root/lifetime/held-parent constraints and owned profiles remain mandatory.",
+        "Run minimum original positive/baseline checkpoint lifecycle needed to observe those generic handles, with reviewed NtQueryObject collector. Unknown coverage remains false. Record actual name/status/raw bytes and diagnostic parser results before caller refusal. Do not demand or synthesize successful full ownership gate to collect names.",
+        "Exact-owner timeout/termination confirmation, poisoned-owner behavior, bounded raw partial capture, root/known-child exit, actual post-stop census and owned certificate/profile cleanup remain required. Unconfirmed termination blocks subsequent probes/mutations/cleanup claims.",
+        "Write distinct diagnostic-only report kind/status, independentApproval=false and explicit unresolved ownership. Do not emit ordinary observations-complete/acceptance-passed statuses. Current final verifier requires karaoke-msix-runtime-observations and full final denial/checks (release-artifact-verification.mjs:1460-1492); diagnostic kind must remain ineligible.",
+        "Always upload bounded raw diagnostic evidence/cleanup receipts, even on error. No finalize, promotion, signing change, publication or Store action. Success means namespace measurement only, never original pair accepted."
+      ],
+      "cost": "Reuse existing exact candidate; no full20-minute rebuild merely to learn names. Approximately2.248GB original archive download still required unless already verified on authorized disposable host. Download/runtime latency not measured. Bundle actual subsequent ownership repair and required product enforcement before fresh full packaging.",
+      "boundary": "Names are opaque observations. Even \\Device\\NamedPipe, ConDrv, Ksec or other familiar strings do not authorize exclusion by themselves. Actual supported semantics and any future classification implementation require separate review."
+    }
+  },
+  "supplementaryProductPlan": {
+    "path": "qa\\tank-product-acceptance-plan-20261209.json",
+    "bytes": 20853,
+    "sha256": "70ea69ac3b81aae139be63409bb60f8e493e5820de5425b2b0c3a10f992edd8e",
+    "status": "PLAN_READY_NOT_EXECUTED",
+    "headline": "Current exact-source installed library empty; no eligible core import/playback/AI/timed-lyrics/mic proof. Require both installed formats' real flows and bound raw reports; no subjective audio-quality expansion.",
+    "prerequisites": "Owned10-15s speech/music MP3+MP4 fixtures absent; actual Windows capture/render endpoint and privacy environment unverified. Bundled local Demucs174263526B; Whisper q8 weights249036248B per empty cache, common config candidates4389525B; two profile model candidate budgets506851546B. Public metadata only, no weight download or inference on shared host.",
+    "enforcement": "Existing final verifier lacks required product-function receipts. Add reviewed genuine production validation; run local ignored QA directly on capable disposable host without shared automation dependency on ignored runner."
+  },
+  "prospectiveSourceCommitInventory": [
+    "scripts\\owned-temp-lifecycle.ps1",
+    "scripts\\windows-msix-runtime.ps1",
+    "scripts\\capture-release-ui.mjs",
+    ".squad\\agents\\tank\\native-run17-owned-temp-diagnostic-verdict-20261209.json",
+    ".squad\\agents\\tank\\source-review-1.0.0-ghost-run17-namespace-precommit-20261209.json"
+  ],
+  "nextPermittedAction": "Current exact three source paths are diagnostic-source APPROVED; canonical binding/official envelope still require actual committed SHA. Lowest-cost recommendation: eligible Ghost implements minimal explicit dual-source diagnostic-reuse route now, then narrow independent review of that added delta before final inventory/commit/approval and one genuine disposable diagnostic replay. No build yet. Any changed bytes invalidate their current exact binding.",
+  "hygiene": {
+    "allNewExecutableTestsFixturesAndOutputs": "Ignored untracked root qa only; exact paths preflighted before creation.",
+    "onlyNewTrackedEligibleDocument": "This authentic nonexecutable Tank process report, currently untracked and unstaged.",
+    "sourceIndexMutationByTank": false,
+    "stageCommitPushDispatch": false,
+    "noNativeApisOrDllLoading": true,
+    "excludedAuthorsConsulted": false,
+    "newAgents": 0,
+    "preexistingGhostDeltaAndTankNativeVerdictPreserved": true
+  }
+}

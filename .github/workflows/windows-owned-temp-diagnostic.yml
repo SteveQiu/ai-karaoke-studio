@@ -1,0 +1,139 @@
+name: Windows original MSIX namespace diagnostic (NEVER acceptance)
+
+on:
+  workflow_dispatch:
+    inputs:
+      approval_commit:
+        description: Fresh canonical Tank diagnostic-purpose approval-only commit SHA
+        required: true
+        type: string
+      approval_path:
+        description: 'Committed envelope directly under .squad\approvals\'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: windows-owned-temp-diagnostic
+  cancel-in-progress: false
+
+jobs:
+  diagnostic:
+    if: github.repository == 'SteveQiu/ai-karaoke-studio'
+    runs-on: windows-2022
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      APPROVAL_COMMIT: ${{ inputs.approval_commit }}
+      APPROVAL_PATH: ${{ inputs.approval_path }}
+    steps:
+      - name: Validate explicit inputs
+        run: |
+          if ($env:APPROVAL_COMMIT -cnotmatch '\A[0-9a-f]{40}\z' -or
+              $env:APPROVAL_PATH -cnotmatch '\A\.squad\\approvals\\[a-z0-9][a-z0-9._-]*\.json\z' -or
+              $env:APPROVAL_PATH.Contains('..')) { throw 'Explicit canonical approval SHA/path required.' }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: SteveQiu/ai-karaoke-studio
+          ref: ${{ inputs.approval_commit }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Preflight original verification checkout before materialization
+        run: |
+          $p = 'qa\diagnostic-original-source'
+          $ignore = @(git check-ignore -v -- $p)
+          if ($LASTEXITCODE -or $ignore.Count -ne 1 -or ($ignore[0] -split "`t",2)[0] -match ':!') { throw 'Original checkout is not positively ignored.' }
+          $tracked = @(git ls-files -- $p)
+          if ($LASTEXITCODE -or $tracked.Count -or (Test-Path -LiteralPath $p)) { throw 'Original checkout path collision/tracked.' }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: SteveQiu/ai-karaoke-studio
+          ref: 4792efc4300ea46621389803e4a5bdd47d937fc1
+          path: qa\diagnostic-original-source
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '25.8.1'
+          architecture: x64
+          package-manager-cache: false
+      - name: Bind workflow, preserve two clean source checkouts and bootstrap verifiers only
+        env:
+          npm_config_cache: ${{ github.workspace }}\qa\diagnostic-npm-cache
+        run: |
+          $ErrorActionPreference = 'Stop'
+          . .\scripts\release-json.ps1
+          git checkout -B main $env:APPROVAL_COMMIT
+          if ($LASTEXITCODE) { throw 'Cannot bind diagnostic approval branch.' }
+          git -C qa\diagnostic-original-source checkout -B main 4792efc4300ea46621389803e4a5bdd47d937fc1
+          if ($LASTEXITCODE) { throw 'Cannot bind original approval branch.' }
+          $approval = Get-Content -LiteralPath $env:APPROVAL_PATH -Raw | ConvertFrom-ReleaseJson
+          $workflow = '.github/workflows/windows-owned-temp-diagnostic.yml'
+          $reviewed = git rev-parse "$($approval.targetCommit):$workflow"
+          if ($LASTEXITCODE) { throw 'Approved diagnostic workflow absent.' }
+          $executing = git rev-parse "${env:GITHUB_WORKFLOW_SHA}:$workflow"
+          if ($LASTEXITCODE -or $executing -cne $reviewed) { throw 'Executing workflow differs from reviewed source.' }
+          foreach ($p in @('qa\diagnostic-workflow.json', 'qa\diagnostic-npm-cache', 'qa\diagnostic-bootstrap.log',
+              'qa\diagnostic-runtime-entry.log', 'qa\diagnostic-original-source')) {
+            $ignore = @(git check-ignore -v -- $p)
+            if ($LASTEXITCODE -or $ignore.Count -ne 1 -or ($ignore[0] -split "`t",2)[0] -match ':!') { throw 'Unsafe diagnostic path.' }
+            $tracked = @(git ls-files -- $p)
+            if ($LASTEXITCODE -or $tracked.Count) { throw 'Tracked diagnostic path.' }
+          }
+          @{kind='diagnostic-workflow-entry-only'; independentApproval=$false; status='preparing'
+            originalApproval='4792efc4300ea46621389803e4a5bdd47d937fc1'; diagnosticApproval=$env:APPROVAL_COMMIT
+            runId=$env:GITHUB_RUN_ID; runAttempt=$env:GITHUB_RUN_ATTEMPT; at=[DateTime]::UtcNow.ToString('o')} |
+            ConvertTo-Json | Set-Content qa\diagnostic-workflow.json
+          "DIAGNOSTIC_PWSH=$((Get-Process -Id $PID).Path)" >> $env:GITHUB_ENV
+          "DIAGNOSTIC_PYTHON=$((Get-Command python.exe -CommandType Application).Source)" >> $env:GITHUB_ENV
+          "DIAGNOSTIC_GIT=$((Get-Command git.exe -CommandType Application).Source)" >> $env:GITHUB_ENV
+          "DIAGNOSTIC_NPM_COMMAND=$((Get-Command npm).Source)" >> $env:GITHUB_ENV
+          npm ci --ignore-scripts --no-audit --no-fund *> qa\diagnostic-bootstrap.log
+          if ($LASTEXITCODE) { throw 'Diagnostic verifier dependencies failed.' }
+          Push-Location qa\diagnostic-original-source
+          try {
+            npm ci --ignore-scripts --no-audit --no-fund *>> ..\..\qa\diagnostic-bootstrap.log
+            if ($LASTEXITCODE) { throw 'Original canonical verifier dependencies failed.' }
+          } finally { Pop-Location }
+      - name: Download exact official original and verify using original canonical source
+        timeout-minutes: 15
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts\windows-owned-temp-diagnostic.mjs --prepare
+      - name: Collect diagnostic-only unchanged installed MSIX namespace and cleanup receipts
+        timeout-minutes: 20
+        run: |
+          $ErrorActionPreference = 'Stop'
+          . .\scripts\release-json.ps1
+          $binding = Get-Content qa\owned-temp-diagnostic\authorization.json -Raw | ConvertFrom-ReleaseJson
+          $tmp = Join-Path $pwd 'qa\owned-temp-diagnostic\tmp'
+          foreach ($p in @($tmp, "$tmp\appdata", "$tmp\localappdata")) {
+            git check-ignore -v -- $p
+            if ($LASTEXITCODE -or @(git ls-files -- $p).Count) { throw 'Unsafe runtime environment path.' }
+            New-Item -ItemType Directory -Path $p | Out-Null
+          }
+          $env:TEMP = $env:TMP = $tmp
+          $env:APPDATA = "$tmp\appdata"; $env:LOCALAPPDATA = "$tmp\localappdata"
+          & .\scripts\windows-msix-runtime.ps1 -Mode owned-temp-diagnostic -CandidatePath $binding.candidatePath `
+            -RuntimeRoot (Join-Path $pwd 'qa\owned-temp-diagnostic\runtime') *> qa\diagnostic-runtime-entry.log
+      - name: Always retain raw bounded diagnostic/error receipts (NEVER acceptance)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: owned-temp-DIAGNOSTIC-ONLY-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            qa\diagnostic-workflow.json
+            qa\diagnostic-bootstrap.log
+            qa\diagnostic-runtime-entry.log
+            qa\msix-development-certificate.json
+            qa\owned-temp-diagnostic\*.json
+            qa\owned-temp-diagnostic\runtime
+          include-hidden-files: true
+          if-no-files-found: warn
+          compression-level: 0
+          retention-days: 7

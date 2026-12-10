@@ -91,6 +91,8 @@ public static class OwnedTempCensus {
     IntPtr ioStatus, IntPtr info, uint size, int kind);
   [DllImport("ntdll.dll")] static extern int NtQueryInformationFile(IntPtr handle,
     IntPtr ioStatus, IntPtr info, uint size, int kind);
+  [DllImport("ntdll.dll")] static extern int NtQueryObject(IntPtr handle, int kind,
+    IntPtr info, uint size, IntPtr returned);
   [DllImport("kernel32.dll", SetLastError=true)] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
   [DllImport("kernel32.dll")] static extern uint GetProcessId(IntPtr process);
   [DllImport("kernel32.dll")] static extern uint WaitForSingleObject(IntPtr handle, uint milliseconds);
@@ -115,7 +117,7 @@ public static class OwnedTempCensus {
     public List<int> environmentPageReadErrorCodes = new List<int>();
     internal IntPtr handle;
     internal ProcessRow parent;
-    internal uint observedParentPid;
+    public uint observedParentPid;
   }
   public sealed class FileRow {
     public string path, fileId, creationTicks, writeTicks, accessTicks;
@@ -137,6 +139,13 @@ public static class OwnedTempCensus {
     public string identityRaw, identityError, classificationChainValidatedAt,
       deviceCallStatus, deviceIoStatus, deviceReturnedBytes;
     public FileQuery alternateIdentity, standardFile;
+    public List<ObjectNameQuery> objectName;
+  }
+  public sealed class ObjectNameQuery {
+    public int attempt, informationClass=1, bufferBytes;
+    public uint? returnLength;
+    public string startedAt, completedAt, callStatus, bufferAddress, raw, name, error;
+    public bool requestRetained;
   }
   public sealed class FileQuery {
     public int informationClass;
@@ -158,7 +167,7 @@ public static class OwnedTempCensus {
     public ushort fileObjectTypeIndex;
     public bool fileObjectTypeVerified;
     public string handleRows = "exact-failures-matching-files-and-all-unknown-types;other-handles-counted";
-    public string classificationPolicy = "file-id-device-or-directory-v2";
+    public string classificationPolicy = "file-id-device-or-directory-namespace-measurement-v3";
     public bool complete, handleTableScanComplete, fileCensusRechecked, processLifetimesRechecked;
     public string coverage = "incomplete", duplicateOperation = "same-access/options=2/desired-access=0/inherit=false";
     public uint stoppedPid; public string stoppedStartTicks;
@@ -241,6 +250,14 @@ public static class OwnedTempCensus {
   static FileStream QueryLog;
   static string QueryLogPath, QueryNonce, QueryCollector;
   static int QueryLogBytes;
+  static int ObjectNameRows;
+  static void WriteQueryLog(string line) {
+    byte[] bytes=Encoding.UTF8.GetBytes(line);
+    if(QueryLogBytes+bytes.Length>1048576) throw new Exception("Native query diagnostic bound exceeded.");
+    if(QueryLog==null) QueryLog=new FileStream(QueryLogPath,FileMode.CreateNew,FileAccess.Write,FileShare.Read);
+    QueryLog.Write(bytes,0,bytes.Length); QueryLog.Flush(true);
+    QueryLogBytes+=bytes.Length;
+  }
   static void LogFileQuery(HandleRow row, FileQuery query, string phase) {
     string line="owned-temp-file-query-v2\t"+phase+"\t"+DateTime.UtcNow.ToString("o")+"\t"+
       QueryNonce+"\t"+QueryCollector+"\t"+row.pid+"\t"+row.startTicks+"\t"+
@@ -248,11 +265,79 @@ public static class OwnedTempCensus {
       query.informationClass+"\t"+row.beforeChainValidatedAt+"\t"+row.afterChainValidatedAt+"\t"+
       row.classificationChainValidatedAt+"\t"+
       query.callStatus+"\t"+query.ioStatus+"\t"+query.returnedBytes+"\t"+query.raw+"\n";
-    byte[] bytes=Encoding.UTF8.GetBytes(line);
-    if(QueryLogBytes+bytes.Length>1048576) throw new Exception("Native file-query diagnostic bound exceeded.");
-    if(QueryLog==null) QueryLog=new FileStream(QueryLogPath,FileMode.CreateNew,FileAccess.Write,FileShare.Read);
-    QueryLog.Write(bytes,0,bytes.Length); QueryLog.Flush(true);
-    QueryLogBytes+=bytes.Length;
+    WriteQueryLog(line);
+  }
+  static void LogObjectName(HandleRow row, ObjectNameQuery query, string phase) {
+    WriteQueryLog("owned-temp-object-name-v3\t"+phase+"\t"+DateTime.UtcNow.ToString("o")+"\t"+
+      QueryNonce+"\t"+QueryCollector+"\t"+row.pid+"\t"+row.startTicks+"\t"+
+      row.parentPid+"\t"+row.parentStartTicks+"\t"+row.objectTypeIndex+"\t"+row.handleValue+"\t"+
+      "NtQueryObject\t1\t"+query.attempt+"\t"+query.bufferBytes+"\t"+query.bufferAddress+"\t"+
+      row.beforeChainValidatedAt+"\t"+row.afterChainValidatedAt+"\t"+row.classificationChainValidatedAt+"\t"+
+      query.callStatus+"\t"+query.returnLength+"\t"+query.requestRetained+"\t"+query.raw+"\n");
+  }
+  static void DecodeObjectName(ObjectNameQuery query, byte[] raw) {
+    if(!query.returnLength.HasValue || query.returnLength.Value<16 || query.returnLength.Value>query.bufferBytes)
+      throw new Exception("Object name returned length outside allocation.");
+    int length=BitConverter.ToUInt16(raw,0), maximum=BitConverter.ToUInt16(raw,2);
+    ulong pointer=BitConverter.ToUInt64(raw,8), address=Convert.ToUInt64(query.bufferAddress,16);
+    if(length==0 && maximum==0 && pointer==0) { query.name=""; return; }
+    if((length&1)!=0 || (maximum&1)!=0 || length>maximum || address>UInt64.MaxValue-(ulong)query.bufferBytes ||
+        pointer<address+16 || (pointer&1)!=0 || pointer-address>(ulong)query.bufferBytes ||
+        (ulong)maximum>(ulong)query.bufferBytes-(pointer-address) ||
+        pointer-address+(ulong)length>query.returnLength.Value)
+      throw new Exception("Object name UNICODE_STRING pointer/length outside returned allocation.");
+    query.name=new UnicodeEncoding(false,false,true).GetString(raw,(int)(pointer-address),length);
+    if(query.name.IndexOf('\0')>=0) throw new Exception("Object name contains embedded NUL.");
+  }
+  static void MeasureObjectName(IntPtr handle, ProcessRow owner, HandleRow row) {
+    if(++ObjectNameRows>16) throw new Exception("Native object-name row bound exceeded.");
+    row.operation="NtQueryObject(ObjectNameInformation=1)";
+    row.objectName=new List<ObjectNameQuery>();
+    int capacity=1024;
+    for(int attempt=1;attempt<=2;attempt++) {
+      Bound(); ValidateClassificationChain(owner,row);
+      var query=new ObjectNameQuery { attempt=attempt,bufferBytes=capacity };
+      row.objectName.Add(query);
+      IntPtr info=IntPtr.Zero, returned=IntPtr.Zero;
+      try {
+        info=Marshal.AllocHGlobal(capacity); returned=Marshal.AllocHGlobal(4);
+        Marshal.Copy(new byte[capacity],0,info,capacity); Marshal.WriteInt32(returned,0);
+        query.bufferAddress=unchecked((ulong)info.ToInt64()).ToString("x16");
+        query.startedAt=DateTime.UtcNow.ToString("o");
+        // Class1 is a measurement proposal, not an endpoint exclusion contract.
+        // No names, status codes, aliases or object-pointer differences prove absence.
+        LogObjectName(row,query,"before"); Bound();
+        int status=NtQueryObject(handle,1,info,(uint)capacity,returned);
+        if(status==0x103) query.requestRetained=true;
+        query.callStatus=unchecked((uint)status).ToString("x8");
+        query.completedAt=DateTime.UtcNow.ToString("o");
+        if(query.requestRetained) {
+          LogObjectName(row,query,"after");
+          throw new Exception("Unexpected pending object query; both buffers/duplicate retained until collector exit.");
+        }
+        query.returnLength=unchecked((uint)Marshal.ReadInt32(returned));
+        byte[] raw=new byte[capacity]; Marshal.Copy(info,raw,0,capacity);
+        query.raw=BitConverter.ToString(raw).Replace("-","").ToLowerInvariant();
+        if(status==0) {
+          try { DecodeObjectName(query,raw); }
+          catch(Exception error) { query.name=null; query.error=error.Message; }
+        } else query.error="Object namespace query failed; no positive namespace proof.";
+        LogObjectName(row,query,"after");
+        ValidateClassificationChain(owner,row);
+        if(status==0) return;
+        if(attempt==1 && (status==unchecked((int)0xc0000004) ||
+            status==unchecked((int)0xc0000023) || status==unchecked((int)0x80000005)) &&
+            query.returnLength.Value>capacity && query.returnLength.Value<=8192) {
+          capacity=(int)query.returnLength.Value; continue;
+        }
+        return;
+      } finally {
+        if(!query.requestRetained) {
+          if(returned!=IntPtr.Zero) Marshal.FreeHGlobal(returned);
+          if(info!=IntPtr.Zero) Marshal.FreeHGlobal(info);
+        }
+      }
+    }
   }
   static bool QueryFixedFile(IntPtr handle, HandleRow row, FileQuery query) {
     Bound();
@@ -304,7 +389,8 @@ public static class OwnedTempCensus {
   }
   static bool PendingFileQuery(HandleRow row) {
     return (row.alternateIdentity!=null && row.alternateIdentity.requestRetained) ||
-      (row.standardFile!=null && row.standardFile.requestRetained);
+      (row.standardFile!=null && row.standardFile.requestRetained) ||
+      (row.objectName!=null && row.objectName.Exists(q=>q.requestRetained));
   }
   static void ValidateClassificationChain(ProcessRow owner, HandleRow row) {
     try {
@@ -629,24 +715,11 @@ public static class OwnedTempCensus {
                 row.outcome="non-filesystem-device"; result.unknownTypeNonFilesystemDevices++;
               } else {
                 if(row.deviceType!=0x22) continue;
-                row.alternateIdentity=new FileQuery { informationClass=59 };
-                ValidateClassificationChain(owner,row);
-                bool alternate=QueryFixedFile(duplicate,row,row.alternateIdentity);
-                ValidateClassificationChain(owner,row);
-                if(alternate) {
-                  string raw=row.alternateIdentity.raw;
-                  if(raw.Substring(16)==new string('0',32)) continue;
-                  row.fileId=raw; identified=true;
-                } else {
-                  if(row.alternateIdentity.callStatus=="00000000" ||
-                      (row.alternateIdentity.callStatus=="00000103" && row.alternateIdentity.ioStatus=="00000000")) continue;
-                  row.standardFile=new FileQuery { informationClass=5 };
-                  ValidateClassificationChain(owner,row);
-                  bool standard=QueryFixedFile(duplicate,row,row.standardFile);
-                  ValidateClassificationChain(owner,row);
-                  if(!standard || !PositiveDirectory(row.standardFile)) continue;
-                  row.outcome="other-directory"; result.unknownTypeDirectories++;
-                }
+                // Run17 demonstrated both file-information classes unsupported.
+                // Gather new positive namespace data; keep unresolved until its
+                // actual endpoint semantics have independent justification.
+                MeasureObjectName(duplicate,owner,row);
+                continue;
               }
             }
             if(identified) {

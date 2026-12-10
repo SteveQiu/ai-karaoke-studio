@@ -5,6 +5,78 @@ import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { assertQaContainer, assertQaPath } from './release-target-policy.mjs'
 
+export function readOwnedTempObjectNameMeasurement(native, row) {
+  const require = (condition, message) => { if (!condition) throw new Error(`Native namespace measurement: ${message}`) }
+  const uint = value => Number.isInteger(value) && value >= 0 && value <= 4294967295
+  const time = value => typeof value === 'string' && Number.isFinite(Date.parse(value))
+  require(native?.classificationPolicy === 'file-id-device-or-directory-namespace-measurement-v3'
+    && native.fileObjectTypeVerified === true && Number.isInteger(native.fileObjectTypeIndex)
+    && native.fileObjectTypeIndex > 0 && native.fileObjectTypeIndex <= 65535
+    && row?.objectTypeIndex === native.fileObjectTypeIndex && row.fileType === 0
+    && row.win32Error === 0 && row.getFileTypeWin32Error === 0 && row.identityQuerySucceeded === false
+    && row.fileId === null && row.identityRaw === null && Number.isInteger(row.identityWin32Error)
+    && row.identityWin32Error >= -2147483648 && row.identityWin32Error <= 2147483647
+    && typeof row.identityError === 'string' && row.identityError.length > 0
+    && row.alternateIdentity === null && row.standardFile === null && uint(row.deviceCharacteristics)
+    && uint(row.pid) && row.pid > 0 && uint(row.parentPid) && uint(row.observedParentPid)
+    && uint(row.grantedAccess) && uint(row.attributes)
+    && typeof row.handleValue === 'string' && /^[0-9a-f]{1,16}$/.test(row.handleValue)
+    && BigInt(`0x${row.handleValue}`) > 0n && typeof row.startTicks === 'string'
+    && /^[0-9]{1,19}$/.test(row.startTicks) && BigInt(row.startTicks) > 0n
+    && row.deviceType === 0x22 && ['00000000', '00000103'].includes(row.deviceCallStatus)
+    && row.deviceIoStatus === '00000000' && row.deviceReturnedBytes === '8'
+    && row.deviceRequestRetained === false && row.error === null && row.outcome === 'unknown-file-type'
+    && row.operation === 'NtQueryObject(ObjectNameInformation=1)'
+    && Array.isArray(native.processes) && native.processes.some(p =>
+      p.pid === row.pid && p.parentPid === row.parentPid && p.observedParentPid === row.observedParentPid
+      && p.startTicks === row.startTicks)
+    && (row.parentPid === 0 ? row.parentStartTicks === null : native.processes.some(p =>
+      p.pid === row.parentPid && p.startTicks === row.parentStartTicks && typeof p.startTicks === 'string'
+      && /^[0-9]{1,19}$/.test(p.startTicks) && BigInt(p.startTicks) > 0n && BigInt(p.startTicks) < BigInt(row.startTicks))),
+  'same-snapshot held owner/device binding differs')
+  require([native.startedAt, native.completedAt, row.beforeChainValidatedAt, row.afterChainValidatedAt,
+    row.classificationChainValidatedAt].every(time)
+    && Date.parse(row.beforeChainValidatedAt) >= Date.parse(native.startedAt)
+    && Date.parse(row.afterChainValidatedAt) >= Date.parse(row.beforeChainValidatedAt)
+    && Date.parse(row.classificationChainValidatedAt) >= Date.parse(row.afterChainValidatedAt)
+    && Date.parse(row.classificationChainValidatedAt) <= Date.parse(native.completedAt), 'held chain interval differs')
+  require(Array.isArray(row.objectName) && row.objectName.length > 0 && row.objectName.length <= 2, 'attempt bound differs')
+  let capacity = 1024, prior = row.afterChainValidatedAt
+  for (const [i, q] of row.objectName.entries()) {
+    require(q?.attempt === i + 1 && q.informationClass === 1 && q.bufferBytes === capacity && capacity <= 8192
+      && typeof q.bufferAddress === 'string' && /^[0-9a-f]{16}$/.test(q.bufferAddress)
+      && BigInt(`0x${q.bufferAddress}`) > 0n && BigInt(`0x${q.bufferAddress}`) + BigInt(capacity) <= 18446744073709551615n
+      && q.requestRetained === false && typeof q.callStatus === 'string' && /^[0-9a-f]{8}$/.test(q.callStatus)
+      && uint(q.returnLength) && typeof q.raw === 'string' && q.raw.length === capacity * 2 && /^[0-9a-f]+$/.test(q.raw)
+      && time(q.startedAt) && time(q.completedAt) && Date.parse(q.startedAt) >= Date.parse(prior)
+      && Date.parse(q.completedAt) >= Date.parse(q.startedAt)
+      && Date.parse(q.completedAt) <= Date.parse(row.classificationChainValidatedAt), 'attempt type/status/raw/interval differs')
+    if (q.callStatus !== '00000000') {
+      require(q.name === null && typeof q.error === 'string' && q.error.length > 0, 'failed query claims a name')
+      if (i === row.objectName.length - 1) return { status: 'failed', name: null, classification: 'unresolved' }
+      require(['c0000004', 'c0000023', '80000005'].includes(q.callStatus)
+        && q.returnLength > capacity && q.returnLength <= 8192, 'unbounded or unjustified retry')
+      capacity = q.returnLength; prior = q.completedAt; continue
+    }
+    require(i === row.objectName.length - 1 && q.error === null && q.returnLength >= 16
+      && q.returnLength <= capacity, 'success length/error/retry differs')
+    const raw = Buffer.from(q.raw, 'hex')
+    const length = raw.readUInt16LE(0), maximum = raw.readUInt16LE(2), pointer = raw.readBigUInt64LE(8)
+    const address = BigInt(`0x${q.bufferAddress}`)
+    let name = ''
+    if (length !== 0 || maximum !== 0 || pointer !== 0n) {
+      require(length % 2 === 0 && maximum % 2 === 0 && length <= maximum && pointer % 2n === 0n
+        && pointer >= address + 16n && pointer + BigInt(maximum) <= address + BigInt(capacity)
+        && pointer + BigInt(length) <= address + BigInt(q.returnLength), 'UNICODE_STRING pointer/length escapes buffer')
+      const offset = Number(pointer - address)
+      name = new TextDecoder('utf-16le', { fatal: true, ignoreBOM: true }).decode(raw.subarray(offset, offset + length))
+      require(!name.includes('\0'), 'embedded NUL')
+    }
+    require(typeof q.name === 'string' && q.name === name, 'decoded name differs from original UTF16 bytes')
+    return { status: name ? 'measured' : 'empty', name, classification: 'unresolved' }
+  }
+}
+
 export function hasCompleteOwnedTempHandleClassification(native) {
   const uint = value => Number.isSafeInteger(value) && value >= 0 && value <= 4294967295
   const int32 = value => Number.isInteger(value) && value >= -2147483648 && value <= 2147483647
@@ -31,7 +103,7 @@ export function hasCompleteOwnedTempHandleClassification(native) {
   }
   const counters = ['unknownFileTypes', 'resolvedUnknownFileTypes', 'unresolvedUnknownFileTypes',
     'unknownTypeIdentityMatches', 'unknownTypeOtherFiles', 'unknownTypeNonFilesystemDevices', 'unknownTypeDirectories']
-  if (native?.classificationPolicy !== 'file-id-device-or-directory-v2'
+  if (native?.classificationPolicy !== 'file-id-device-or-directory-namespace-measurement-v3'
     || !counters.every(key => uint(native[key]) && native[key] <= 8192)
     || native.unresolvedUnknownFileTypes !== 0 || native.unknownFileTypes !== native.resolvedUnknownFileTypes
     || native.resolvedUnknownFileTypes !== native.unknownTypeIdentityMatches + native.unknownTypeOtherFiles
@@ -44,7 +116,10 @@ export function hasCompleteOwnedTempHandleClassification(native) {
     || unknown.filter(row => row.outcome === 'non-filesystem-device').length !== native.unknownTypeNonFilesystemDevices
     || unknown.filter(row => row.outcome === 'other-directory').length !== native.unknownTypeDirectories) return false
   return native.handles.every(row => {
-    if (!row || row.error !== null || row.deviceRequestRetained !== false || !int32(row.getFileTypeWin32Error)) return false
+    // Namespace observations are diagnostic only until actual endpoint semantics
+    // receive independent justification. A name cannot replace full file identity.
+    if (!row || row.objectName !== null || row.error !== null || row.deviceRequestRetained !== false
+      || !int32(row.getFileTypeWin32Error)) return false
     const matched = identity(row.fileId) && native.files.some(file => file?.fileId === row.fileId)
     const noDeviceQuery = deviceFields.every(key => row[key] === null)
     const noFileQuery = row.alternateIdentity === null && row.standardFile === null
@@ -84,6 +159,11 @@ export function hasCompleteOwnedTempHandleClassification(native) {
 
 export function assertOwnedTempNativeObservation(observation, expected) {
   const native = observation?.result
+  const objectNamespaceMeasurements = (Array.isArray(native?.handles) ? native.handles : [])
+    .filter(row => row?.objectName != null).slice(0, 16).map(row => {
+      try { return { pid: row.pid, handleValue: row.handleValue, ...readOwnedTempObjectNameMeasurement(native, row) } }
+      catch (error) { return { pid: row.pid, handleValue: row.handleValue, status: 'invalid', error: error.message } }
+    })
   const ticks = value => typeof value === 'string' && /^[0-9]{1,20}$/.test(value)
     && BigInt(value) > 0n && BigInt(value) <= 18446744073709551615n
   const processes = native?.processes
@@ -154,7 +234,8 @@ export function assertOwnedTempNativeObservation(observation, expected) {
     || Date.parse(native.completedAt) > Date.parse(observation.completedAt)
     || Date.parse(native.completedAt) < Date.parse(native.startedAt)
     || Date.parse(native.completedAt) - Date.parse(native.startedAt) > 10000) {
-    throw new Error('Native temporary observation is incomplete or differs from the original caller snapshot/raw witness.')
+    throw new Error('Native temporary observation is incomplete or differs from the original caller snapshot/raw witness.',
+      { cause: { objectNamespaceMeasurements } })
   }
   // Returning a structurally bound observation is NOT installed/native ownership
   // acceptance: even an owned open handle does not identify the stream creator.

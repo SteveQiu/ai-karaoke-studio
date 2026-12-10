@@ -1,0 +1,225 @@
+{
+  "schemaVersion": 1,
+  "kind": "independent-primary-native-diagnostic-process-verdict",
+  "reviewer": {"identity": "Tank", "role": "independent-release-reviewer"},
+  "createdAt": "2026-12-10T04:58:17.4218882Z",
+  "scope": "Narrow original run17 native/runtime diagnosis, not source regression review, approval envelope or installed/final acceptance.",
+  "verdict": "V2 RESOLVES TEN/ELEVEN KNOWN DEVICES; ALL THREE GENERIC DEVICES REJECT BOTH NEW FILE QUERIES; INCOMPLETE POSITIVE PROOF, NO NEW SOURCE SAFETY DEFECT DEMONSTRATED",
+  "runId": "48466413766",
+  "runAttempt": 1,
+  "runtimeArtifactId": "16363843295",
+  "jobId": "148879475563",
+  "jobCompletedAt": "2026-12-10T04:03:23Z",
+  "sourceCommit": "ab9a32e28f6436a4cb5c696d6798d93bd23918c2",
+  "sourceApprovalCommit": "4792efc4300ea46621389803e4a5bdd47d937fc1",
+  "sourceApprovalSha256": "b3019fda8e46b60d4ae2de9d6f6be55f6727edac67fae5a4c07af77b8bafcf3a",
+  "sourceProtectedAggregate": "b2b4a5bce42f5d9384764b605c09be9520b928236d9fe7b06c6b6c56700fe06f",
+  "archive": {
+    "path": "qa\\delivery-1.0.0\\run-48466413766\\runtime.zip",
+    "bytes": 8676213,
+    "sha256": "a5c53c5c33aef7c7c610bd2037341e57bee83fea5c119b251b302f3427356bf9",
+    "originalEntries": 101,
+    "independentlyMatchedRestoredEntries": 101,
+    "exactRestoredMembership": true,
+    "method": "Independently rehash complete ZIP against user-supplied official expectation; verify all101 original central-directory entries, CRC/full bytes, safe paths/casefold/type/containment/link checks, full restored byte equality and exact membership. Record every original mtimeNs. No extraction/healing or original mutation."
+  },
+  "primaryReports": [
+    {"path": "qa\\runtime-48466413766-1\\msix\\observations.json", "bytes": 661233, "sha256": "e452e17c4cef11d29f5a382d1237545b62ff70988937d6601c68ae70833480b4"},
+    {"path": "qa\\runtime-48466413766-1\\observations.json", "bytes": 2405693, "sha256": "14836a764b9972d13444900def048355f72856ae309063d606d16220db08d98e"}
+  ],
+  "actualFirstFailure": {
+    "producerLifecyclePhase": "probe-complete",
+    "producerError": "No error reported; optional error field is absent rather than fabricated",
+    "producerCleanup": "destroyed=true, sessionCleared=true, requestDeltaRemoved=true; optional error field absent",
+    "callerPhase": "assertOwnedTempLifecycleMeasurements -> first held baseline -> assertOwnedTempNativeObservation at capture-release-ui.mjs:282/157",
+    "callerExitCode": 1,
+    "callerError": "Native temporary observation is incomplete or differs from the original caller snapshot/raw witness.",
+    "cause": "Every live native DTO reports complete=false, coverage=incomplete, phase=partial-owned-handles. V2 correctly resolves2 NETWORK+4 KSEC+4/5 CRYPT_PROVIDER handles, but3 successfully duplicated generic0x22 handles still lack positive identity/directory proof. Each of the two new queries on each generic returns immediate STATUS_INVALID_DEVICE_REQUEST, not data. This is not transport, timeout, lost diagnostics, live parent/creation mismatch, TEMP/TMP, stream/close or malformed data laundering.",
+    "cascade": "Only initial network-positive-profile packaged attempt ran. Real producer finishes, but caller cannot adopt incomplete native baseline. Downstream MSIX denied/rendered/restart/coexistence/separate-data gates do not run. Finally actually stops exact app/known children and captures final empty native root; Remove and Query Appx process starts are recorded, then retention check fails because its sentinel would only have been created in the never-reached separateDataLocations phase. Missing sentinel is secondary, not evidence that package removal never ran or a reason to synthesize a sentinel/pass.",
+    "actualReadOnlyGuardEvaluation": "On untouched original private result, actual production assertOwnedNetworkDiagnostic PASSED; actual assertOwnedTempLifecycleMeasurements REFUSED with the exact native-incomplete error. No raw fields or complete flags were changed to evaluate later gates."
+  },
+  "exactNativeClassification": {
+    "classificationPolicy": "file-id-device-or-directory-v2",
+    "sameSnapshotFileObjectTypeIndex": 39,
+    "fileObjectTypeVerified": true,
+    "knownDevices": [
+      {"deviceType": 18, "name": "FILE_DEVICE_NETWORK", "rowsEveryPhase": 2, "outcome": "non-filesystem-device"},
+      {"deviceType": 57, "name": "FILE_DEVICE_KSEC", "rowsEveryPhase": 4, "outcome": "non-filesystem-device"},
+      {"deviceType": 63, "name": "FILE_DEVICE_CRYPT_PROVIDER", "rowsEveryPhase": "4;5 at before-resource/stream-held/after-close", "outcome": "non-filesystem-device"}
+    ],
+    "genericRows": [
+      {"pid": 6716, "startTicks": "639324721071134885", "handleValue": "718"},
+      {"pid": 6716, "startTicks": "639324721071134885", "handleValue": "748"},
+      {"pid": 7576, "startTicks": "639324721075022306", "handleValue": "37c"}
+    ],
+    "genericCommon": {
+      "deviceType": 34,
+      "deviceTypeHex": "0x22",
+      "deviceCharacteristics": 131072,
+      "fileType": 0,
+      "getFileTypeWin32Error": 0,
+      "identityQuerySucceeded": false,
+      "identityWin32Error": 1,
+      "fileId": null,
+      "deviceCallStatus": "00000000",
+      "deviceIoStatus": "00000000",
+      "deviceReturnedBytes": "8",
+      "deviceRequestRetained": false,
+      "outcome": "unknown-file-type",
+      "actualDriverOrEndpoint": "UNKNOWN; generic type/characteristics do not identify a component"
+    },
+    "newQueryResults": {
+      "calls": 42,
+      "perClass": 21,
+      "classes": [
+        {"informationClass": 59, "name": "FileIdInformation"},
+        {"informationClass": 5, "name": "FileStandardInformation"}
+      ],
+      "everyCallStatus": "c0000010",
+      "statusName": "STATUS_INVALID_DEVICE_REQUEST",
+      "meaning": "The specified request is not a valid operation for the target device",
+      "everyIoStatus": "00000103",
+      "everyReturnedBytes": "0",
+      "everyRaw24ByteBuffer": "000000000000000000000000000000000000000000000000",
+      "everyRequestRetained": false,
+      "interpretation": "Both classes genuinely executed and returned immediate error. The source initializes IO_STATUS_BLOCK.Status to0x103 and information/data to zero. Because the syscall returned c0000010 rather than STATUS_PENDING, the unchanged0x103 is not an asynchronous completion, outstanding request, timeout or evidence to wait/cancel. Zero bytes and zeroed initialized buffer are not a successful zero FILE_ID or directory data. No positive generic identity or Directory=true exists in this run.",
+      "officialStatusBasis": "https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-smb/6ab6ca20-b404-41fd-b91a-2ed39e3762ea",
+      "officialIoStatusBasis": "https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/ns-wdm-_io_status_block",
+      "officialIoRule": "If a support routine returns STATUS_PENDING, wait for completion and then inspect IO_STATUS_BLOCK; otherwise rely on the returned status rather than IO_STATUS_BLOCK. Independently fetched/read during this diagnosis."
+    },
+    "counts": "unknown13/14, resolved10/11, unresolved3 at all seven phases; unknown identity matches0, other identity files0, directories0. Complete scan/file census/process rechecks true; duplicate/unreadable disk failures0. Existing incomplete-coverage refusal is correct."
+  },
+  "durableQueryDiagnostics": {
+    "files": 7,
+    "bytesEach": 3462,
+    "totalBytes": 24234,
+    "recordsEach": 12,
+    "totalRecords": 84,
+    "matched": "For every one of7 actual collectors, independently decode fileQueryDiagnostic.rawBase64, verify full byte count/hash/no truncation, match original restored/archive log byte-for-byte, parse all12 TSV records, and bind request nonce, collector PID/creation, held owner PID/creation, live parent identity, same-snapshot File index, handle and class. Each of6 per-collector query operations has exact before/after pair; after fields match actual failed DTO status/bytes/raw. Every original file unchanged.",
+    "format": "Tab-delimited UTF8 records, despite .jsonl extension; diagnostic-only, not ownership acceptance.",
+    "sha256ByPhase": {
+      "nativeBefore": "c93f0d8db4c152b03b8f92df5c5f89ebc1371cfd5762dbb04041c9ac92a4ce7e",
+      "baseline": "3f5c50bf3c164b333c2ac1e1ec34341c374a74a9d2ff146575251290955a6e4a",
+      "before-resource": "afaeaefc6a81f99d1e39215240c0c5c4ecb882b533e977303bca2e5e80cadee0",
+      "stream-held": "ee4e3e0ac244b2a32e84066bd73d03add844a7dbbe7474eefec659dc51856d7a",
+      "after-close": "f9d80858cd69f309316dcf571d9c18efd7e409bef6be81e1b184bf70fdd16890",
+      "resources-destroyed": "d04a99b00f3fc8fdd48e7e856fc6e610d4f18296fd85c8e535aea6913e8b193b",
+      "nativeAfter": "6bd837d2b6a7281f27197316c7215f91749e0a835ada250cd6932d7c1987800a"
+    }
+  },
+  "transportAndNativeSafetyObserved": {
+    "liveCollectors": 7,
+    "liveNativeDurations": "Approximately63-94milliseconds; nativeBefore04:01:49.6069018Z through nativeAfter04:01:57.6208295Z across separate processes",
+    "exits": "All7 live collectors plus separate post-stop collector naturally exit0 with exitConfirmed=true, killRequests0 and ownerRetained=false. Original stdout/stderr are complete EOF, untruncated and without capture error; stderr empty.",
+    "actualPendingOrForcedKill": "NOT OBSERVED; new immediate-error cleanup branch executed, pending/stall branches remain unexecuted",
+    "nativeEffectiveEnvironment": "All observed app root/children have exact owned TEMP/TMP, verified process environment, zero page-read fallbacks/errors, and rechecked exact process/parent creation chain.",
+    "creator": "UNKNOWN; contemporaneous handle users do not become creators."
+  },
+  "actualFileAndResourceLifecycle": {
+    "root": {"pid": 6716, "startTicks": "639324721071134885"},
+    "startup": {
+      "basename": "7bd9f622-0f31-43c2-809b-7ab336471483.tmp",
+      "bytes": 0,
+      "fileId": "98145b18345b1894096d0000000002000000000000000000",
+      "currentHandleUser": {"pid": 7640, "startTicks": "639324721076028474", "handleValue": "438"},
+      "creator": "UNKNOWN",
+      "observation": "Same exact immutable metadata/identity in all7 live native censuses. Original private baseline equals after-close/final baseline. Never subtracted to claim a live empty root."
+    },
+    "requestStream": {
+      "basename": "2c16836b-ccd3-4ab8-87ed-e2c1b26e2822.tmp",
+      "fileId": "98145b18345b1894166d0000000009000000000000000000",
+      "bytes": 2262,
+      "nativeCurrentHandleUser": {"pid": 6716, "startTicks": "639324721071134885", "handleValue": "ee8"},
+      "cdpHandle": "1",
+      "httpStatusCode": 200,
+      "streamAndBackingFileSha256": "cb8c56af7fcef970136a8acacba4e16ea32ab6762dbaaddf6909fae9db2c9f5e",
+      "eof": true,
+      "ioCloseStartedAt": "2026-12-10T04:01:53.432Z",
+      "ioCloseCompletedAt": "2026-12-10T04:01:53.432Z",
+      "observed": "Actual renderer/resource success, distinct native2262-byte single-link stream backing file and exact full content hash match while held. Matching IO.close has no error, request delta disappears; own view/session/work teardown succeeds. These successes do not resolve the3 unknown generic handles."
+    },
+    "originalPrivateResponse": {"bytes": 45317, "sha256": "84fc1019895ee315e46a32d17c61c8851d3ac34aefd2b8dca144cb8e8779f05b"},
+    "originalRpcResponse": {"bytes": 58023, "sha256": "ce9a66cc6a6b30a1589cf83251c389f5f5e27e2044af8b44ea6a9f27129bece2"}
+  },
+  "actualStopAndCleanup": {
+    "rootExitConfirmedAt": "2026-12-10T04:01:57.7873900Z",
+    "knownChildExits": [
+      {"pid": 7640, "startTicks": "639324721076028474", "observedAt": "2026-12-10T04:01:57.8144161Z"},
+      {"pid": 7576, "startTicks": "639324721075022306", "observedAt": "2026-12-10T04:01:57.8174072Z"},
+      {"pid": 7768, "startTicks": "639324721075117708", "observedAt": "2026-12-10T04:01:57.8178176Z"},
+      {"pid": 1280, "startTicks": "639324721114326263", "observedAt": "2026-12-10T04:01:57.8181091Z"}
+    ],
+    "childStatus": "All4 exact lifetimes absent, status=pid-not-present; observed set equals union of known native live process identities. Correct positive profile/outputRoot scope, no termination or witness errors, ownerRetained=false.",
+    "wholeTreeExitVerified": false,
+    "postStop": "Actual separately collected correct-scope native root file census complete=true, files=[], coverage=file-census-only-no-handle-or-tree-proof, at04:01:58.4250852Z after root/known-child exit receipts. This does not retroactively complete live handle coverage or establish exhaustive global-tree closure.",
+    "postStopRaw": {"bytes": 1404, "sha256": "122ac1049b3dd9e385b32824e68952f25d9bc69742a6471547fb0cda402573dc"},
+    "watchdog": {"restored": true, "errors": [], "completedAt": "2026-12-10T04:02:33.9084115Z"},
+    "certificateCleanup": "Raw MSIX check developmentCertificateCleanup=measured; no package signing/public-trust or overall installed-acceptance claim follows."
+  },
+  "boundedNextRepair": {
+    "sourceExtensionRequired": true,
+    "classification": "Additional positive measurement capability needed, not a safety rejection or author lockout.",
+    "eligibleOwner": "Ghost",
+    "scope": ["scripts\\owned-temp-lifecycle.ps1", "scripts\\windows-msix-runtime.ps1", "scripts\\capture-release-ui.mjs"],
+    "action": "Do not repeat the same unsupported FileIdInformation59/FileStandardInformation5 queries expecting new data, or reinterpret their errors. Implement a bounded read-only native device/object-namespace identification measurement on only the unresolved positively queried generic0x22 held duplicates, e.g. a carefully bounded NtQueryObject(ObjectNameInformation) proposal. Obtain actual positive endpoint/namespace data before deciding any new non-filesystem classification. It is not approval to accept an unknown name or add a device/error whitelist.",
+    "measurementContract": "Preserve exact current same-snapshot File type and held live owner/parent creation chain around every duplicate/query. Before potentially blocking call, durably record exact request/collector/owner/parent/handle/API/class; retain native return status, required/returned byte count, bounded raw UTF16/buffer data and validated lengths/pointers. Bound retries, total buffer/row/output and total native8-second/outer exact-owned20-second process lifetime. No app-handle close, app-I/O cancel or unbounded name query; preserve pending buffers and exact owner if termination unconfirmed. Keep current before/after raw diagnostics on every failure.",
+    "positiveProofContract": "A new native name/device observation may authorize exclusion only with independently justified positive non-filesystem endpoint/namespace semantics and strict same-query binding in both PS and final JS. Different file/object/open-handle pointers or merely unequal path strings are not full file-identity proof: hardlinks, aliases and provider layers must not create false distinctions. Generic0x22, characteristic flags, unsupported statuses, empty names, zero data or default metadata still refuse. Existing successful full volume64/file128 route remains; do not project to volume32/index64.",
+    "preservedAcceptanceContract": "No positive/ownership/whole-root-final gate is relaxed. Require complete live coverage, actual200/stream/hash/IO.close/own cleanup, native environment/rechecks, exact known-root/child exits and a real final empty census under current approved boundary. Neither final emptiness nor one matching stream user resolves unknown live rows. Creator stays UNKNOWN.",
+    "nextGate": "Independent review of exact new source and inert controls, canonical committed-source binding and a fresh dedicated official FULL source approval before any new disposable run. Actual positive namespace/identity proof is required for subsequent complete native adoption; otherwise unresolved remains refusal with original diagnostics. Shared host performs no native query.",
+    "futureInputs": "6716/7576/718/748/37c are historical run17 identities, never constants to target in a future run; derive fresh exact owners and descriptors."
+  },
+  "reviewedSourceBindingsForRepair": [
+    {
+      "path": "scripts\\owned-temp-lifecycle.ps1",
+      "physicalBytes": 44602,
+      "physicalSha256": "99ee98e91f6175e2fc99de133481ad07a1cbf6609bc233362a43748855be1417",
+      "lfBytes": 43873,
+      "lfSha256": "17653d32c8fcfb5d987639b497057422e7140c503ca3ee6af86eed4cfceb9063"
+    },
+    {
+      "path": "scripts\\windows-msix-runtime.ps1",
+      "physicalBytes": 114991,
+      "physicalSha256": "e058b0153ab5d734189f7eeb0381e89174c5649b51dd0d84913b341dfd32619b",
+      "lfBytes": 113242,
+      "lfSha256": "65729126cebf463738eb2d53c7e8b046304fd0b1ec01bbe80938a52e2bea76bd"
+    },
+    {
+      "path": "scripts\\capture-release-ui.mjs",
+      "physicalBytes": 35507,
+      "physicalSha256": "e0a29e9a724e34158001367743057f2c0953c22171155307ba09021decfc232b",
+      "lfBytes": 35507,
+      "lfSha256": "e0a29e9a724e34158001367743057f2c0953c22171155307ba09021decfc232b"
+    }
+  ],
+  "independentCheck": {
+    "script": "qa\\tank-run17-check.py",
+    "scriptSha256": "c1edbcd6e85a2d7571e9760d934e193225b4bb009fd4d4145710c96cc705377b",
+    "report": "qa\\tank-run17-check.json",
+    "reportBytes": 277712,
+    "reportSha256": "a43316068dde6d29956b41a32bd4a1265cd81bbc0219d31a9562b1c8efa0b6a4",
+    "execution": "python qa\\tank-run17-check.py exited0; complete immutable archive/original101 membership/CRC/path/type checks, all native raw/log/query/counter/stream/exits and actual producer/native guard decisions. No native collector/API execution or source regression suite.",
+    "qaIteration": "First own check reached final report serialization after assertions, then raised KeyError because an optional private cleanup.error field was absent. Fixed only own local serialization to preserve field absence; reran all checks successfully. No input/default/result was altered."
+  },
+  "eligibilityAndLimits": {
+    "newSourceSafetyDefectDemonstrated": false,
+    "sourceArtifactRejected": false,
+    "GhostEligible": true,
+    "excludedAuthorsPreserved": ["Switch", "Neo", "Apoc", "Trinity", "Cypher", "Morpheus", "Dozer", "Link", "Sparks", "Niobe"],
+    "newNativeClasses59And5": "EXECUTED; all42 calls immediate c0000010, no successful file information",
+    "pendingStallForcedTerminationCases": "NOT EXERCISED",
+    "priorElevenSharedHostNativeBodyCases": "UNEXECUTED; Application Control not bypassed",
+    "candidateTransfer": "NOT REQUESTED/PERFORMED; raw runner package binding is not complete local candidate readback",
+    "installedAcceptance": "NOT ISSUED",
+    "finalWorkingPairedExeMsixDelivery": "INCOMPLETE",
+    "publicationSigningTrustStoreCertification": "NOT EVALUATED"
+  },
+  "safetyAndHygiene": {
+    "sourceIndexHistoryMutation": false,
+    "originalEvidenceMutation": false,
+    "nativeCollectorInstallerSystemExecution": false,
+    "stageCommitPushDispatchEnvelope": false,
+    "peerContactOrNesting": false,
+    "localQa": "Only exact preflighted ignored/untracked root qa\\tank-run17-check.py/json created. Genuine nonexecutable process verdict under own Tank directory is authorized process documentation, not executable QA. Initial and handoff index/production diffs empty; tracked-QA scan empty.",
+    "toolOutputException": "One oversized nested metadata inspection auto-spilled23.4KB to C:\\Users\\qiuyu\\AppData\\Local\\Temp\\1796878332365-copilot-tool-output-16992-873956bc-a496-47da-afe3-a31926a914fc.txt. Not accessed, reused, moved or deleted. Subsequent bounded reads used only original root-qa inputs. This framework-created outside-root exception is disclosed, not presented as compliant root placement; no temporary-directory file was manually written."
+  }
+}

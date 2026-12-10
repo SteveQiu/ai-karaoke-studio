@@ -2,6 +2,7 @@ param(
   [string]$CandidatePath,
   [string]$RuntimeRoot,
   [string]$ExeProfile,
+  [ValidateSet('full', 'owned-temp-diagnostic')][string]$Mode = 'full',
   [switch]$CleanupOnly
 )
 $ErrorActionPreference = 'Stop'
@@ -130,24 +131,50 @@ function Clear-DevelopmentCertificate([switch]$RequireReceipt) {
   }
   $record = Get-Content -LiteralPath $receipt -Raw | ConvertFrom-ReleaseJson
   $pkg = Get-Content package.json -Raw | ConvertFrom-ReleaseJson
-  if ($record.kind -cne 'karaoke-disposable-msix-certificate' -or
+  $publicOnly = $record.kind -ceq 'karaoke-disposable-msix-public-certificate'
+  if ((!$publicOnly -and $record.kind -cne 'karaoke-disposable-msix-certificate') -or
       $record.thumbprint -cnotmatch '\A[0-9A-Fa-f]{40}\z' -or
       $record.subject -cne $pkg.build.appx.publisher -or $record.runId -cne $env:GITHUB_RUN_ID -or
       $record.runAttempt -cne $env:GITHUB_RUN_ATTEMPT) { throw 'Unsafe development certificate ownership receipt.' }
-  foreach ($location in 'Cert:\LocalMachine\TrustedPeople', 'Cert:\CurrentUser\My') {
+  $locations = if ($publicOnly) { @('Cert:\LocalMachine\TrustedPeople') } else { @('Cert:\LocalMachine\TrustedPeople', 'Cert:\CurrentUser\My') }
+  $removals = @()
+  foreach ($location in $locations) {
     $path = "$location\$($record.thumbprint)"
     if (Test-Path -LiteralPath $path) {
       $certificate = Get-Item -LiteralPath $path
       if ($certificate.Subject -cne $record.subject) { throw 'Certificate subject ownership changed.' }
+      if ($publicOnly -and ($certificate.HasPrivateKey -or
+          [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($certificate.RawData)).ToLowerInvariant() -cne $record.certificateSha256)) {
+        throw 'Public diagnostic certificate identity changed.'
+      }
       if ($location -ceq 'Cert:\CurrentUser\My') { Remove-Item -LiteralPath $path -DeleteKey }
       else { Remove-Item -LiteralPath $path }
     }
     elseif ($RequireReceipt) { throw 'Expected owned development certificate is missing before cleanup.' }
     if (Test-Path -LiteralPath $path) { throw 'Development certificate cleanup failed.' }
+    $removals += @{path=$path; absentAfter=$true; observedAt=[DateTime]::UtcNow.ToString('o')}
+  }
+  if ($publicOnly -and $evidence) {
+    $evidence.observations.publicCertificateCleanup = @{thumbprint=$record.thumbprint
+      certificateSha256=$record.certificateSha256; removals=$removals; privateKeyDeleted=$false}
   }
   Remove-Item -LiteralPath $receipt
 }
 if ($CleanupOnly) { Clear-DevelopmentCertificate; return }
+$diagnosticOnly = $Mode -ceq 'owned-temp-diagnostic'
+$diagnosticBinding = $null
+if ($diagnosticOnly) {
+  $authorization = node (Join-Path $PSScriptRoot 'windows-owned-temp-diagnostic.mjs') --authorize-runtime
+  if ($LASTEXITCODE -ne 0) { throw 'Fresh diagnostic/original canonical source authorization failed; no installation allowed.' }
+  $diagnosticBinding = $authorization | ConvertFrom-ReleaseJson
+  if ($diagnosticBinding.kind -cne 'dual-source-owned-temp-diagnostic-only' -or
+      $diagnosticBinding.independentApproval -isnot [bool] -or $diagnosticBinding.independentApproval -or
+      [IO.Path]::GetFullPath($CandidatePath) -cne $diagnosticBinding.candidatePath -or
+      [IO.Path]::GetFullPath($RuntimeRoot) -cne (Join-Path $pwd 'qa\owned-temp-diagnostic\runtime')) {
+    throw 'Explicit diagnostic runtime paths differ from authorized dual-source receipt.'
+  }
+  $ExeProfile = Join-Path $pwd 'qa\owned-temp-diagnostic\unused-exe-profile'
+}
 if (!$CandidatePath -or !$RuntimeRoot -or !$ExeProfile) { throw 'Explicit candidate/runtime/EXE profile paths are required.' }
 $CandidatePath = [IO.Path]::GetFullPath($CandidatePath)
 $RuntimeRoot = [IO.Path]::GetFullPath($RuntimeRoot)
@@ -194,6 +221,15 @@ $evidence = [ordered]@{
     'Development certificate is trusted only on this disposable VM; no public trusted-signature or Store-certification claim.')
 }
 $evidence.observations.ownedOutputQaRoot = Join-Path $pwd 'qa'
+if ($diagnosticOnly) {
+  $evidence.kind = 'karaoke-owned-temp-diagnostic-only'
+  $evidence.scope = 'unchanged-original-MSIX-and-fresh-approved-collector;NOT-installed-acceptance'
+  $evidence.status = 'diagnostic-incomplete'
+  $evidence.dualSource = $diagnosticBinding
+  $evidence.ownershipAcceptance = 'unresolved'
+  $evidence.productReadiness = 'not-verified'
+  $evidence.cleanupProcessOwnersCleared = $false
+}
 $evidence.observations.ownedTempAppStops = @()
 $script:ownedTempCollector = $null
 function Measure-Case($Name, [scriptblock]$Body) {
@@ -563,6 +599,10 @@ function Assert-IsolationWatchdog {
 }
 function Assert-Isolation {
   Assert-IsolationWatchdog
+  if ($isolation.observeOnly -ceq $true) {
+    if (!$diagnosticOnly -or $isolation.targets.Count -or $isolation.profiles.Count) { throw 'Diagnostic watchdog has mutation targets.' }
+    return
+  }
   if (@(Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object { $_.Enabled.ToString() -cne 'True' }).Count) {
     throw 'Effective firewall profile is disabled.'
   }
@@ -734,6 +774,122 @@ function Stop-OwnedTempCollector {
     $script:ownedTempCollector = $null
   }
 }
+function Read-OwnedTempObjectNameMeasurement($Native, $Row) {
+  function Test-ObjectNameUInt($Value) {
+    return (($Value -is [int] -or $Value -is [long]) -and $Value -ge 0 -and $Value -le [uint32]::MaxValue)
+  }
+  foreach ($field in @('fileId', 'identityRaw', 'alternateIdentity', 'standardFile', 'error', 'parentStartTicks')) {
+    if (!$Row.PSObject.Properties[$field]) { throw 'Native namespace measurement: missing descriptor field.' }
+  }
+  if ($Native.classificationPolicy -cne 'file-id-device-or-directory-namespace-measurement-v3' -or
+      $Native.fileObjectTypeVerified -isnot [bool] -or !$Native.fileObjectTypeVerified -or
+      !(Test-ObjectNameUInt $Native.fileObjectTypeIndex) -or $Native.fileObjectTypeIndex -le 0 -or
+      $Native.fileObjectTypeIndex -gt 65535 -or !(Test-ObjectNameUInt $Row.objectTypeIndex) -or
+      $Row.objectTypeIndex -cne $Native.fileObjectTypeIndex -or !(Test-ObjectNameUInt $Row.fileType) -or $Row.fileType -cne 0 -or
+      !(Test-ObjectNameUInt $Row.win32Error) -or $Row.win32Error -cne 0 -or
+      !(Test-ObjectNameUInt $Row.getFileTypeWin32Error) -or $Row.getFileTypeWin32Error -cne 0 -or
+      $Row.identityQuerySucceeded -isnot [bool] -or $Row.identityQuerySucceeded -or
+      $null -ne $Row.fileId -or $null -ne $Row.identityRaw -or
+      ($Row.identityWin32Error -isnot [int] -and $Row.identityWin32Error -isnot [long]) -or
+      $Row.identityWin32Error -lt [int]::MinValue -or $Row.identityWin32Error -gt [int]::MaxValue -or
+      $Row.identityError -isnot [string] -or !$Row.identityError.Length -or
+      $null -ne $Row.alternateIdentity -or $null -ne $Row.standardFile -or
+      !(Test-ObjectNameUInt $Row.deviceCharacteristics) -or !(Test-ObjectNameUInt $Row.pid) -or $Row.pid -le 0 -or
+      !(Test-ObjectNameUInt $Row.parentPid) -or !(Test-ObjectNameUInt $Row.observedParentPid) -or
+      !(Test-ObjectNameUInt $Row.grantedAccess) -or !(Test-ObjectNameUInt $Row.attributes) -or
+      $Row.handleValue -isnot [string] -or $Row.handleValue -cnotmatch '\A[0-9a-f]{1,16}\z' -or
+      [Convert]::ToUInt64($Row.handleValue, 16) -eq 0 -or
+      !(Test-ObjectNameUInt $Row.deviceType) -or $Row.deviceType -cne 0x22 -or
+      $Row.deviceCallStatus -isnot [string] -or $Row.deviceCallStatus -cnotin @('00000000', '00000103') -or
+      $Row.deviceIoStatus -isnot [string] -or $Row.deviceIoStatus -cne '00000000' -or $Row.deviceReturnedBytes -isnot [string] -or
+      $Row.deviceReturnedBytes -cne '8' -or $Row.deviceRequestRetained -isnot [bool] -or
+      $Row.deviceRequestRetained -or $null -ne $Row.error -or $Row.outcome -cne 'unknown-file-type' -or
+      $Row.operation -cne 'NtQueryObject(ObjectNameInformation=1)' -or $Row.startTicks -isnot [string] -or
+      $Row.startTicks -cnotmatch '\A[0-9]{1,19}\z' -or [decimal]$Row.startTicks -le 0 -or
+      $Native.processes -isnot [array] -or
+      !@($Native.processes | Where-Object {
+        (Test-ObjectNameUInt $_.pid) -and (Test-ObjectNameUInt $_.parentPid) -and
+        (Test-ObjectNameUInt $_.observedParentPid) -and $_.startTicks -is [string] -and
+        $_.pid -ceq $Row.pid -and $_.parentPid -ceq $Row.parentPid -and
+        $_.observedParentPid -ceq $Row.observedParentPid -and $_.startTicks -ceq $Row.startTicks
+      }).Count) { throw 'Native namespace measurement: same-snapshot held owner/device binding differs.' }
+  if (($Row.parentPid -eq 0 -and $null -ne $Row.parentStartTicks) -or
+      ($Row.parentPid -ne 0 -and ($Row.parentStartTicks -isnot [string] -or !@($Native.processes | Where-Object {
+        (Test-ObjectNameUInt $_.pid) -and $_.pid -ceq $Row.parentPid -and $_.startTicks -ceq $Row.parentStartTicks -and
+        $_.startTicks -is [string] -and $_.startTicks -cmatch '\A[0-9]{1,19}\z' -and
+        [decimal]$_.startTicks -gt 0 -and [decimal]$_.startTicks -lt [decimal]$Row.startTicks
+      }).Count))) { throw 'Native namespace measurement: parent creation binding differs.' }
+  foreach ($value in @($Native.startedAt, $Native.completedAt, $Row.beforeChainValidatedAt,
+      $Row.afterChainValidatedAt, $Row.classificationChainValidatedAt)) {
+    if ($value -isnot [string]) { throw 'Native namespace measurement: interval type differs.' }
+    $null = [DateTimeOffset]::Parse($value)
+  }
+  if ([DateTimeOffset]::Parse($Row.beforeChainValidatedAt) -lt [DateTimeOffset]::Parse($Native.startedAt) -or
+      [DateTimeOffset]::Parse($Row.afterChainValidatedAt) -lt [DateTimeOffset]::Parse($Row.beforeChainValidatedAt) -or
+      [DateTimeOffset]::Parse($Row.classificationChainValidatedAt) -lt [DateTimeOffset]::Parse($Row.afterChainValidatedAt) -or
+      [DateTimeOffset]::Parse($Row.classificationChainValidatedAt) -gt [DateTimeOffset]::Parse($Native.completedAt) -or
+      $Row.objectName -isnot [array] -or !$Row.objectName.Count -or $Row.objectName.Count -gt 2) {
+    throw 'Native namespace measurement: held chain interval/attempt bound differs.'
+  }
+  $capacity = 1024; $prior = [DateTimeOffset]::Parse($Row.afterChainValidatedAt)
+  for ($i = 0; $i -lt $Row.objectName.Count; $i++) {
+    $q = $Row.objectName[$i]
+    if (!$q.PSObject.Properties['name'] -or !$q.PSObject.Properties['error']) {
+      throw 'Native namespace measurement: missing query result field.'
+    }
+    if (!(Test-ObjectNameUInt $q.attempt) -or $q.attempt -cne ($i + 1) -or
+        !(Test-ObjectNameUInt $q.informationClass) -or $q.informationClass -cne 1 -or
+        !(Test-ObjectNameUInt $q.bufferBytes) -or $q.bufferBytes -cne $capacity -or $capacity -gt 8192 -or
+        $q.bufferAddress -isnot [string] -or $q.bufferAddress -cnotmatch '\A[0-9a-f]{16}\z' -or
+        $q.requestRetained -isnot [bool] -or $q.requestRetained -or
+        $q.callStatus -isnot [string] -or $q.callStatus -cnotmatch '\A[0-9a-f]{8}\z' -or
+        !(Test-ObjectNameUInt $q.returnLength) -or $q.raw -isnot [string] -or
+        $q.raw.Length -ne ($capacity * 2) -or $q.raw -cnotmatch '\A[0-9a-f]+\z' -or
+        $q.startedAt -isnot [string] -or $q.completedAt -isnot [string] -or
+        [DateTimeOffset]::Parse($q.startedAt) -lt $prior -or
+        [DateTimeOffset]::Parse($q.completedAt) -lt [DateTimeOffset]::Parse($q.startedAt) -or
+        [DateTimeOffset]::Parse($q.completedAt) -gt [DateTimeOffset]::Parse($Row.classificationChainValidatedAt)) {
+      throw 'Native namespace measurement: attempt type/status/raw/interval differs.'
+    }
+    $address = [Numerics.BigInteger]::Parse("0$($q.bufferAddress)", [Globalization.NumberStyles]::AllowHexSpecifier)
+    if ($address -le 0 -or $address + $capacity -gt [Numerics.BigInteger]::Parse('18446744073709551615')) {
+      throw 'Native namespace measurement: allocation address overflow.'
+    }
+    if ($q.callStatus -cne '00000000') {
+      if ($null -ne $q.name -or $q.error -isnot [string] -or !$q.error.Length) {
+        throw 'Native namespace measurement: failed query claims a name.'
+      }
+      if ($i -eq $Row.objectName.Count - 1) { return @{status='failed'; name=$null; classification='unresolved'} }
+      if ($q.callStatus -cnotin @('c0000004', 'c0000023', '80000005') -or
+          $q.returnLength -le $capacity -or $q.returnLength -gt 8192) {
+        throw 'Native namespace measurement: unbounded or unjustified retry.'
+      }
+      $capacity = $q.returnLength; $prior = [DateTimeOffset]::Parse($q.completedAt); continue
+    }
+    if ($i -ne $Row.objectName.Count - 1 -or $null -ne $q.error -or
+        $q.returnLength -lt 16 -or $q.returnLength -gt $capacity) {
+      throw 'Native namespace measurement: success length/error/retry differs.'
+    }
+    $raw = [byte[]]::new($capacity)
+    for ($j = 0; $j -lt $capacity; $j++) { $raw[$j] = [Convert]::ToByte($q.raw.Substring($j * 2, 2), 16) }
+    $length = [BitConverter]::ToUInt16($raw, 0); $maximum = [BitConverter]::ToUInt16($raw, 2)
+    $pointer = [Numerics.BigInteger][BitConverter]::ToUInt64($raw, 8)
+    $name = ''
+    if ($length -ne 0 -or $maximum -ne 0 -or $pointer -ne 0) {
+      if ($length % 2 -or $maximum % 2 -or $length -gt $maximum -or $pointer % 2 -or
+          $pointer -lt $address + 16 -or $pointer + $maximum -gt $address + $capacity -or
+          $pointer + $length -gt $address + $q.returnLength) {
+        throw 'Native namespace measurement: UNICODE_STRING pointer/length escapes buffer.'
+      }
+      $name = [Text.UnicodeEncoding]::new($false, $false, $true).GetString($raw, [int]($pointer - $address), $length)
+      if ($name.Contains([char]0)) { throw 'Native namespace measurement: embedded NUL.' }
+    }
+    if ($q.name -isnot [string] -or $q.name -cne $name) {
+      throw 'Native namespace measurement: decoded name differs from original UTF16 bytes.'
+    }
+    return @{status=if ($name.Length) {'measured'} else {'empty'}; name=$name; classification='unresolved'}
+  }
+}
 function Test-OwnedTempHandleClassification($Native) {
   function Test-NativeUInt($Value) {
     return (($Value -is [int] -or $Value -is [long]) -and $Value -ge 0 -and $Value -le [uint32]::MaxValue)
@@ -772,7 +928,7 @@ function Test-OwnedTempHandleClassification($Native) {
   }
   $counters = @('unknownFileTypes', 'resolvedUnknownFileTypes', 'unresolvedUnknownFileTypes',
     'unknownTypeIdentityMatches', 'unknownTypeOtherFiles', 'unknownTypeNonFilesystemDevices', 'unknownTypeDirectories')
-  if ($Native.classificationPolicy -cne 'file-id-device-or-directory-v2' -or
+  if ($Native.classificationPolicy -cne 'file-id-device-or-directory-namespace-measurement-v3' -or
       $Native.fileObjectTypeVerified -isnot [bool] -or !$Native.fileObjectTypeVerified -or
       !(Test-NativeUInt $Native.fileObjectTypeIndex) -or
       $Native.fileObjectTypeIndex -le 0 -or $Native.fileObjectTypeIndex -gt 65535) { return $false }
@@ -790,7 +946,8 @@ function Test-OwnedTempHandleClassification($Native) {
       @($unknown | Where-Object outcome -CEQ 'non-filesystem-device').Count -ne $Native.unknownTypeNonFilesystemDevices -or
       @($unknown | Where-Object outcome -CEQ 'other-directory').Count -ne $Native.unknownTypeDirectories) { return $false }
   foreach ($row in $Native.handles) {
-    if ($null -eq $row -or !(Test-NativeUInt $row.objectTypeIndex) -or
+    if ($null -eq $row -or !$row.PSObject.Properties['objectName'] -or $null -ne $row.objectName -or
+        !(Test-NativeUInt $row.objectTypeIndex) -or
         $row.objectTypeIndex -le 0 -or $row.objectTypeIndex -gt 65535 -or
         $row.objectTypeIndex -cne $Native.fileObjectTypeIndex -or
         $null -ne $row.error -or $row.deviceRequestRetained -isnot [bool] -or
@@ -928,6 +1085,14 @@ function Read-OwnedTempObservation($Observation, $Expected) {
           $file.links -ne 1 -or $file.bytes -lt 0) { throw 'Native diagnostic file identity/type differs.' }
     }
     $Observation.diagnosticRequestBound = $true
+    $Observation.objectNamespaceMeasurements = @($native.handles | Where-Object { $null -ne $_.objectName } | Select-Object -First 16 | ForEach-Object {
+      $row = $_
+      try {
+        @{pid=$row.pid; handleValue=$row.handleValue; measurement=(Read-OwnedTempObjectNameMeasurement $native $row)}
+      } catch {
+        @{pid=$row.pid; handleValue=$row.handleValue; error=$_.ToString()}
+      }
+    })
     if ($native.complete -ceq $true) {
       if ($native.fileCensusRechecked -cne $true -or ($postStop -and
           $native.coverage -cne 'file-census-only-no-handle-or-tree-proof')) { throw 'Native file recheck/coverage incomplete.' }
@@ -1140,9 +1305,12 @@ function Probe-PackagedApp {
       foreach ($key in $_.native.Keys) { if ($key -cne 'diagnosticResult') { $native[$key] = $_.native[$key] } }
       @{ state = $_.state; release = $_.release; native = $native }
     })
-    $validation = (@{ result = $rpc.result; attempt = @{ nativeCheckpoints = $validationSamples } } |
-      ConvertTo-Json -Depth 40 -Compress) |
-      node scripts\capture-release-ui.mjs $expected.profile --validate-network-probe ($expected | ConvertTo-Json -Compress) 2>&1
+    $validationInput = @{ result = $rpc.result; attempt = @{ nativeCheckpoints = $validationSamples } } | ConvertTo-Json -Depth 40 -Compress
+    if ($diagnosticOnly) {
+      $validation = $validationInput | node scripts\windows-owned-temp-diagnostic.mjs --validate-diagnostic-probe ($expected | ConvertTo-Json -Compress) 2>&1
+    } else {
+      $validation = $validationInput | node scripts\capture-release-ui.mjs $expected.profile --validate-network-probe ($expected | ConvertTo-Json -Compress) 2>&1
+    }
     $probeExit = $LASTEXITCODE
     $attempt.validationMessages = @($validation | ForEach-Object { $_.ToString() })
   } catch {
@@ -1163,6 +1331,12 @@ function Probe-PackagedApp {
   $attempt.exitCode = $probeExit
   $attempt.nativeAfter = Invoke-OwnedTempCensus $expected
   if ($attempt.nativeAfter.exitConfirmed -cne $true) { throw 'Post-probe collector exit unconfirmed; further probes blocked.' }
+  if ($diagnosticOnly -and ($attempt.nativeBefore.diagnosticRequestBound -cne $true -or
+      $attempt.nativeAfter.diagnosticRequestBound -cne $true -or
+      $attempt.nativeBefore.diagnosticResult.complete -cne $false -or
+      $attempt.nativeAfter.diagnosticResult.complete -cne $false)) {
+    throw 'Diagnostic before/after raw collector binding incomplete; no collection-complete claim.'
+  }
   if ($probeExit -ne 0) { throw 'Exact packaged-app network probe failed/incomplete; owned attempt retained.' }
   if ($app.HasExited -or $app.StartTime.ToUniversalTime().Ticks -ne $appStart -or $app.Path -ine $installedExecutable) {
     throw 'Packaged process changed during owned diagnostic.'
@@ -1286,7 +1460,8 @@ function Remove-AppProbeRules {
   }
   $null = Assert-Isolation
 }
-function Start-Isolation {
+function Start-Isolation([switch]$ObserveOnly) {
+  if ($ObserveOnly -and !$diagnosticOnly) { throw 'Observation-only watchdog is restricted to diagnostic mode.' }
   $prefix = "karaoke-msix-offline-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT-$([Guid]::NewGuid().ToString('N'))"
   $script:isolation = @{ token = $prefix; group = $prefix; task = $prefix; targets = @(); runners = @()
     root = $pwd.Path; parentPid = $PID; parentStartTicks = (Get-Process -Id $PID).StartTime.ToUniversalTime().Ticks
@@ -1295,7 +1470,7 @@ function Start-Isolation {
     log = "$RuntimeRoot\isolation-watchdog.json"; profiles = @()
     diagnostics = "$RuntimeRoot\isolation-diagnostics.jsonl"; watchdogDiagnostics = "$RuntimeRoot\isolation-watchdog-diagnostics.jsonl"
     deadline = [DateTime]::UtcNow.AddMinutes(20).ToString('o')
-    repository = $env:GITHUB_REPOSITORY; runId = $env:GITHUB_RUN_ID }
+    repository = $env:GITHUB_REPOSITORY; runId = $env:GITHUB_RUN_ID; observeOnly = [bool]$ObserveOnly }
   foreach ($path in @($isolation.state, "$($isolation.state).tmp", $isolation.request, $isolation.receipt,
       $isolation.watcher, $isolation.log, "$($isolation.log).tmp", $isolation.diagnostics, $isolation.watchdogDiagnostics)) {
     Assert-QaPath $path
@@ -1304,13 +1479,17 @@ function Start-Isolation {
   $isolation.runners = @(Get-Process | Where-Object { $_.ProcessName -cin @('Runner.Listener', 'Runner.Worker') } |
     ForEach-Object { @{ pid = $_.Id; startTicks = $_.StartTime.ToUniversalTime().Ticks; path = $_.Path } })
   if (!$isolation.runners.Count) { throw 'No exact GitHub runner process inventory.' }
-  $isolation.profiles = @(Get-NetFirewallProfile -PolicyStore PersistentStore | ForEach-Object {
-    @{ name = $_.Name; enabled = $_.Enabled.ToString() }
-  })
-  if ($isolation.profiles.Count -ne 3) { throw 'Incomplete original firewall profile inventory.' }
+  if (!$ObserveOnly) {
+    $isolation.profiles = @(Get-NetFirewallProfile -PolicyStore PersistentStore | ForEach-Object {
+      @{ name = $_.Name; enabled = $_.Enabled.ToString() }
+    })
+    if ($isolation.profiles.Count -ne 3) { throw 'Incomplete original firewall profile inventory.' }
+  }
   $hostPath = Join-Path ([Environment]::GetFolderPath('System')) 'WindowsPowerShell\v1.0\powershell.exe'
-  $isolation.targets += @{ phase = 'install'; program = $hostPath; service = 'Any'; packageIntent = 'omitted'; package = $null }
-  foreach ($serviceName in 'AppXSvc', 'ClipSVC', 'InstallService', 'AppReadiness', 'StateRepository', 'BITS', 'DoSvc', 'wuauserv') {
+  if (!$ObserveOnly) {
+    $isolation.targets += @{ phase = 'install'; program = $hostPath; service = 'Any'; packageIntent = 'omitted'; package = $null }
+  }
+  foreach ($serviceName in $(if (!$ObserveOnly) { @('AppXSvc', 'ClipSVC', 'InstallService', 'AppReadiness', 'StateRepository', 'BITS', 'DoSvc', 'wuauserv') })) {
     $service = Get-CimInstance Win32_Service -Filter "Name='$serviceName'"
     if (!$service -or $service.PathName -notmatch '\A"?([^"]+?\.exe)"?(?:\s|\z)') { throw "Deployment service executable unavailable: $serviceName" }
     $program = [Environment]::ExpandEnvironmentVariables($Matches[1])
@@ -1338,6 +1517,7 @@ function Start-Isolation {
     $fullName = "$($identity.Name)_$($identity.Version)_x64_$([string]$identity.ResourceId)_$publisherId"
     $isolation.expectedFamily = $family; $isolation.expectedFullName = $fullName; $isolation.packageSid = $sid
     $isolation.installLocation = Join-Path $env:ProgramFiles "WindowsApps\$fullName"
+    if (!$ObserveOnly) {
     $executables = @($zip.Entries | Where-Object { $_.FullName.StartsWith('app/', [StringComparison]::Ordinal) -and $_.FullName -match '(?i)\.(exe|com)$' })
     if (!$executables.Count) { throw 'No exact packaged executable targets.' }
     foreach ($entry in $executables) {
@@ -1351,6 +1531,7 @@ function Start-Isolation {
     $isolation.targets += @{ phase = 'app'; program = 'Any'; service = 'Any'; packageIntent = 'sid'; package = $sid }
     $isolation.targets += @{ phase = 'package-contract'; program = $hostPath; service = 'Any'; packageIntent = 'omitted'; package = $null }
     $isolation.targets += @{ phase = 'package-contract'; program = 'Any'; service = 'Any'; packageIntent = 'sid'; package = $sid }
+    }
   } finally { $zip.Dispose() }
   for ($i = 0; $i -lt $isolation.targets.Count; $i++) {
     $target = $isolation.targets[$i]; $target.name = "$prefix-$i"; $target.created = $false
@@ -1499,7 +1680,7 @@ finally {
   if (!(Test-Path -LiteralPath $isolation.state)) { throw 'Separate watchdog did not arm; no firewall mutation allowed.' }
   $watch = Get-Content -LiteralPath $isolation.state -Raw | ConvertFrom-ReleaseJson
   if ($watch.token -cne $isolation.token -or $watch.status -cne 'armed' -or !$watch.pid -or $watch.pid -eq $PID) { throw 'Independent watchdog readiness failed.' }
-  Measure-PackageScopeContract
+  if (!$ObserveOnly) { Measure-PackageScopeContract }
   foreach ($original in $isolation.profiles) {
     if ($original.enabled -cne 'True') { Set-NetFirewallProfile -Profile $original.name -Enabled True }
   }
@@ -1536,6 +1717,42 @@ function Stop-Isolation {
     $evidence.observations.offline.watchdog = $record
     $evidence.observations.offline.endedAt = [DateTime]::UtcNow.ToString('o')
   }
+}
+function Import-DiagnosticCertificate {
+  if (!$diagnosticOnly -or !$diagnosticBinding) { throw 'Public trust import requires authorized diagnostic-only mode.' }
+  $receipt = Join-Path $pwd 'qa\msix-development-certificate.json'
+  Assert-QaPath $receipt
+  if (Test-Path -LiteralPath $receipt) { throw 'Certificate ownership receipt collision.' }
+  $zip = [IO.Compression.ZipFile]::OpenRead($msix)
+  try {
+    $entry = $zip.GetEntry('AppxSignature.p7x')
+    if (!$entry -or $entry.Length -lt 5 -or $entry.Length -gt 1048576) { throw 'Bounded MSIX public signature missing.' }
+    $memory = [IO.MemoryStream]::new()
+    try { $stream = $entry.Open(); try { $stream.CopyTo($memory) } finally { $stream.Dispose() }; $raw = $memory.ToArray() }
+    finally { $memory.Dispose() }
+    if ([Text.Encoding]::ASCII.GetString($raw, 0, 4) -cne 'PKCX') { throw 'MSIX signature header differs.' }
+    Add-Type -AssemblyName System.Security.Cryptography.Pkcs
+    $cms = [Security.Cryptography.Pkcs.SignedCms]::new()
+    $cms.Decode([byte[]]$raw[4..($raw.Length - 1)])
+    $cms.CheckSignature($true)
+    if ($cms.SignerInfos.Count -ne 1) { throw 'Expected one exact original MSIX signer.' }
+    $certificate = $cms.SignerInfos[0].Certificate
+    $signing = $provenance.verification.msixSigning
+    $actual = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($certificate.RawData)).ToLowerInvariant()
+    if ($certificate.HasPrivateKey -or $certificate.Subject -cne $pkg.build.appx.publisher -or
+        $actual -cne $signing.certificateSha256 -or $certificate.Thumbprint.ToLowerInvariant() -cne $signing.certificateThumbprint -or
+        $certificate.NotAfter.ToUniversalTime() -le [DateTime]::UtcNow -or
+        $certificate.NotBefore.ToUniversalTime() -gt [DateTime]::UtcNow) { throw 'Original public development certificate binding/validity differs.' }
+    $location = "Cert:\LocalMachine\TrustedPeople\$($certificate.Thumbprint)"
+    if (Test-Path -LiteralPath $location) { throw 'Pre-existing development trust; ownership ambiguous.' }
+    @{kind='karaoke-disposable-msix-public-certificate'; thumbprint=$certificate.Thumbprint
+      subject=$certificate.Subject; certificateSha256=$actual; runId=$env:GITHUB_RUN_ID
+      runAttempt=$env:GITHUB_RUN_ATTEMPT; originalCandidate=$diagnosticBinding.originalCandidate} |
+      ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $receipt
+    $store = [Security.Cryptography.X509Certificates.X509Store]::new('TrustedPeople', 'LocalMachine')
+    try { $store.Open('ReadWrite'); $store.Add($certificate) } finally { $store.Dispose() }
+    $evidence.observations.publicCertificate = @{thumbprint=$certificate.Thumbprint; sha256=$actual; privateKey=$false}
+  } finally { $zip.Dispose() }
 }
 $isolation = $null; $installed = $null; $app = $null; $appScope = $null
 try {
@@ -1582,6 +1799,11 @@ public static class PackageIdentity {
   }
 }
 '@
+  if ($diagnosticOnly) {
+    $null = Start-Isolation -ObserveOnly
+    $evidence.observations.offline = @{mode='diagnostic-online-no-firewall-mutations'; owner=$isolation.receipt; controlPlane=@()}
+    Import-DiagnosticCertificate
+  }
   Measure-Case 'binding' {
     $recorded = @($provenance.artifacts | Where-Object { [IO.Path]::GetFileName($_.path) -ceq [IO.Path]::GetFileName($msix) })
     if ($provenance.target -cne 'full' -or $provenance.storePackageFormat -cne 'msix' -or
@@ -1598,15 +1820,18 @@ public static class PackageIdentity {
     if ($publicHash -cne $provenance.verification.msixSigning.certificateSha256 -or $public.Subject -cne $pkg.build.appx.publisher) { throw 'Installed development trust differs from signing provenance.' }
   }
   if (@(Invoke-NativeAppx -Operation Query -Value $pkg.build.appx.identityName -AllUsers).Count) { throw 'Pre-existing reserved MSIX registration; ownership is ambiguous.' }
-  $exeState = Automation $exePipe 'status'
-  $exeDiagnostics = Automation $exePipe 'diagnostics'
-  if ($exeState.version -cne $pkg.version -or !$exeState.window.visible -or $exeDiagnostics.path -ine "$ExeProfile\logs") { throw 'EXE counterpart is not running in its isolated profile.' }
-  $evidence.observations.exeStatusBefore = $exeState
+  if (!$diagnosticOnly) {
+    $exeState = Automation $exePipe 'status'
+    $exeDiagnostics = Automation $exePipe 'diagnostics'
+    if ($exeState.version -cne $pkg.version -or !$exeState.window.visible -or $exeDiagnostics.path -ine "$ExeProfile\logs") { throw 'EXE counterpart is not running in its isolated profile.' }
+    $evidence.observations.exeStatusBefore = $exeState
+  }
   $probe = [IO.Pipes.NamedPipeClientStream]::new('.', 'karaoke-studio-control', [IO.Pipes.PipeDirection]::InOut)
   try {
     try { $probe.Connect(100) } catch [TimeoutException] { }
     if ($probe.IsConnected) { throw 'Pre-existing default MSIX automation pipe; ownership is ambiguous.' }
   } finally { $probe.Dispose() }
+  if (!$diagnosticOnly) {
   $evidence.checks.msixOffline = 'failed'
   $address = @(Resolve-DnsName api.github.com -Type A -ErrorAction Stop | Where-Object { $_.IPAddress })[0].IPAddress
   $hostPositive = Probe-InstallHost $address
@@ -1624,6 +1849,7 @@ public static class PackageIdentity {
   $evidence.observations.offline.installHostNegative = $hostNegative
   $evidence.observations.offline.installFilters = @(Assert-Isolation)
   $evidence.observations.offline.controlPlane += Measure-ControlPlane
+  }
   Measure-Case 'msixInstall' {
     Invoke-NativeAppx -Operation Install -Value $msix
     $null = Assert-Isolation
@@ -1655,7 +1881,7 @@ public static class PackageIdentity {
     if (!$payloadCount) { throw 'Installed MSIX payload inventory is empty.' }
     $evidence.observations.payloadFilesMatched = $payloadCount
   }
-  Remove-AppProbeRules
+  if (!$diagnosticOnly) { Remove-AppProbeRules }
   $evidence.observations.offline.appPositiveWindowStartedAt = [DateTime]::UtcNow.ToString('o')
   $offlineProfile = $profile
   try {
@@ -1670,6 +1896,12 @@ public static class PackageIdentity {
     $evidence.observations.offline.appPositiveProfile = $positiveProfile
     Stop-App
   } finally { $profile = $offlineProfile }
+  if ($diagnosticOnly) {
+    $evidence.checks.namespaceDiagnostic = 'measured'
+    $evidence.ownershipAcceptance = 'refused-incomplete'
+    $evidence.observations.profileDisposition = 'owned root-qa evidence retained; app/known children and temporary census checked by Stop-App'
+  }
+  if (!$diagnosticOnly) {
   if (@(Get-ChildItem -LiteralPath $profile -Force).Count) { throw 'Online positive control primed the offline runtime profile.' }
   Add-IsolationRules 'app'
   $evidence.observations.offline.appIsolationStartedAt = [DateTime]::UtcNow.ToString('o')
@@ -1714,18 +1946,22 @@ public static class PackageIdentity {
     Measure-FinalIsolation $address
   }
   $evidence.checks.msixOffline = 'measured'
+  }
 } catch { $evidence.errors += $_.ToString() }
 finally {
   try { Stop-OwnedTempCollector } catch { $evidence.errors += $_.ToString() }
   try { Stop-App } catch { $evidence.errors += $_.ToString() }
+  if ($diagnosticOnly) { $evidence.cleanupProcessOwnersCleared = !$script:app -and !$script:ownedTempCollector }
   try {
     if ($installed) {
       Measure-Case 'msixUninstall' {
         if ($script:app -or $script:ownedTempCollector) { throw 'Unresolved exact process owner; package removal refused.' }
         Invoke-NativeAppx -Operation Remove -Value $installed.PackageFullName
         if (@(Invoke-NativeAppx -Operation Query -Value $pkg.build.appx.identityName).Count) { throw 'MSIX registration remains after uninstall.' }
-        if (!(Automation $exePipe 'status').window.visible) { throw 'MSIX uninstall disturbed EXE counterpart.' }
-        if ((Get-Content -LiteralPath $sentinel -Raw) -cne $token) { throw 'Isolated MSIX user data was not retained.' }
+        if (!$diagnosticOnly) {
+          if (!(Automation $exePipe 'status').window.visible) { throw 'MSIX uninstall disturbed EXE counterpart.' }
+          if ((Get-Content -LiteralPath $sentinel -Raw) -cne $token) { throw 'Isolated MSIX user data was not retained.' }
+        }
       }
     }
   } catch { $evidence.errors += $_.ToString() }
@@ -1734,6 +1970,7 @@ finally {
   } catch { $evidence.errors += $_.ToString() }
   try {
     if ((Get-FileHash $msix).Hash.ToLowerInvariant() -cne $evidence.binding.msixSha256 -or (Get-Item $msix).Length -ne $evidence.binding.msixBytes) { throw 'Candidate MSIX mutated during runtime acceptance.' }
+    if ($diagnosticOnly -and !$evidence.cleanupProcessOwnersCleared) { throw 'Unresolved exact diagnostic owner; certificate mutation refused.' }
     Measure-Case 'developmentCertificateCleanup' { Clear-DevelopmentCertificate -RequireReceipt }
   } catch { $evidence.errors += $_.ToString() }
   $env:KARAOKE_AUTOMATION_PIPE = $exePipe
@@ -1742,8 +1979,14 @@ finally {
   }
   $required = @('binding', 'msixInstall', 'msixRenderedUi', 'msixOffline', 'msixRestartPersistence',
     'msixUninstall', 'exeMsixCoexistence', 'separateDataLocations', 'developmentCertificateCleanup', 'msixIsolationCleanup')
-  if (!$evidence.errors.Count -and !@($required | Where-Object { $evidence.checks[$_] -cne 'measured' }).Count) { $evidence.status = 'observations-complete' }
+  if ($diagnosticOnly) {
+    $required = @('binding', 'msixInstall', 'namespaceDiagnostic', 'msixUninstall', 'developmentCertificateCleanup', 'msixIsolationCleanup')
+    if (!$evidence.errors.Count -and $evidence.cleanupProcessOwnersCleared -and
+        !@($required | Where-Object { $evidence.checks[$_] -cne 'measured' }).Count) { $evidence.status = 'diagnostic-collected-unresolved' }
+  } elseif (!$evidence.errors.Count -and !@($required | Where-Object { $evidence.checks[$_] -cne 'measured' }).Count) { $evidence.status = 'observations-complete' }
   $evidence.completedAt = [DateTime]::UtcNow.ToString('o')
   $evidence | ConvertTo-Json -Depth 30 | Set-Content -LiteralPath $reportPath
 }
-if ($evidence.status -cne 'observations-complete') { throw 'Full MSIX runtime observations failed/incomplete; no paired acceptance.' }
+if ($diagnosticOnly) {
+  if ($evidence.status -cne 'diagnostic-collected-unresolved') { throw 'Diagnostic incomplete; no ownership/product/installed acceptance.' }
+} elseif ($evidence.status -cne 'observations-complete') { throw 'Full MSIX runtime observations failed/incomplete; no paired acceptance.' }
