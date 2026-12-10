@@ -1,0 +1,284 @@
+{
+  "kind": "Tank independent original-evidence diagnostic verdict",
+  "schemaVersion": 1,
+  "reviewer": "Tank",
+  "observedAt": "2026-12-10T07:37:12.6562711Z",
+  "verdict": "DIAGNOSTIC_MEASUREMENT_SUCCEEDED_OWNERSHIP_ACCEPTANCE_STILL_REFUSED",
+  "independentApproval": false,
+  "releaseAcceptance": false,
+  "sourceSafetyRejection": false,
+  "eligibleRepairAuthor": "Sati",
+  "eligibilityReason": "No new concrete Sati implementation defect demonstrated. Incomplete native coverage is deliberately refused, not manufactured into acceptance.",
+  "scope": "Read-only primary analysis of actual hosted-Windows replay. No native calls, collectors, installation, trust/firewall mutations, new build, dispatch, delegation, source/index edit, commit or approval envelope.",
+  "officialExecution": {
+    "repository": "SteveQiu/ai-karaoke-studio",
+    "workflowId": "448013186",
+    "runId": "48494220858",
+    "attempt": 1,
+    "jobId": "148972358586",
+    "head": "e8da253abb8fe0b9cc7f58a4f525d964691f1f3d",
+    "jobConclusion": "success",
+    "completedAt": "2026-12-10T07:20:47Z",
+    "runner": "windows-2022",
+    "originalCandidateDownloadAndVerification": "success",
+    "actualInstalledDiagnosticStep": "success",
+    "rebuiltPackage": false,
+    "runtimeArtifactId": "16375029667",
+    "runtimeArchiveBytes": 3011299,
+    "runtimeArchiveSha256": "4bcff7bfa1e7f928f517a29f380e72e462bfb7d559eff997dec1a707324cdb88",
+    "runtimeArchive": "qa\\delivery-1.0.0\\run-48494220858\\diagnostic.zip",
+    "restoredOriginals": "qa\\diagnostic-48494220858-1",
+    "restoredFileCount": 59,
+    "expandedBytes": 2994519,
+    "independentVerification": "Full ZIP digest/size/CRC, exact 59-member restored membership, every restored byte, and unchanged original mtimes during verification pass. Complete original inventory/hashes/mtimeNs in ignored verification receipt.",
+    "retrievalReceipt": {
+      "path": "qa\\delivery-1.0.0\\run-48494220858\\retrieval.json",
+      "bytes": 451,
+      "sha256": "71236340a0169271209d72b4ffbccd226ba29778aa04efe69546728cecffc7ba"
+    }
+  },
+  "separateSourceIdentities": {
+    "originalCandidate": {
+      "repository": "SteveQiu/ai-karaoke-studio",
+      "runId": "48466413766",
+      "attempt": 1,
+      "artifactId": "16363703730",
+      "archiveBytes": 2248363425,
+      "archiveSha256": "c36d4a4d0321d8aa0774fa719abdab0b6aae6e24023760c0abe8a56665d99a6b",
+      "sourceCommit": "ab9a32e28f6436a4cb5c696d6798d93bd23918c2",
+      "approvalCommit": "4792efc4300ea46621389803e4a5bdd47d937fc1",
+      "approvalPath": ".squad/approvals/release-1.0.0-full-ghost-run16-ab9a32e2-20261209.json"
+    },
+    "originalSourceFiles": 99,
+    "originalSourceAggregate": "b2b4a5bce42f5d9384764b605c09be9520b928236d9fe7b06c6b6c56700fe06f",
+    "originalApprovalSha256": "b3019fda8e46b60d4ae2de9d6f6be55f6727edac67fae5a4c07af77b8bafcf3a",
+    "originalApprovalExpiresAt": "2026-12-11T03:39:08.8691271Z",
+    "originalRunConclusionPreserved": "failure",
+    "originalSafeExtraction": {
+      "archiveBytes": 2248363425,
+      "archiveSha256": "c36d4a4d0321d8aa0774fa719abdab0b6aae6e24023760c0abe8a56665d99a6b",
+      "entries": 576,
+      "expandedBytes": 2248199301,
+      "crcReadback": true,
+      "qualification": "Actual hosted receipt verified and cross-bound to original metadata and fixed identity. Reviewer did not download the 2.2 GB candidate again or independently re-extract it on shared host."
+    },
+    "originalExe": {
+      "bytes": 467290412,
+      "sha256": "ee584b4bbb61df575fc715a35234bae876fd99e1b2a41a99f799d47b78456445"
+    },
+    "originalMsix": {
+      "bytes": 500769138,
+      "sha256": "9b338fc436cc9c724c9b39d40fdfee2ae8d12808b3b37e64797fc4bba85f366c"
+    },
+    "provenanceSha256": "2c6d451172929d3bad7daed6449ed4ae1552ca05b32414c575f23257cae9562a",
+    "freshCollectorSource": "af491421a02c22f8a22e21d9e672b2666b73fcac",
+    "freshApprovalCommit": "e8da253abb8fe0b9cc7f58a4f525d964691f1f3d",
+    "freshApprovalSha256": "badf10ce15aa4c1c840b9bdfff1c563396eaba78578827bf260655d20bbc6bb7",
+    "freshSourceFiles": 102,
+    "freshSourceAggregate": "659c0339aead68d9605920e5596362a081c3b9197b3c3cff5b05843653dc00c3",
+    "purpose": "owned-temp-diagnostic-only",
+    "bindingChecks": [
+      "Runtime dualSource diagnosticSource and originalCandidate exactly equal authorization receipt.",
+      "Three original verification records preserve source/approval/aggregate/artifact/provenance identities.",
+      "Both source aggregates reconstructed from original manifests.",
+      "All 201 manifest entries independently matched actual local canonical committed blobs using read-only git cat-file --batch.",
+      "Official original artifact and attempt metadata bind ID, complete size, original run, attempt and original approval head; original failed conclusion not rewritten.",
+      "Six fresh tool bindings retained. Git is the single actual path C:\\Program Files\\Git\\bin\\git.exe, not concatenated alternatives.",
+      "Earlier canonical approval validation remains distinct from runtime evidence; this verdict grants no new approval and extends no expiry."
+    ],
+    "toolDetails": "Exact six fresh paths/sizes/SHA-256 in original authorization.json and independent verification receipt. Separate native Appx/collector Windows PowerShell path and SHA retained."
+  },
+  "actualNativeResults": {
+    "primary": "qa\\diagnostic-48494220858-1\\owned-temp-diagnostic\\runtime\\observations.json",
+    "status": "diagnostic-collected-unresolved",
+    "ownershipAcceptance": "refused-incomplete",
+    "productReadiness": "not-verified",
+    "topLevelErrors": [],
+    "sixChecks": "binding, msixInstall, namespaceDiagnostic, msixUninstall, msixIsolationCleanup, developmentCertificateCleanup all measured; measured does not mean accepted.",
+    "checkpoints": [
+      {"phase": "nativeBefore", "files": 1, "processes": 4, "unknown": 13, "resolvedNonfilesystem": 10, "unresolved": 3},
+      {"phase": "baseline", "files": 1, "processes": 4, "unknown": 13, "resolvedNonfilesystem": 10, "unresolved": 3},
+      {"phase": "before-resource", "files": 1, "processes": 5, "unknown": 14, "resolvedNonfilesystem": 11, "unresolved": 3},
+      {"phase": "stream-held", "files": 2, "processes": 5, "unknown": 14, "resolvedNonfilesystem": 11, "unresolved": 3},
+      {"phase": "after-close", "files": 1, "processes": 5, "unknown": 14, "resolvedNonfilesystem": 11, "unresolved": 3},
+      {"phase": "resources-destroyed", "files": 1, "processes": 4, "unknown": 13, "resolvedNonfilesystem": 10, "unresolved": 3},
+      {"phase": "nativeAfter", "files": 1, "processes": 4, "unknown": 13, "resolvedNonfilesystem": 10, "unresolved": 3}
+    ],
+    "allSevenCoverage": "incomplete",
+    "fileObjectTypeIndex": 39,
+    "fileObjectTypeVerified": true,
+    "unresolvedHandlesEachSnapshot": [
+      {"pid": 5712, "startTicks": "639324840172139603", "handleValue": "70c", "parentPid": 0, "observedParentPid": 6284},
+      {"pid": 5712, "startTicks": "639324840172139603", "handleValue": "71c", "parentPid": 0, "observedParentPid": 6284},
+      {"pid": 7720, "startTicks": "639324840175052210", "handleValue": "37c", "parentPid": 5712, "parentStartTicks": "639324840172139603"}
+    ],
+    "identicalPerRowMeasurements": {
+      "fileType": 0,
+      "getFileTypeWin32Error": 0,
+      "identityQuerySucceeded": false,
+      "identityWin32Error": 1,
+      "identityErrorMeaning": "ERROR_INVALID_FUNCTION from GetFileInformationByHandleEx(FileIdInfo=18), not successful zero identity and not proof of device class.",
+      "deviceCallStatus": "00000000",
+      "deviceIoStatus": "00000000",
+      "deviceReturnedBytes": "8",
+      "deviceType": 34,
+      "deviceTypeHex": "0x22",
+      "deviceCharacteristics": 131072,
+      "deviceCharacteristicsHex": "0x20000",
+      "objectNameInformationClass": 1,
+      "objectNameCallStatus": "00000000",
+      "objectNameReturnLength": 52,
+      "objectName": "\\Device\\DeviceApi",
+      "objectNameBufferBytes": 1024,
+      "objectNameError": null,
+      "objectNameRequestRetained": false
+    },
+    "rawProof": "Independently decoded all 21 raw x64 UNICODE_STRING buffers, bounded pointer/length/maximum length inside retained raw allocations, and matched exact UTF-16 names. All 21 complete raw queries also exactly match separate durable native diagnostic after records.",
+    "durableNativeQueryLogs": "Seven classification-*.jsonl files contain tab-delimited v3 records, not JSON. Verified exactly 21 before +21 after records, 24 columns, native success/length/retention and exact raw-buffer/owner/handle/address equality to stdout query evidence.",
+    "notExecutedInThisReplay": "alternateIdentity/class59 and standardFile/class5 are null on these rows. Current namespace-measurement branch does not issue them; prior unsupported outcomes must not be presented as fresh measurements.",
+    "transport": "All seven exact-owner collectors naturally exit0 with exit confirmation, empty stderr, EOF/no truncation/no capture errors, diagnostic request binding, killRequests0 and ownerRetained false. Native poststop collector also exit0/confirmed/empty stderr.",
+    "sourceCitations": [
+      "scripts\\owned-temp-lifecycle.ps1:292 MeasureObjectName",
+      "scripts\\owned-temp-lifecycle.ps1:701-733 UNKNOWN identity/device/name path",
+      "scripts\\windows-msix-runtime.ps1:99-122 native Appx lifetime identity and strict success/exit/stderr checks"
+    ]
+  },
+  "whatNamesProveAndDoNotProve": {
+    "positive": "Successful handle-bound name queries establish these observed FILE_OBJECT names are \\Device\\DeviceApi. They provide no verified DeviceApi-specific driver semantics.",
+    "noExemption": [
+      "Do not whitelist DeviceApi name, prefix, generic FILE_DEVICE_UNKNOWN=0x22, failed FileId query, null unissued query fields, or zero identity.",
+      "0x20000 is FILE_DEVICE_ALLOW_APPCONTAINER_TRAVERSAL: a traverse-security characteristic, not nonfilesystem classification.",
+      "Documented direct-device restriction on NtQueryVolumeInformationFile is one-way; unsupported file/volume information is not converse direct-device proof.",
+      "Same numeric handle, PID, name or reported object address across separate exited collectors does not prove same live kernel object.",
+      "A separately opened FILE_OBJECT comparing different does not prove different underlying file or filesystem device."
+    ],
+    "creator": "Baseline zero-byte file creator remains UNKNOWN. No namespace or ownership observation changes that fact."
+  },
+  "actualResourceLifecycle": {
+    "positiveHttpStatus": 200,
+    "resourceSuccess": true,
+    "streamAndFileBytes": 2262,
+    "streamAndFileSha256": "cb8c56af7fcef970136a8acacba4e16ea32ab6762dbaaddf6909fae9db2c9f5e",
+    "eof": true,
+    "readAndClose": "Two IO.read calls then completed IO.close; no unclosed streams.",
+    "streamFileIdentity": "19971fd0b11fd096b9c30000000008000000000000000000",
+    "streamFileOwner": {"pid": 5712, "startTicks": "639324840172139603", "handleValue": "c10"},
+    "baselineFileIdentity": "19971fd0b11fd096aec30000000001000000000000000000",
+    "baselineFileBytes": 0,
+    "baselineFileObservedOwner": {"pid": 6784, "startTicks": "639324840176297407", "handleValue": "41c"},
+    "cleanupFlags": {
+      "destroyed": true,
+      "sessionCleared": true,
+      "requestDeltaRemoved": true,
+      "outputContained": true,
+      "workSettled": true
+    },
+    "entireTempRootEmptyBeforeStop": false,
+    "nativeOwnershipAccepted": false,
+    "interpretation": "Actual HTTP200 is positive-control evidence, not offline blocking. Request delta/content/close succeeds while baseline zero-byte file remains. Full ownership remains refused because three UNKNOWN handles are unresolved."
+  },
+  "cleanup": {
+    "allObservedCleanupChecksCompletedWithoutReportedError": true,
+    "root": {
+      "pid": 5712,
+      "startTicks": "639324840172139603",
+      "rootExitConfirmed": true,
+      "confirmedAt": "2026-12-10T07:20:25.1433591Z"
+    },
+    "witnessedChildLifetimesAbsent": [
+      {"pid": 5264, "startTicks": "639324840208227850"},
+      {"pid": 7720, "startTicks": "639324840175052210"},
+      {"pid": 1288, "startTicks": "639324840175098416"},
+      {"pid": 6784, "startTicks": "639324840176297407"}
+    ],
+    "ownerRetained": false,
+    "terminationErrors": [],
+    "childWitnessErrors": [],
+    "wholeTreeExitVerified": false,
+    "postStopTempFiles": [],
+    "postStopFileCensusRechecked": true,
+    "postStopCoverage": "file-census-only-no-handle-or-tree-proof",
+    "postStopHandleTableScanComplete": false,
+    "postStopProcessLifetimesRechecked": false,
+    "nativeAppx": "Query/install/query/remove/query identities retained. Successful runtime path enforces zero exit, typed successful bound response and empty stderr. Separate per-operation raw responses/exit receipts are not retained, so do not claim independent raw per-operation remeasurement.",
+    "nativeProgram": "C:\\Windows\\system32\\WindowsPowerShell\\v1.0\\powershell.exe",
+    "nativeProgramSha256": "38f4384643b3fa0de714d2367b712c2e0fa1c89e2cfd131ae6b831ad962b1033",
+    "certificate": {
+      "thumbprint": "2786D50B9B0D0EE5DF8933BFDEA400B4461B59C8",
+      "sha256": "2058c9b58ec18921fea70ebff83119b098baefe2dba5a8f76cd20ec8f5f6824b",
+      "privateKey": false,
+      "exactTrustedPeopleEntryAbsentAfter": true,
+      "privateKeyDeleted": false
+    },
+    "watchdog": {
+      "restored": true,
+      "errors": [],
+      "reason": "requested",
+      "isolationState": "finished",
+      "scope": "Observe-only HTTP200 control samples; no firewall/offline-denial acceptance."
+    },
+    "qualification": "Observed bounded cleanup succeeds. No claim of complete process-tree/compiler-subprocess proof, global handle absence, trust-store certification, or accepted release."
+  },
+  "nextNarrowCorrection": {
+    "decision": "No justified new nonfilesystem whitelist follows from current data. Do not spend another run repeating name queries.",
+    "lowestCostPositiveMeasurement": "Reviewed diagnostic-only held-baseline kernel-object identity measurement, reusing same original package and existing genuine disposable replay route.",
+    "requiredMechanism": [
+      "Before resource request, an exact-owner bounded broker duplicates and keeps live only baseline unresolved UNKNOWN handles, with held root/parent chain and creation-time proof. Record own broker identity and every retained handle.",
+      "At every existing checkpoint, duplicate current candidate under same held-chain rules, call documented CompareObjectHandles against still-live baseline duplicates, and retain typed raw TRUE/FALSE/error evidence bound to snapshot/owner/lifetime/handle.",
+      "Only TRUE proves same preexisting kernel object. Type this as baseline-object identity, never nonfilesystem device, file identity, stream attribution or creator proof.",
+      "FALSE, missing/closed baseline, stale owner, newly appearing object, unsupported API, errors or incomplete scan remain unresolved. Never use separately opened DeviceApi handles or FALSE as underlying-file distinction.",
+      "Release every own held duplicate before final poststop empty-root census; record exact-owner broker shutdown/exit/transport and failed-termination retention. Pinning FILE_OBJECTs can affect cleanup/lifetime: expose observer effect and do not claim an uninstrumented lifetime.",
+      "Any adoption needs independent review of typed counter/coverage semantics in both PowerShell and JavaScript. If mandatory gate requires actual nonfilesystem identity rather than proven preexisting object, this baseline proof cannot substitute; retain refusal pending authoritative handle-bound device/file-object evidence."
+    ],
+    "minimumReviewSurfaces": [
+      "scripts\\owned-temp-lifecycle.ps1: held baseline broker, chain/handle comparison, bounded native lifetime and raw evidence",
+      "scripts\\windows-msix-runtime.ps1: broker owner lifecycle, checkpoint binding, shutdown/error retention and final census",
+      "scripts\\capture-release-ui.mjs and scripts\\release-artifact-verification.mjs: any new typed baseline classification/counters and strict same-snapshot adoption",
+      "Any additionally required diagnostic driver/workflow/protocol changes must enter exact reviewed inventory; no hidden helper or bypass."
+    ],
+    "preservedGates": "Keep full FileId128+volume64 matching, native environment/process-parent held-chain checks, device/query statuses, malformed-buffer/pending lifetime/deadline guards, complete coverage/refusal, all HTTP200/2262-byte/hash/IO.close checks, root/witnessed-child exit and final empty census. Preserve UNKNOWN baseline creator, original source provenance, original expiry and diagnostic-purpose ineligibility.",
+    "executionBoundary": "No new build needed merely to measure collector-side identity if original app contract remains unchanged. Fresh source review/canonical purpose approval and actual current-time original/fresh gates required before another genuine disposable replay. No package acceptance or new package provenance follows from collector revision.",
+    "notAuthorizedByThisReport": "Source edits, approval, dispatch, packaging, native execution or acceptance."
+  },
+  "officialSemanticReferences": [
+    {
+      "url": "https://learn.microsoft.com/en-us/windows/win32/api/handleapi/nf-handleapi-compareobjecthandles",
+      "verifiedMeaning": "TRUE proves same underlying kernel object; no specific object access rights required. Windows10/Server2016 and later."
+    },
+    {
+      "url": "https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/nf-ntifs-ntqueryvolumeinformationfile",
+      "verifiedMeaning": "Operates on file/directory/storage device/volume. Direct device open permits only FileFsDeviceInformation; does not make failure of other classes positive proof."
+    },
+    {
+      "url": "https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-fscc/616b66d5-b335-4e1c-8f87-b4a55e8d3e4a",
+      "verifiedMeaning": "FILE_DEVICE_ALLOW_APPCONTAINER_TRAVERSAL=0x00020000 concerns traverse-access security. Not filesystem exclusion."
+    }
+  ],
+  "unchangedPotentialRepairInputHashes": [
+    {"path": "scripts\\owned-temp-lifecycle.ps1", "physicalBytes": 48956, "physicalSha256": "46d876f3d149f7a8bdf2880255de279f21ca6375eed35a00d2db9965c5705dc8", "lfBytes": 48154, "lfSha256": "9cb840721415c43fe238dd076dd4c751bc5f5bc4aabb5534f73535b60a793aa1"},
+    {"path": "scripts\\windows-msix-runtime.ps1", "physicalBytes": 132084, "physicalSha256": "60e622951d1135847da99c8edda4c0da44c3849090b973de4d17313c31c805a3", "lfBytes": 130092, "lfSha256": "6b866adcbc3e5b6d2f1d04435a4ada22c2bb3822cb08d44ea0479ef353ebe1de"},
+    {"path": "scripts\\capture-release-ui.mjs", "physicalBytes": 41978, "physicalSha256": "95039d3ca9d5527bb64c3d7ba9fe7f62d4c6ea3eac62912d08f616da6605bd9c", "lfBytes": 41978, "lfSha256": "95039d3ca9d5527bb64c3d7ba9fe7f62d4c6ea3eac62912d08f616da6605bd9c"},
+    {"path": "scripts\\release-artifact-verification.mjs", "physicalBytes": 86494, "physicalSha256": "fc8170bd00a62dd6bdbb2a8c55f4f414c67392fc7f7611d6c9071850f0cfa22a", "lfBytes": 86494, "lfSha256": "fc8170bd00a62dd6bdbb2a8c55f4f414c67392fc7f7611d6c9071850f0cfa22a"}
+  ],
+  "localVerification": {
+    "command": "python -B qa\\tank-replay-48494220858-check.py",
+    "result": "PASS",
+    "helper": {"path": "qa\\tank-replay-48494220858-check.py", "bytes": 13312, "sha256": "1db7320b4436c65046d1c5cc9df7317f53e76ee6273e893de78eb6d050e30150"},
+    "receipt": {"path": "qa\\tank-replay-48494220858-check.json", "bytes": 242190, "sha256": "96a05c75b4ff4a1c9ac2218eb70fe5c28e9145dacba74bec2ae1ec9a2e168308"},
+    "ownHarnessCorrections": "Normalized singleton ownedTempAppStops array after initial TypeError; recognized classification-*.jsonl contents as TSV after exploratory ConvertFrom-Json failed. Corrected only own QA interpretation, never source or originals. Final native-buffer/TSV comparisons and complete verification pass.",
+    "qaPlacement": "Both exact own QA paths preflighted/final-checked ignored by .gitignore:34 *[qQ][aA]* and absent from index. This file is genuine nonexecutable Tank process evidence, not a QA executable/fixture.",
+    "frameworkOutputExceptions": [
+      "C:\\Users\\qiuyu\\AppData\\Local\\Temp\\1796887446725-copilot-tool-output-16992-b96bf4d3-a4f7-4b47-a78e-bb7d40500239.txt",
+      "C:\\Users\\qiuyu\\AppData\\Local\\Temp\\1796887827290-copilot-tool-output-16992-3a09ed51-1e77-41dc-919d-42a3e35b8948.txt"
+    ],
+    "frameworkExceptionHandling": "Tool infrastructure automatically spilled oversized read output outside repository; agent did not request writes there and did not access, reuse, move or delete those paths. Subsequent reads strictly bounded."
+  },
+  "remainingAcceptance": {
+    "pairedExeMsix": "NOT_ACCEPTED",
+    "installedCoreProductFunctions": "NOT_VERIFIED",
+    "audioAndModelPrerequisites": "NOT_VERIFIED",
+    "websitePublication": "NOT_VERIFIED",
+    "microsoftStoreCertification": "NOT_VERIFIED",
+    "nextProductWork": "Existing qa\\tank-product-acceptance-plan-20261209.json remains separate controlling bounded plan. Diagnostic namespace success supplies no MP3/MP4 playback, separation/transcription/timed lyrics, microphone or both-format product acceptance."
+  }
+}

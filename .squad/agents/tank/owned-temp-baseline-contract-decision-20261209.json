@@ -1,0 +1,128 @@
+{
+  "kind": "Tank controlling-acceptance-contract clarification",
+  "schemaVersion": 1,
+  "reviewer": "Tank",
+  "observedAt": "2026-12-10T07:43:42.5748780Z",
+  "verdict": "BASELINE_OBJECT_IDENTITY_ALONE_CANNOT_SATISFY_CURRENT_MANDATORY_NATIVE_GATE",
+  "implementationAuthorization": false,
+  "paidReplayRecommendation": "DO_NOT_RUN_FOR_BASELINE_OBJECT_IDENTITY_ALONE",
+  "sourceCommit": "af491421a02c22f8a22e21d9e672b2666b73fcac",
+  "approvalHead": "e8da253abb8fe0b9cc7f58a4f525d964691f1f3d",
+  "protectedSourceSha256": "659c0339aead68d9605920e5596362a081c3b9197b3c3cff5b05843653dc00c3",
+  "clarifies": {
+    "path": ".squad\\agents\\tank\\diagnostic-replay-48494220858-native-verdict-20261209.json",
+    "sha256": "41adef978d52e82fa0bd47df5a4b70fbbba416b218ca08abf9ace36408506d5d",
+    "correction": "Withdraw held-baseline broker as a proposed acceptance-capable next correction under the unchanged mandatory native contract. It can measure temporal object identity but cannot supply the missing classification. Earlier report explicitly reserved this caveat; this report resolves it NO. Original primary evidence and earlier report remain untouched."
+  },
+  "controllingEvidence": [
+    {
+      "path": ".squad\\agents\\tank\\source-review-1.0.0-niobe-lifecycle-precommit-20261209.json",
+      "section": "explicitBoundaryDecision; native file-type/environment/ownership contracts and held measurement ordering",
+      "finding": "Approved immutable startup FILE census and request-delta cleanup, not subtraction of unidentified native FILE_OBJECTs. Requires complete native file/handle/process observations, stream full FILE_ID/current package user/matching handle, stable baseline metadata, exact content/close, known-child/root exit and actual final empty root."
+    },
+    {
+      "path": "electron\\owned-temp-lifecycle.ts",
+      "lines": [12, 13, 55, 76],
+      "finding": "Node dev/ino baseline is explicitly not native ownership. Baseline restoration compares every file identity/path/size/birthtime/mtime/ctime field. Kernel-object equality is not equivalent to this file-census invariant."
+    },
+    {
+      "path": ".squad\\agents\\tank\\source-review-1.0.0-ghost-run16-classification-precommit-20261209.json",
+      "section": "approvedSourceSemantics",
+      "finding": "Approved positive complete file identity, known nonfilesystem device proof, or positive directory proof. Generic device UNKNOWN34, errors, zeros, and different FILE_OBJECT pointers do not establish exclusion."
+    },
+    {
+      "path": "scripts\\owned-temp-lifecycle.ps1",
+      "lines": [768, 773],
+      "finding": "Native complete requires no duplicate or unreadable-disk failure, zero unresolved UNKNOWN rows, and exact identity/other-file/nonfilesystem/directory subtype sum. Coverage names same-snapshot file-type-owned-handles rechecked, not just live object membership."
+    },
+    {
+      "path": "scripts\\capture-release-ui.mjs",
+      "lines": [104, 158, 182, 214],
+      "finding": "hasCompleteOwnedTempHandleClassification admits only specified positive identity/device/directory outcomes with typed raw query/owner binding. assertOwnedTempNativeObservation requires this helper, complete=true and the exact complete-coverage label. Object-name rows are diagnostic-only and cannot pass."
+    },
+    {
+      "path": "scripts\\windows-msix-runtime.ps1",
+      "lines": [929, 1022],
+      "finding": "Independent PowerShell reader enforces the same classification policy, subtype accounting and positive proof. A baseline counter has no existing exemption."
+    },
+    {
+      "path": "scripts\\capture-release-ui.mjs",
+      "lines": [341, 408],
+      "finding": "Held lifecycle checkpoints first require complete native classification, then preserve native FILE_ID/metadata baseline and prove fresh stream delta/owner/window. Later baseline checks cannot replace the earlier native precondition."
+    },
+    {
+      "path": "scripts\\release-artifact-verification.mjs",
+      "lines": [1560, 1640],
+      "finding": "Final verifier invokes the same native/lifecycle assertions and separately requires exact root/known-child exit plus true final empty native census. Complete native precondition is not limited to new handle values."
+    }
+  ],
+  "decisiveReason": "CompareObjectHandles TRUE on two rigorously held duplicates proves one preexisting kernel object. It does not identify whether that FILE_OBJECT represents a regular file, directory, volume or direct device, provide full volume64/file128 identity, or prove immutable file contents/metadata. A regular file can remain represented by the same live FILE_OBJECT while changing. Classifying this UNKNOWN row as resolved merely because it predates the request would replace required file-kind/identity coverage with temporal-object coverage. Distinct counters and truthful naming prevent misleading labels but do not repair that logical substitution.",
+  "minimumInvariant": {
+    "native": "Every retained owned UNKNOWN FILE_OBJECT must have positive full native file identity, or positive evidence excluding it from regular root-census files under a reviewed subtype. Exact same-snapshot typed row/owner/lifetime/raw-query binding, complete accounting and zero unresolved rows remain mandatory.",
+    "baseline": "Every actual root baseline file retains native identity and required metadata across held phases; request stream has its own new full identity, exact current package user/handle, creation window, actual IO stream/content match/EOF/matching close and disappearance. Baseline creator stays UNKNOWN.",
+    "final": "Original exact-owner failure retention, collector transport/deadlines, known-child/root exit and final actual files=[] remain unchanged. No reinterpretation of wholeTreeExitVerified=false as exhaustive tree proof.",
+    "semanticChangeAuthorizedHere": "NONE. Baseline-object membership may remain supplemental diagnostic evidence only. Replacing the complete-classification requirement would require an explicit acceptance-contract renegotiation, not an implementation detail or a fresh diagnostic-purpose source envelope."
+  },
+  "actualThreeHandles": {
+    "source": "Genuine replay48494220858, seven original checkpoints",
+    "name": "\\Device\\DeviceApi",
+    "heldIdentityCurrentlyProvenAcrossCheckpoints": false,
+    "nameQueries": "21 actual successful NtQueryObject class1 calls",
+    "deviceQuery": "Successful 8-byte FileFsDeviceInformation, DeviceType0x22, Characteristics0x20000",
+    "fullIdentity": "GetFileInformationByHandleEx(FileIdInfo18) fails ERROR_INVALID_FUNCTION1",
+    "priorAlternatives": "Earlier actual class59/file identity and class5/directory attempts failed. They are unissued/null in this namespace-only replay. No reason found to repeat identical unsupported queries.",
+    "consequence": "Even a future successful baseline TRUE comparison would leave their required file-kind/identity proof missing."
+  },
+  "realisticPositiveProofPaths": [
+    {
+      "path": "Existing held-handle full identity or positive directory query",
+      "status": "NOT_CURRENTLY_SUPPORTED_BY_OBSERVED_HANDLES",
+      "requirements": "Successful exact nonzero volume64/file128 data from FileIdInfo18 or FileIdInformation59, or strict successful FileStandardInformation5 Directory=true on the exact held duplicate and chain.",
+      "recommendation": "Do not repeat without independently justified changed capability."
+    },
+    {
+      "path": "Authoritative kernel inspection of the exact referenced FILE_OBJECT and device target",
+      "status": "INFRASTRUCTURE_NOT_ESTABLISHED",
+      "positiveMeasurement": "A trusted, reviewed kernel-side collector or configured kernel-debugger session binds the held user handle to its referenced FILE_OBJECT, observes positive FO_DIRECT_DEVICE_OPEN and the actual device-object relationship/stack, and retains bounded typed provenance and lifetime evidence. A direct-device-open exclusion would need explicit source review as its own positive subtype, not a DeviceApi name exemption.",
+      "importantLimits": [
+        "FILE_OBJECT.DeviceObject is the device on which the file is opened; a device/driver name alone is not sufficient.",
+        "FO_DIRECT_DEVICE_OPEN positively means the target device was opened directly. Do not infer this flag from unsupported queries, FileName emptiness, null fields or missing filesystem lists.",
+        "FILE_OBJECT is partially opaque. Microsoft says its FileName is not a generally valid post-create filename; do not build a late-name/empty-name classifier from that field.",
+        "IoGetRelatedDeviceObject is a kernel DDI, not an available ordinary Node/PowerShell user-mode query.",
+        "Secure handle-to-object referencing and exact owner/lifetime binding are required. No arbitrary kernel-memory access, address-based guessing, driver-signing bypass, full-memory dump or secret-bearing dump collection."
+      ],
+      "missingPrerequisites": "Existing reviewed hosted replay supplies neither a trusted signed kernel collector/secure interface nor a configured kernel-debugger channel. Privileged instrumentation, provisioning, signing/trust policy, cleanup and evidence binding would need separately approved disposable infrastructure. This is not a cheap broker-only change and not authorized by this report."
+    }
+  ],
+  "officialSemantics": [
+    {
+      "url": "https://learn.microsoft.com/en-us/windows/win32/api/handleapi/nf-handleapi-compareobjecthandles",
+      "meaning": "TRUE: same underlying kernel object; no promised filesystem-kind or content-immutability information."
+    },
+    {
+      "url": "https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/ns-wdm-_file_object",
+      "meaning": "FILE_OBJECT can represent file/device/directory/volume; DeviceObject identifies opened device; FO_DIRECT_DEVICE_OPEN documents direct open. Structure partly opaque; late FileName is not a generally valid identity proof.",
+      "independentlyFetched": true
+    },
+    {
+      "url": "https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-iogetrelateddeviceobject",
+      "meaning": "Kernel routine maps FILE_OBJECT to related device stack, with explicit storage-versus-mounted-filesystem distinctions.",
+      "independentlyFetched": true
+    }
+  ],
+  "lowestCostDecision": "Stop baseline-broker implementation and paid replay for this purpose. Current mandatory native gate is infrastructure-blocked for these three handles until an authoritative positive measurement route is established, or the acceptance owner explicitly changes the mandatory contract. This is a project-route evidence/infrastructure block, not proof that Windows offers no possible solution. No claim that a kernel flag or new tool is already measured/available.",
+  "independenceAndRemainingWork": {
+    "SatiRemainsEligible": true,
+    "sourceSafetyRejection": false,
+    "excludedAuthorsConsulted": false,
+    "newAgents": false,
+    "nativeOrSystemMutatingExecution": false,
+    "sourceOrIndexMutation": false,
+    "newQaArtifacts": false,
+    "newBuildOrDispatch": false,
+    "reportType": "Genuine nonexecutable reviewer process attestation only",
+    "productFeatureAcceptance": "Existing exact product-function plan and model/audio prerequisites remain separately required.",
+    "externalMicrophoneHostGaps": "Remain separately required; native gate clarification does not waive them.",
+    "packageAndStoreAcceptance": "NOT_GRANTED"
+  }
+}
