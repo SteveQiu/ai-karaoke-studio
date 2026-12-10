@@ -1,4 +1,5 @@
-param([Parameter(Mandatory=$true)][string]$BindingJson)
+param([Parameter(Mandatory=$true)][string]$BindingJson,
+  [Parameter(Mandatory=$true)][string]$DiagnosticNonce)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 Set-StrictMode -Version Latest
@@ -9,6 +10,9 @@ if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hos
 # This collector is observational. An open handle establishes a contemporaneous
 # user of a file, not its creator or its association with a Chromium IO stream.
 $binding = $BindingJson | ConvertFrom-Json
+if ([guid]::ParseExact($DiagnosticNonce, 'D').ToString('D') -cne $DiagnosticNonce) {
+  throw 'Native file-query diagnostic nonce refused.'
+}
 $mode = 'live-owned-handles'
 if ($binding.PSObject.Properties['mode']) { $mode = $binding.mode }
 if ($mode -cnotin @('live-owned-handles', 'post-stop-files') -or
@@ -85,6 +89,8 @@ public static class OwnedTempCensus {
   [DllImport("kernel32.dll", EntryPoint="SetLastError")] static extern void ClearLastError(uint error);
   [DllImport("ntdll.dll")] static extern int NtQueryVolumeInformationFile(IntPtr handle,
     IntPtr ioStatus, IntPtr info, uint size, int kind);
+  [DllImport("ntdll.dll")] static extern int NtQueryInformationFile(IntPtr handle,
+    IntPtr ioStatus, IntPtr info, uint size, int kind);
   [DllImport("kernel32.dll", SetLastError=true)] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
   [DllImport("kernel32.dll")] static extern uint GetProcessId(IntPtr process);
   [DllImport("kernel32.dll")] static extern uint WaitForSingleObject(IntPtr handle, uint milliseconds);
@@ -130,6 +136,12 @@ public static class OwnedTempCensus {
     public bool deviceRequestRetained;
     public string identityRaw, identityError, classificationChainValidatedAt,
       deviceCallStatus, deviceIoStatus, deviceReturnedBytes;
+    public FileQuery alternateIdentity, standardFile;
+  }
+  public sealed class FileQuery {
+    public int informationClass;
+    public string startedAt, completedAt, callStatus, ioStatus, returnedBytes, raw;
+    public bool requestRetained;
   }
   public sealed class Result {
     public string kind = "owned-temp-native-observation", ownership = "unproven-stream-association";
@@ -142,11 +154,11 @@ public static class OwnedTempCensus {
     public int inspectedOwnedHandles, unreadableOwnedDiskHandles, duplicateFailures, duplicateSuccesses, unknownFileTypes;
     public int skippedNonFileHandles, otherDiskFiles, nonDiskFiles;
     public int resolvedUnknownFileTypes, unresolvedUnknownFileTypes,
-      unknownTypeIdentityMatches, unknownTypeOtherFiles, unknownTypeNonFilesystemDevices;
+      unknownTypeIdentityMatches, unknownTypeOtherFiles, unknownTypeNonFilesystemDevices, unknownTypeDirectories;
     public ushort fileObjectTypeIndex;
     public bool fileObjectTypeVerified;
     public string handleRows = "exact-failures-matching-files-and-all-unknown-types;other-handles-counted";
-    public string classificationPolicy = "file-id-or-positive-network-device-v1";
+    public string classificationPolicy = "file-id-device-or-directory-v2";
     public bool complete, handleTableScanComplete, fileCensusRechecked, processLifetimesRechecked;
     public string coverage = "incomplete", duplicateOperation = "same-access/options=2/desired-access=0/inherit=false";
     public uint stoppedPid; public string stoppedStartTicks;
@@ -180,13 +192,13 @@ public static class OwnedTempCensus {
     row.fileId=row.identityRaw;
     return true;
   }
-  static bool NetworkDevice(IntPtr handle, HandleRow row) {
+  static bool NonFilesystemDevice(IntPtr handle, HandleRow row) {
     Bound();
     row.operation="NtQueryVolumeInformationFile(FileFsDeviceInformation=4)";
     // Handle-bound fixed-size data only: never query an object name or reopen a path.
     // Microsoft FILE_FS_DEVICE_INFORMATION / Specifying Device Types distinguish
-    // FILE_DEVICE_NETWORK (0x12) from FILE_DEVICE_NETWORK_FILE_SYSTEM (0x14).
-    // No other device type or error status is an exclusion rule.
+    // NETWORK/KSEC/CRYPT_PROVIDER are not filesystem/disk device classes.
+    // UNKNOWN (0x22), characteristics and error codes are never exclusion rules.
     IntPtr io=Marshal.AllocHGlobal(16), info=IntPtr.Zero;
     try {
       info=Marshal.AllocHGlobal(8);
@@ -218,13 +230,81 @@ public static class OwnedTempCensus {
       if((status!=0 && status!=0x103) || completion!=0 || row.deviceReturnedBytes!="8") return false;
       row.deviceType=unchecked((uint)Marshal.ReadInt32(info));
       row.deviceCharacteristics=unchecked((uint)Marshal.ReadInt32(info,4));
-      return row.deviceType==0x12;
+      return row.deviceType==0x12 || row.deviceType==0x39 || row.deviceType==0x3f;
     } finally {
       if(!row.deviceRequestRetained) {
         if(info!=IntPtr.Zero) Marshal.FreeHGlobal(info);
         Marshal.FreeHGlobal(io);
       }
     }
+  }
+  static FileStream QueryLog;
+  static string QueryLogPath, QueryNonce, QueryCollector;
+  static int QueryLogBytes;
+  static void LogFileQuery(HandleRow row, FileQuery query, string phase) {
+    string line="owned-temp-file-query-v2\t"+phase+"\t"+DateTime.UtcNow.ToString("o")+"\t"+
+      QueryNonce+"\t"+QueryCollector+"\t"+row.pid+"\t"+row.startTicks+"\t"+
+      row.parentPid+"\t"+row.parentStartTicks+"\t"+row.objectTypeIndex+"\t"+row.handleValue+"\t"+
+      query.informationClass+"\t"+row.beforeChainValidatedAt+"\t"+row.afterChainValidatedAt+"\t"+
+      row.classificationChainValidatedAt+"\t"+
+      query.callStatus+"\t"+query.ioStatus+"\t"+query.returnedBytes+"\t"+query.raw+"\n";
+    byte[] bytes=Encoding.UTF8.GetBytes(line);
+    if(QueryLogBytes+bytes.Length>1048576) throw new Exception("Native file-query diagnostic bound exceeded.");
+    if(QueryLog==null) QueryLog=new FileStream(QueryLogPath,FileMode.CreateNew,FileAccess.Write,FileShare.Read);
+    QueryLog.Write(bytes,0,bytes.Length); QueryLog.Flush(true);
+    QueryLogBytes+=bytes.Length;
+  }
+  static bool QueryFixedFile(IntPtr handle, HandleRow row, FileQuery query) {
+    Bound();
+    row.operation="NtQueryInformationFile("+(query.informationClass==59 ? "FileIdInformation=59" : "FileStandardInformation=5")+")";
+    IntPtr io=Marshal.AllocHGlobal(16), info=IntPtr.Zero;
+    try {
+      info=Marshal.AllocHGlobal(24);
+      Marshal.WriteInt64(io,0,0x103); Marshal.WriteInt64(io,8,0);
+      for(int i=0;i<24;i+=8) Marshal.WriteInt64(info,i,0);
+      query.startedAt=DateTime.UtcNow.ToString("o");
+      // Flush the exact descriptor/class before a potentially blocking syscall.
+      // The isolated collector's unchanged outer 20s owner deadline bounds stalls.
+      LogFileQuery(row,query,"before"); Bound();
+      int status=NtQueryInformationFile(handle,io,info,24,query.informationClass);
+      if(status==0x103) query.requestRetained=true;
+      query.callStatus=unchecked((uint)status).ToString("x8");
+      int completion;
+      while(true) {
+        System.Threading.Thread.MemoryBarrier();
+        completion=Marshal.ReadInt32(io);
+        System.Threading.Thread.MemoryBarrier();
+        if(status!=0x103 || completion!=0x103) query.requestRetained=false;
+        query.ioStatus=unchecked((uint)completion).ToString("x8");
+        query.returnedBytes=unchecked((ulong)Marshal.ReadInt64(io,8)).ToString();
+        if(status!=0x103 || completion!=0x103) break;
+        if(Clock.ElapsedMilliseconds>8000)
+          throw new Exception("Native file query pending at deadline; duplicate/buffers retained until collector exit.");
+        System.Threading.Thread.Sleep(2);
+      }
+      byte[] raw=new byte[24]; Marshal.Copy(info,raw,0,24);
+      query.raw=BitConverter.ToString(raw).Replace("-","").ToLowerInvariant();
+      query.completedAt=DateTime.UtcNow.ToString("o");
+      LogFileQuery(row,query,"after");
+      return (status==0 || status==0x103) && completion==0 && query.returnedBytes=="24";
+    } finally {
+      if(!query.requestRetained) {
+        if(info!=IntPtr.Zero) Marshal.FreeHGlobal(info);
+        Marshal.FreeHGlobal(io);
+      }
+    }
+  }
+  static bool PositiveDirectory(FileQuery query) {
+    byte[] raw=new byte[24];
+    for(int i=0;i<24;i++) raw[i]=Convert.ToByte(query.raw.Substring(i*2,2),16);
+    // Unsupported fields can be zero. Only positive directory/type data excludes
+    // the regular single-link root files, never a zero field, size or query error.
+    return BitConverter.ToInt64(raw,0)>=0 && BitConverter.ToInt64(raw,8)>=0 &&
+      BitConverter.ToUInt32(raw,16)>0 && raw[20]<=1 && raw[21]==1;
+  }
+  static bool PendingFileQuery(HandleRow row) {
+    return (row.alternateIdentity!=null && row.alternateIdentity.requestRetained) ||
+      (row.standardFile!=null && row.standardFile.requestRetained);
   }
   static void ValidateClassificationChain(ProcessRow owner, HandleRow row) {
     try {
@@ -412,12 +492,21 @@ public static class OwnedTempCensus {
     result.completedAt=DateTime.UtcNow.ToString("o");
     return result;
   }
-  public static Result Collect(string root, uint pid, string expectedTicks, string program, string package) {
+  public static Result Collect(string root, uint pid, string expectedTicks, string program, string package,
+      string nonce, string diagnosticNonce) {
     Clock.Restart();
     var result = new Result { root=root,startedAt=DateTime.UtcNow.ToString("o") };
     IntPtr buffer=IntPtr.Zero, snapshot=IntPtr.Zero;
     FileStream probe=null;
     try {
+      if(Guid.ParseExact(nonce,"D").ToString("D")!=nonce) throw new Exception("Native query nonce refused.");
+      if(Guid.ParseExact(diagnosticNonce,"D").ToString("D")!=diagnosticNonce) throw new Exception("Native diagnostic nonce refused.");
+      QueryNonce=nonce;
+      using(var collector=Process.GetCurrentProcess()) {
+        QueryCollector=collector.Id+"\t"+collector.StartTime.ToUniversalTime().Ticks;
+        QueryLogPath=Path.Combine(Path.GetDirectoryName(root),"native-collector",
+          "classification-"+diagnosticNonce+".jsonl");
+      }
       long absolute;
       if (!Int64.TryParse(expectedTicks,System.Globalization.NumberStyles.None,
             System.Globalization.CultureInfo.InvariantCulture,out absolute) || absolute<=504911232000000000L ||
@@ -530,6 +619,36 @@ public static class OwnedTempCensus {
             ValidateClassificationChain(owner,row);
             bool identified=UnknownIdentity(duplicate,row);
             ValidateClassificationChain(owner,row);
+            if(!identified) {
+              // A successful but zero identity is malformed, not a device proof.
+              if(row.identityQuerySucceeded!=false) continue;
+              ValidateClassificationChain(owner,row);
+              bool device=NonFilesystemDevice(duplicate,row);
+              ValidateClassificationChain(owner,row);
+              if(device) {
+                row.outcome="non-filesystem-device"; result.unknownTypeNonFilesystemDevices++;
+              } else {
+                if(row.deviceType!=0x22) continue;
+                row.alternateIdentity=new FileQuery { informationClass=59 };
+                ValidateClassificationChain(owner,row);
+                bool alternate=QueryFixedFile(duplicate,row,row.alternateIdentity);
+                ValidateClassificationChain(owner,row);
+                if(alternate) {
+                  string raw=row.alternateIdentity.raw;
+                  if(raw.Substring(16)==new string('0',32)) continue;
+                  row.fileId=raw; identified=true;
+                } else {
+                  if(row.alternateIdentity.callStatus=="00000000" ||
+                      (row.alternateIdentity.callStatus=="00000103" && row.alternateIdentity.ioStatus=="00000000")) continue;
+                  row.standardFile=new FileQuery { informationClass=5 };
+                  ValidateClassificationChain(owner,row);
+                  bool standard=QueryFixedFile(duplicate,row,row.standardFile);
+                  ValidateClassificationChain(owner,row);
+                  if(!standard || !PositiveDirectory(row.standardFile)) continue;
+                  row.outcome="other-directory"; result.unknownTypeDirectories++;
+                }
+              }
+            }
             if(identified) {
               FileRow match;
               row.outcome=byId.TryGetValue(row.fileId,out match) ? "matched-file" : "other-identity-file";
@@ -539,14 +658,6 @@ public static class OwnedTempCensus {
                   match.handleOwners.Add(new OwnerRow { pid=owner.pid,startTicks=owner.startTicks,
                     handleValue=row.handleValue,observedAt=DateTime.UtcNow.ToString("o") });
               } else result.unknownTypeOtherFiles++;
-            } else {
-              // A successful but zero identity is malformed, not a device proof.
-              if(row.identityQuerySucceeded!=false) continue;
-              ValidateClassificationChain(owner,row);
-              bool network=NetworkDevice(duplicate,row);
-              ValidateClassificationChain(owner,row);
-              if(!network) continue;
-              row.outcome="non-filesystem-device"; result.unknownTypeNonFilesystemDevices++;
             }
             result.resolvedUnknownFileTypes++; result.unresolvedUnknownFileTypes--;
             continue; // Retain every UNKNOWN row, including exact identity/query failures.
@@ -574,7 +685,7 @@ public static class OwnedTempCensus {
           if (f!=null && !f.handleOwners.Exists(p=>p.pid==owner.pid))
             f.handleOwners.Add(new OwnerRow { pid=owner.pid,startTicks=owner.startTicks,handleValue=row.handleValue,
               observedAt=DateTime.UtcNow.ToString("o") });
-        } finally { if(!row.deviceRequestRetained) CloseHandle(duplicate); }
+        } finally { if(!row.deviceRequestRetained && !PendingFileQuery(row)) CloseHandle(duplicate); }
       }
       result.handleTableScanComplete=true;
       RecheckFiles(result);
@@ -584,7 +695,7 @@ public static class OwnedTempCensus {
       result.complete=result.duplicateFailures==0 && result.unreadableOwnedDiskHandles==0 &&
         result.unresolvedUnknownFileTypes==0 && result.unknownFileTypes==result.resolvedUnknownFileTypes &&
         result.resolvedUnknownFileTypes==result.unknownTypeIdentityMatches+result.unknownTypeOtherFiles+
-          result.unknownTypeNonFilesystemDevices;
+          result.unknownTypeNonFilesystemDevices+result.unknownTypeDirectories;
       result.coverage=result.complete ? "same-snapshot-file-type-owned-handles-rechecked-not-creator-proof" : "incomplete";
       result.phase=result.complete ? "complete" : "partial-owned-handles";
       if(!result.complete) result.error="Native owned handle coverage incomplete; exact per-handle observations retained.";
@@ -597,6 +708,7 @@ public static class OwnedTempCensus {
       result.completedAt=DateTime.UtcNow.ToString("o");
       return result;
     } finally {
+      if(QueryLog!=null) QueryLog.Dispose();
       foreach(var p in result.processes) if(p.handle!=IntPtr.Zero) CloseHandle(p.handle);
       if(probe!=null) probe.Dispose();
       if(buffer!=IntPtr.Zero) Marshal.FreeHGlobal(buffer);
@@ -610,7 +722,7 @@ if ($mode -ceq 'post-stop-files') {
   $result = [OwnedTempCensus]::CollectStoppedFiles($temp, [uint32]$binding.pid, [string]$binding.startTicks)
 } else {
   $result = [OwnedTempCensus]::Collect($temp, [uint32]$binding.pid, [string]$binding.startTicks,
-    [string]$binding.program, [string]$binding.packageFullName)
+    [string]$binding.program, [string]$binding.packageFullName, [string]$binding.nonce, $DiagnosticNonce)
 }
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $result.requestNonce = [string]$binding.nonce

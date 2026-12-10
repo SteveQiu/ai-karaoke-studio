@@ -744,9 +744,35 @@ function Test-OwnedTempHandleClassification($Native) {
   function Test-NativeFileId($Value) {
     return ($Value -is [string] -and $Value -cmatch '\A[0-9a-f]{48}\z' -and $Value.Substring(16) -cne ('0' * 32))
   }
+  function Test-NativeFileQuery($Query, [int]$InformationClass, $Row) {
+    if ($null -eq $Query -or ($Query.informationClass -isnot [long] -and $Query.informationClass -isnot [int]) -or
+        $Query.informationClass -cne $InformationClass -or $Query.requestRetained -isnot [bool] -or
+        $Query.requestRetained -or $Query.callStatus -isnot [string] -or $Query.callStatus -cnotmatch '\A[0-9a-f]{8}\z' -or
+        $Query.ioStatus -isnot [string] -or $Query.ioStatus -cnotmatch '\A[0-9a-f]{8}\z' -or
+        $Query.returnedBytes -isnot [string] -or $Query.returnedBytes -cnotmatch '\A(?:0|[1-9][0-9]?)\z' -or
+        [int]$Query.returnedBytes -gt 24 -or $Query.raw -isnot [string] -or $Query.raw -cnotmatch '\A[0-9a-f]{48}\z' -or
+        ($Query.callStatus -ceq '00000103' -and $Query.ioStatus -ceq '00000103')) { return $false }
+    try {
+      if ($Query.startedAt -isnot [string] -or $Query.completedAt -isnot [string] -or
+          [DateTimeOffset]::Parse($Query.startedAt) -lt [DateTimeOffset]::Parse($Row.afterChainValidatedAt) -or
+          [DateTimeOffset]::Parse($Query.completedAt) -lt [DateTimeOffset]::Parse($Query.startedAt) -or
+          [DateTimeOffset]::Parse($Query.completedAt) -gt [DateTimeOffset]::Parse($Row.classificationChainValidatedAt)) { return $false }
+    } catch { return $false }
+    return $true
+  }
+  function Test-NativeFileQuerySuccess($Query) {
+    return ($Query.callStatus -cin @('00000000', '00000103') -and
+      $Query.ioStatus -ceq '00000000' -and $Query.returnedBytes -ceq '24')
+  }
+  function Test-NativeDirectory($Raw) {
+    $bytes = [byte[]]::new(24)
+    for ($i = 0; $i -lt 24; $i++) { $bytes[$i] = [Convert]::ToByte($Raw.Substring($i * 2, 2), 16) }
+    return ([BitConverter]::ToInt64($bytes, 0) -ge 0 -and [BitConverter]::ToInt64($bytes, 8) -ge 0 -and
+      [BitConverter]::ToUInt32($bytes, 16) -gt 0 -and $bytes[20] -le 1 -and $bytes[21] -ceq 1)
+  }
   $counters = @('unknownFileTypes', 'resolvedUnknownFileTypes', 'unresolvedUnknownFileTypes',
-    'unknownTypeIdentityMatches', 'unknownTypeOtherFiles', 'unknownTypeNonFilesystemDevices')
-  if ($Native.classificationPolicy -cne 'file-id-or-positive-network-device-v1' -or
+    'unknownTypeIdentityMatches', 'unknownTypeOtherFiles', 'unknownTypeNonFilesystemDevices', 'unknownTypeDirectories')
+  if ($Native.classificationPolicy -cne 'file-id-device-or-directory-v2' -or
       $Native.fileObjectTypeVerified -isnot [bool] -or !$Native.fileObjectTypeVerified -or
       !(Test-NativeUInt $Native.fileObjectTypeIndex) -or
       $Native.fileObjectTypeIndex -le 0 -or $Native.fileObjectTypeIndex -gt 65535) { return $false }
@@ -755,13 +781,14 @@ function Test-OwnedTempHandleClassification($Native) {
   }
   if ($Native.unresolvedUnknownFileTypes -ne 0 -or $Native.unknownFileTypes -ne $Native.resolvedUnknownFileTypes -or
       $Native.resolvedUnknownFileTypes -ne ($Native.unknownTypeIdentityMatches + $Native.unknownTypeOtherFiles +
-        $Native.unknownTypeNonFilesystemDevices) -or $Native.handles -isnot [array] -or
+        $Native.unknownTypeNonFilesystemDevices + $Native.unknownTypeDirectories) -or $Native.handles -isnot [array] -or
       $Native.files -isnot [array] -or $Native.handles.Count -gt 1024) { return $false }
   $unknown = @($Native.handles | Where-Object { $_.fileType -ceq 0 })
   if ($unknown.Count -ne $Native.unknownFileTypes -or
       @($unknown | Where-Object outcome -CEQ 'matched-file').Count -ne $Native.unknownTypeIdentityMatches -or
       @($unknown | Where-Object outcome -CEQ 'other-identity-file').Count -ne $Native.unknownTypeOtherFiles -or
-      @($unknown | Where-Object outcome -CEQ 'non-filesystem-device').Count -ne $Native.unknownTypeNonFilesystemDevices) { return $false }
+      @($unknown | Where-Object outcome -CEQ 'non-filesystem-device').Count -ne $Native.unknownTypeNonFilesystemDevices -or
+      @($unknown | Where-Object outcome -CEQ 'other-directory').Count -ne $Native.unknownTypeDirectories) { return $false }
   foreach ($row in $Native.handles) {
     if ($null -eq $row -or !(Test-NativeUInt $row.objectTypeIndex) -or
         $row.objectTypeIndex -le 0 -or $row.objectTypeIndex -gt 65535 -or
@@ -780,6 +807,7 @@ function Test-OwnedTempHandleClassification($Native) {
     } catch { return $false }
     $matched = (Test-NativeFileId $row.fileId) -and @($Native.files | Where-Object fileId -CEQ $row.fileId).Count -gt 0
     $noDeviceQuery = $true
+    $noFileQuery = $null -eq $row.alternateIdentity -and $null -eq $row.standardFile
     foreach ($key in @('deviceCallStatus', 'deviceIoStatus', 'deviceReturnedBytes', 'deviceType', 'deviceCharacteristics')) {
       if ($null -ne $row.$key) { $noDeviceQuery = $false }
     }
@@ -787,7 +815,7 @@ function Test-OwnedTempHandleClassification($Native) {
       if ($row.outcome -cne 'matched-file' -or $null -ne $row.win32Error -or !$matched -or
           $null -ne $row.identityQuerySucceeded -or $null -ne $row.identityWin32Error -or
           $null -ne $row.identityRaw -or $null -ne $row.identityError -or
-          $null -ne $row.classificationChainValidatedAt -or !$noDeviceQuery) { return $false }
+          $null -ne $row.classificationChainValidatedAt -or !$noDeviceQuery -or !$noFileQuery) { return $false }
       continue
     }
     if ($row.fileType -cne 0 -or !(Test-NativeUInt $row.win32Error) -or $row.win32Error -cne 0 -or
@@ -800,21 +828,40 @@ function Test-OwnedTempHandleClassification($Native) {
     } catch { return $false }
     if ($row.identityQuerySucceeded -ceq $true) {
       if (!(Test-NativeInt32 $row.identityWin32Error) -or $null -ne $row.identityError -or
-          !(Test-NativeFileId $row.fileId) -or $row.identityRaw -cne $row.fileId -or !$noDeviceQuery -or
+          !(Test-NativeFileId $row.fileId) -or $row.identityRaw -cne $row.fileId -or !$noDeviceQuery -or !$noFileQuery -or
           $row.operation -cne 'GetFileInformationByHandleEx(FileIdInfo=18)' -or
           !(($row.outcome -ceq 'matched-file' -and $matched) -or
             ($row.outcome -ceq 'other-identity-file' -and !$matched))) { return $false }
       continue
     }
-    if ($row.outcome -cne 'non-filesystem-device' -or $row.identityQuerySucceeded -cne $false -or
+    if ($row.identityQuerySucceeded -cne $false -or
         !(Test-NativeInt32 $row.identityWin32Error) -or $row.identityError -isnot [string] -or !$row.identityError.Length -or
-        $null -ne $row.fileId -or $null -ne $row.identityRaw -or
-        $row.operation -cne 'NtQueryVolumeInformationFile(FileFsDeviceInformation=4)' -or
+        $null -ne $row.identityRaw -or
         $row.deviceCallStatus -isnot [string] -or $row.deviceCallStatus -cnotin @('00000000', '00000103') -or
         $row.deviceIoStatus -isnot [string] -or $row.deviceIoStatus -cne '00000000' -or
         $row.deviceReturnedBytes -isnot [string] -or $row.deviceReturnedBytes -cne '8' -or
-        !(Test-NativeUInt $row.deviceType) -or $row.deviceType -cne 0x12 -or
+        !(Test-NativeUInt $row.deviceType) -or
         !(Test-NativeUInt $row.deviceCharacteristics)) { return $false }
+    if ($row.deviceType -cin @(0x12, 0x39, 0x3f)) {
+      if ($row.outcome -cne 'non-filesystem-device' -or $null -ne $row.fileId -or !$noFileQuery -or
+          $row.operation -cne 'NtQueryVolumeInformationFile(FileFsDeviceInformation=4)') { return $false }
+      continue
+    }
+    if ($row.deviceType -cne 0x22 -or !(Test-NativeFileQuery $row.alternateIdentity 59 $row)) { return $false }
+    if (Test-NativeFileQuerySuccess $row.alternateIdentity) {
+      if (!(Test-NativeFileId $row.fileId) -or $row.fileId -cne $row.alternateIdentity.raw -or
+          $null -ne $row.standardFile -or $row.operation -cne 'NtQueryInformationFile(FileIdInformation=59)' -or
+          !(($row.outcome -ceq 'matched-file' -and $matched) -or
+            ($row.outcome -ceq 'other-identity-file' -and !$matched))) { return $false }
+      continue
+    }
+    if ($row.alternateIdentity.callStatus -ceq '00000000' -or
+        ($row.alternateIdentity.callStatus -ceq '00000103' -and $row.alternateIdentity.ioStatus -ceq '00000000')) { return $false }
+    if ($row.outcome -cne 'other-directory' -or $null -ne $row.fileId -or
+        !(Test-NativeFileQuery $row.standardFile 5 $row) -or
+        !(Test-NativeFileQuerySuccess $row.standardFile) -or !(Test-NativeDirectory $row.standardFile.raw) -or
+        [DateTimeOffset]::Parse($row.standardFile.startedAt) -lt [DateTimeOffset]::Parse($row.alternateIdentity.completedAt) -or
+        $row.operation -cne 'NtQueryInformationFile(FileStandardInformation=5)') { return $false }
   }
   return $true
 }
@@ -933,6 +980,25 @@ function Measure-OwnedChildExit($Child) {
   }
   return $exit
 }
+function Read-OwnedTempFileQueryDiagnostic([string]$Path) {
+  Assert-QaPath $Path
+  if (!(Test-Path -LiteralPath $Path)) { return $null }
+  $file = [IO.File]::Open($Path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+  try {
+    $buffer = [byte[]]::new(1048577)
+    $count = 0
+    while ($count -lt $buffer.Length) {
+      $read = $file.Read($buffer, $count, $buffer.Length - $count)
+      if (!$read) { break }
+      $count += $read
+    }
+    $bytes = [byte[]]::new($count)
+    [Array]::Copy($buffer, $bytes, $count)
+    return @{ path = $Path; rawBase64 = [Convert]::ToBase64String($bytes); bytes = $count
+      sha256 = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant()
+      truncated = $count -gt 1048576; purpose = 'diagnostic-only-not-ownership-acceptance' }
+  } finally { $file.Dispose() }
+}
 function Invoke-OwnedTempCensus($Expected) {
   if ($script:ownedTempCollector) { throw 'Unresolved exact collector owner; further collection refused.' }
   $observation = @{ expected = $Expected; startedAt = [DateTime]::UtcNow.ToString('o')
@@ -940,6 +1006,10 @@ function Invoke-OwnedTempCensus($Expected) {
   $scratch = Join-Path $Expected.outputRoot 'native-collector'
   Assert-QaPath $scratch
   if (!(Test-Path -LiteralPath $scratch)) { $null = New-Item -ItemType Directory -Path $scratch }
+  $diagnosticNonce = [guid]::NewGuid().ToString()
+  $diagnosticPath = Join-Path $scratch "classification-$diagnosticNonce.jsonl"
+  Assert-QaPath $diagnosticPath
+  if (Test-Path -LiteralPath $diagnosticPath) { throw 'Native file-query diagnostic path already exists.' }
   $nativeHost = Join-Path ([Environment]::GetFolderPath('System')) 'WindowsPowerShell\v1.0\powershell.exe'
   $hostItem = Get-Item -LiteralPath $nativeHost -Force
   if ($hostItem.PSIsContainer -or ($hostItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
@@ -949,7 +1019,7 @@ function Invoke-OwnedTempCensus($Expected) {
   $request = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes(($Expected | ConvertTo-Json -Compress)))
   $helper = Join-Path $PSScriptRoot 'owned-temp-lifecycle.ps1'
   $helperEncoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($helper))
-  $bridge = "`$ProgressPreference = 'SilentlyContinue'; & ([Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('$helperEncoded'))) -BindingJson ([Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('$request')))"
+  $bridge = "`$ProgressPreference = 'SilentlyContinue'; & ([Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('$helperEncoded'))) -BindingJson ([Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('$request'))) -DiagnosticNonce '$diagnosticNonce'"
   $process = [Diagnostics.Process]::new()
   $process.StartInfo.FileName = $nativeHost
   $process.StartInfo.UseShellExecute = $false
@@ -984,6 +1054,17 @@ function Invoke-OwnedTempCensus($Expected) {
         if (!$observation.error) { $observation.error = $observation.cleanupError }
       }
     } else { $process.Dispose() }
+    if ($owner) {
+      try {
+        $observation.fileQueryDiagnostic = Read-OwnedTempFileQueryDiagnostic $diagnosticPath
+        if ($observation.fileQueryDiagnostic -and $observation.fileQueryDiagnostic.truncated) {
+          throw 'Native file-query diagnostics exceeded byte bound; partial original bytes retained.'
+        }
+      } catch {
+        $observation.fileQueryDiagnosticError = $_.ToString()
+        if (!$observation.error) { $observation.error = $observation.fileQueryDiagnosticError }
+      }
+    }
     $observation.completedAt = [DateTime]::UtcNow.ToString('o')
   }
   if (!$observation.exitConfirmed) {

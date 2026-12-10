@@ -11,42 +11,74 @@ export function hasCompleteOwnedTempHandleClassification(native) {
   const identity = value => typeof value === 'string' && /^[0-9a-f]{48}$/.test(value)
     && !/^0{32}$/.test(value.slice(16))
   const deviceFields = ['deviceCallStatus', 'deviceIoStatus', 'deviceReturnedBytes', 'deviceType', 'deviceCharacteristics']
+  const querySucceeded = query => ['00000000', '00000103'].includes(query.callStatus)
+    && query.ioStatus === '00000000' && query.returnedBytes === '24'
+  const fileQuery = (query, informationClass, row) => query?.informationClass === informationClass
+    && query.requestRetained === false && typeof query.callStatus === 'string' && /^[0-9a-f]{8}$/.test(query.callStatus)
+    && typeof query.ioStatus === 'string' && /^[0-9a-f]{8}$/.test(query.ioStatus)
+    && /^(?:0|[1-9][0-9]?)$/.test(query.returnedBytes ?? '')
+    && Number(query.returnedBytes) <= 24 && typeof query.returnedBytes === 'string'
+    && typeof query.raw === 'string' && /^[0-9a-f]{48}$/.test(query.raw)
+    && !(query.callStatus === '00000103' && query.ioStatus === '00000103')
+    && [query.startedAt, query.completedAt].every(value => typeof value === 'string' && Number.isFinite(Date.parse(value)))
+    && Date.parse(query.startedAt) >= Date.parse(row.afterChainValidatedAt)
+    && Date.parse(query.completedAt) >= Date.parse(query.startedAt)
+    && Date.parse(query.completedAt) <= Date.parse(row.classificationChainValidatedAt)
+  const directory = raw => {
+    const bytes = Buffer.from(raw, 'hex')
+    return bytes.readBigInt64LE(0) >= 0n && bytes.readBigInt64LE(8) >= 0n
+      && bytes.readUInt32LE(16) > 0 && bytes[20] <= 1 && bytes[21] === 1
+  }
   const counters = ['unknownFileTypes', 'resolvedUnknownFileTypes', 'unresolvedUnknownFileTypes',
-    'unknownTypeIdentityMatches', 'unknownTypeOtherFiles', 'unknownTypeNonFilesystemDevices']
-  if (native?.classificationPolicy !== 'file-id-or-positive-network-device-v1'
+    'unknownTypeIdentityMatches', 'unknownTypeOtherFiles', 'unknownTypeNonFilesystemDevices', 'unknownTypeDirectories']
+  if (native?.classificationPolicy !== 'file-id-device-or-directory-v2'
     || !counters.every(key => uint(native[key]) && native[key] <= 8192)
     || native.unresolvedUnknownFileTypes !== 0 || native.unknownFileTypes !== native.resolvedUnknownFileTypes
     || native.resolvedUnknownFileTypes !== native.unknownTypeIdentityMatches + native.unknownTypeOtherFiles
-      + native.unknownTypeNonFilesystemDevices
+      + native.unknownTypeNonFilesystemDevices + native.unknownTypeDirectories
     || !Array.isArray(native.handles) || !Array.isArray(native.files) || native.handles.length > 1024) return false
   const unknown = native.handles.filter(row => row?.fileType === 0)
   if (unknown.length !== native.unknownFileTypes
     || unknown.filter(row => row.outcome === 'matched-file').length !== native.unknownTypeIdentityMatches
     || unknown.filter(row => row.outcome === 'other-identity-file').length !== native.unknownTypeOtherFiles
-    || unknown.filter(row => row.outcome === 'non-filesystem-device').length !== native.unknownTypeNonFilesystemDevices) return false
+    || unknown.filter(row => row.outcome === 'non-filesystem-device').length !== native.unknownTypeNonFilesystemDevices
+    || unknown.filter(row => row.outcome === 'other-directory').length !== native.unknownTypeDirectories) return false
   return native.handles.every(row => {
     if (!row || row.error !== null || row.deviceRequestRetained !== false || !int32(row.getFileTypeWin32Error)) return false
     const matched = identity(row.fileId) && native.files.some(file => file?.fileId === row.fileId)
     const noDeviceQuery = deviceFields.every(key => row[key] === null)
+    const noFileQuery = row.alternateIdentity === null && row.standardFile === null
     if (row.fileType === 1) return row.outcome === 'matched-file' && row.win32Error === null && matched
       && row.identityQuerySucceeded === null && row.identityWin32Error === null
-      && row.identityRaw === null && row.identityError === null && row.classificationChainValidatedAt === null && noDeviceQuery
+      && row.identityRaw === null && row.identityError === null && row.classificationChainValidatedAt === null
+      && noDeviceQuery && noFileQuery
     if (row.fileType !== 0 || row.win32Error !== 0 || row.getFileTypeWin32Error !== 0
       || typeof row.classificationChainValidatedAt !== 'string'
       || !Number.isFinite(Date.parse(row.classificationChainValidatedAt))
       || Date.parse(row.classificationChainValidatedAt) < Date.parse(row.afterChainValidatedAt)
       || Date.parse(row.classificationChainValidatedAt) > Date.parse(native.completedAt)) return false
     if (row.identityQuerySucceeded === true) return int32(row.identityWin32Error) && row.identityError === null
-      && identity(row.fileId) && row.identityRaw === row.fileId && noDeviceQuery
+      && identity(row.fileId) && row.identityRaw === row.fileId && noDeviceQuery && noFileQuery
       && row.operation === 'GetFileInformationByHandleEx(FileIdInfo=18)'
       && (row.outcome === 'matched-file' ? matched : row.outcome === 'other-identity-file' && !matched)
-    return row.outcome === 'non-filesystem-device' && row.identityQuerySucceeded === false
+    if (!(row.identityQuerySucceeded === false
       && int32(row.identityWin32Error) && typeof row.identityError === 'string' && row.identityError.length > 0
-      && row.fileId === null && row.identityRaw === null
-      && row.operation === 'NtQueryVolumeInformationFile(FileFsDeviceInformation=4)'
+      && row.identityRaw === null
       && ['00000000', '00000103'].includes(row.deviceCallStatus)
       && row.deviceIoStatus === '00000000' && row.deviceReturnedBytes === '8'
-      && row.deviceType === 0x12 && uint(row.deviceCharacteristics)
+      && uint(row.deviceCharacteristics))) return false
+    if ([0x12, 0x39, 0x3f].includes(row.deviceType)) return row.outcome === 'non-filesystem-device'
+      && row.fileId === null && noFileQuery && row.operation === 'NtQueryVolumeInformationFile(FileFsDeviceInformation=4)'
+    if (row.deviceType !== 0x22 || !fileQuery(row.alternateIdentity, 59, row)) return false
+    if (querySucceeded(row.alternateIdentity)) return identity(row.fileId) && row.fileId === row.alternateIdentity.raw
+      && row.standardFile === null && row.operation === 'NtQueryInformationFile(FileIdInformation=59)'
+      && (row.outcome === 'matched-file' ? matched : row.outcome === 'other-identity-file' && !matched)
+    if (row.alternateIdentity.callStatus === '00000000'
+      || (row.alternateIdentity.callStatus === '00000103' && row.alternateIdentity.ioStatus === '00000000')) return false
+    return row.outcome === 'other-directory' && row.fileId === null
+      && fileQuery(row.standardFile, 5, row) && querySucceeded(row.standardFile) && directory(row.standardFile.raw)
+      && Date.parse(row.standardFile.startedAt) >= Date.parse(row.alternateIdentity.completedAt)
+      && row.operation === 'NtQueryInformationFile(FileStandardInformation=5)'
   })
 }
 

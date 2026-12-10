@@ -1,0 +1,176 @@
+{
+  "schemaVersion": 1,
+  "kind": "independent-precommit-source-process-review",
+  "reviewer": {"identity": "Tank", "role": "independent-release-reviewer"},
+  "observedAt": "2026-12-10T03:32:30.1225367Z",
+  "verdict": "APPROVE",
+  "status": "passed",
+  "scope": "Exact three-file Ghost-owned run16 extension approved as coherent full measurement-capable SOURCE ONLY, conditional on canonical committed-source binding and a fresh official approval before the next genuine disposable full attempt. This is not a native API result, installed acceptance, final paired delivery, publication, Store readiness, certification, or an approval envelope.",
+  "baseHead": "1e0b8b741ea777c29cb178e016dedc58b495bc54",
+  "sourceCommit": null,
+  "author": "Ghost",
+  "handoff": {
+    "path": "qa\\ghost-run16-handoff.json",
+    "bytes": 15998,
+    "sha256": "660380364eb945a42aaa86ae7a9dd4915ea318dda936d9a1f74c8082944d65ff",
+    "producerClaims": "435 scenarios per actual validator, four bounded diagnostic-reader cases and four static checks. Claims were input only; Tank independently executed the smaller substantive controls and exact static compilation below."
+  },
+  "sourceBindings": [
+    {
+      "path": "scripts\\owned-temp-lifecycle.ps1",
+      "physicalBytes": 44602,
+      "physicalSha256": "99ee98e91f6175e2fc99de133481ad07a1cbf6609bc233362a43748855be1417",
+      "lfBytes": 43873,
+      "lfSha256": "17653d32c8fcfb5d987639b497057422e7140c503ca3ee6af86eed4cfceb9063"
+    },
+    {
+      "path": "scripts\\windows-msix-runtime.ps1",
+      "physicalBytes": 114991,
+      "physicalSha256": "e058b0153ab5d734189f7eeb0381e89174c5649b51dd0d84913b341dfd32619b",
+      "lfBytes": 113242,
+      "lfSha256": "65729126cebf463738eb2d53c7e8b046304fd0b1ec01bbe80938a52e2bea76bd"
+    },
+    {
+      "path": "scripts\\capture-release-ui.mjs",
+      "physicalBytes": 35507,
+      "physicalSha256": "e0a29e9a724e34158001367743057f2c0953c22171155307ba09021decfc232b",
+      "lfBytes": 35507,
+      "lfSha256": "e0a29e9a724e34158001367743057f2c0953c22171155307ba09021decfc232b"
+    }
+  ],
+  "exactUnstagedSourceDiff": {
+    "bytes": 36206,
+    "sha256": "1b0f86b1fb7b07ace12df0587bd6d0d45dcd56eeec0f17a89b1fc2389d34c3e6",
+    "insertions": 265,
+    "deletions": 40,
+    "paths": [
+      "scripts\\capture-release-ui.mjs",
+      "scripts\\owned-temp-lifecycle.ps1",
+      "scripts\\windows-msix-runtime.ps1"
+    ]
+  },
+  "primaryBasis": {
+    "verdict": {
+      "path": ".squad\\agents\\tank\\native-run16-owned-temp-diagnostic-verdict-20261209.json",
+      "bytes": 19527,
+      "sha256": "4a76de15d0c272aa96833a85a43041ab1ad15f73280e0b765070eab4b4867bc5"
+    },
+    "runId": "48458186855",
+    "runAttempt": 1,
+    "artifactId": "16360891899",
+    "archive": {
+      "path": "qa\\delivery-1.0.0\\run-48458186855\\runtime.zip",
+      "bytes": 8558854,
+      "sha256": "165f0e1483ba15de98043547a3da61b0a40fd94d43510795d762bd00b10ab814"
+    },
+    "independentPreservation": "Rehashed entire original ZIP, verified CRCs, compared all91 complete restored files to both archive bytes and Tank's previous immutable per-file SHA256/length/mtime inventory, and required exact restored membership. All passed. No original file or mtime was changed.",
+    "actualPriorBarrier": "Actual run16 transport and producer stream/close worked. Only NETWORK18 was resolved under v1. The native rows for KSEC57, CRYPT_PROVIDER63 and generic UNKNOWN34 remained incomplete; genuine native device queries succeeded with exact8-byte data, not access-denial or unsupported-status evidence. Three generic handles had no full positive identity/directory proof. Current source does not relabel any original observation complete.",
+    "noCreatorInference": "A contemporaneous native handle user is not the creator. Startup creator remains UNKNOWN; neither UUID names nor driver/component guesses are used as attribution."
+  },
+  "officialBasis": [
+    {
+      "url": "https://learn.microsoft.com/en-us/windows-hardware/drivers/kernel/specifying-device-types",
+      "independentlyRead": true,
+      "applied": "Microsoft device classes NETWORK0x12, KSEC0x39 and CRYPT_PROVIDER0x3f are distinct from FILE_DEVICE_UNKNOWN0x22 and CONSOLE0x50. Source does not mislabel63 as console or grant a generic34 exemption."
+    },
+    {
+      "url": "https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/nf-ntifs-ntqueryinformationfile",
+      "independentlyRead": true,
+      "applied": "Class59 returns FILE_ID_INFORMATION; class5 returns FILE_STANDARD_INFORMATION. IO_STATUS_BLOCK.Information is actual bytes written. Unsupported information members may be zero: zero/default fields, query failure, or GetFileType UNKNOWN cannot establish exclusion."
+    },
+    {
+      "url": "https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/ns-ntifs-file_id_information",
+      "independentlyRead": true,
+      "applied": "Full identity is volume64 plus file128. Unsupported128-bit identities must be zero and ignored. New route requires exact24-byte successful raw data and a nonzero file128; no volume32/index64 projection or FILE_OBJECT-pointer distinction."
+    },
+    {
+      "url": "https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/ns-wdm-_file_standard_information",
+      "independentlyRead": true,
+      "applied": "Positive Directory=true identifies a directory. Root census independently requires regular, non-directory, non-reparse single-link disk files. New exclusion also requires successful exact24-byte standard data, positive links, nonnegative sizes and canonical boolean bytes; all-default, ordinary-file and failed-query data cannot prove exclusion."
+    }
+  ],
+  "approvedSourceSemantics": {
+    "policy": "file-id-device-or-directory-v2",
+    "knownDevices": "Only original failed FILE_ID with strict successful native8-byte device query and exact parsed raw type/characteristics can take NETWORK/KSEC/CRYPT_PROVIDER exclusion. No object-type-index, Win32 error, unsupported status, zero identity or arbitrary device whitelist is substituted for positive proof.",
+    "genericIdentity": "Only positively queried generic device0x22 can enter class59 on the exact held duplicate, with live held owner/parent lifetime-chain revalidation surrounding the query. A successful nonzero full48-hex identity is compared with all rechecked root census identities; matching full IDs remain matches even across different open handles. Equal legacy-width projections do not collapse distinct full IDs.",
+    "genericDirectory": "Only a genuinely failed class59 may proceed to class5 on that same duplicate and surrounding live chain. A reported successful but zero/malformed/short class59 response cannot be hidden behind directory data. Actual positive standard directory proof excludes regular root census files; otherwise coverage remains unresolved.",
+    "callerAndFinalAgreement": "Exact production PS and JS validators enforce v2, strict typed same-snapshot verified File indices, actual owner lifetimes, retained raw query class/status/information/data/timestamps, complete retained-row/subtype counters and query ordering. No stale v1 production consumer remains. Final production verifier imports the changed capture validator.",
+    "boundsAndPendingLifetime": "Source statically allocates zeroed16-byte IO_STATUS_BLOCK and24-byte information buffer. STATUS_PENDING is marked retained before later managed allocations; pending buffers and the duplicate survive exceptions/deadline until terminal completion or isolated collector process teardown. Existing inner8-second and outer exact-owner20-second bounds remain; no abort/free-on-pending shortcut was introduced. This is static proof, not an exercised pending native result.",
+    "durableRawDiagnostics": "Fresh canonical diagnostic GUID path is preflighted beneath the owned root-qa native-collector sibling, passed to the sole production collector bridge, and opened CreateNew. Bounded1MiB UTF8 tab-delimited records include request nonce, collector PID/creation, held owner/parent/handle/type/class and raw statuses; before record is flushed before the blocking syscall. The .jsonl filename does not make these TSV records JSON or ownership evidence. After exact-owner cleanup attempt, reader retains at most1MiB+1 original bytes/hash with explicit overflow, even on failed/partial collector output. Diagnostic truncation/error is sticky and cannot authorize adoption.",
+    "unchangedSafety": "Existing confirmed-exit owner preservation, failed-termination refusal, prevention of downstream probes/lifecycle mutation while collector or app owner is unresolved, fair concurrent bounded stdout/stderr draining, root containment and failed parsed/raw diagnostic retention remain intact.",
+    "unchangedLifecycle": "No Electron, workflow, package, approval, final-delivery or ownership-boundary source was changed. Actual HTTP200, attributable2262-byte stream/backing-file hash equality in prior evidence, matching IO.close and own-resource teardown remain necessary; historical observations do not replace fresh native proof. Approved exact immutable startup-baseline versus request delta semantics remain unchanged. Root and every known-child exact lifetime/exit receipts plus separate native final empty-file census remain necessary. This does not turn wholeTreeExitVerified=false or unknown creator into global tree/creator proof."
+  },
+  "independentValidation": {
+    "syntheticScenarioCount": 46,
+    "actualValidatorEvaluations": 92,
+    "diagnosticReaderEvaluations": 4,
+    "totalActualBodyEvaluations": 96,
+    "passed": 96,
+    "failed": 0,
+    "javascript": {"evaluated": 46, "positive": 17, "refused": 29},
+    "powershell": {"evaluated": 46, "positive": 17, "refused": 29},
+    "selection": "Narrow17 positive and29 refusal decisions per actual validator, not broad435-case repetition. Includes KSEC/CRYPT direct and terminal-pending successes, generic matching/distinct full identities and positive directories including deletion, full-volume64/file128 high-part distinction positives, same-full-ID/different-handle false-distinction refusal, all five actual prior same-snapshot false adoptions, unresolved/duplicate/file-recheck/lifetime/transport/hash refusals, default/non-directory/zero-link/failed/pending/retained/truncated/malformed query proofs and counter/order contradictions.",
+    "method": "Import actual production JS entry. AST-extract only exact top-level production Test-OwnedTempHandleClassification, Read-OwnedTempObservation, Assert-QaPath and Read-OwnedTempFileQueryDiagnostic functions, with canonical inert release-json helper. Execute against synthetic DTOs and newly owned inert root-qa binary files only. Original stdout is unchanged on every PS case; bound failures retain parsed diagnostics.",
+    "reader": [
+      "Absent diagnostic stays absent",
+      "Exact arbitrary binary bytes and SHA256 preserved without text decoding",
+      "Oversize yields exactly1048577-byte original prefix with explicit truncation",
+      "Non-root-qa production input path refused before diagnostic read"
+    ],
+    "commands": [
+      "node qa\\tank-ghost-run16-controls.mjs",
+      "pwsh -NoLogo -NoProfile -File qa\\tank-ghost-run16-controls.ps1",
+      "Exact collector AST literal extraction; standard Framework64 v4.0.30319 csc.exe /nologo /target:library /out:qa\\tank-ghost-run16-native.dll qa\\tank-ghost-run16-native.cs",
+      "Read-only whole-ZIP/91-file byte/hash/mtime/membership revalidation recorded in qa\\tank-ghost-run16-preservation.json",
+      "git diff --check"
+    ],
+    "static": {
+      "runtimePowerShellAst": "PASS",
+      "collectorPowerShellAst": "PASS",
+      "javascriptActualImportSyntax": "PASS",
+      "exactCSharpStaticCompilation": "PASS; DLL was never loaded or executed",
+      "csharpBytes": 40907,
+      "csharpSha256": "5bea8f51e01f5deb05a037b15b1104e52d86b30d81202d4304a93684610df088",
+      "compiledDllBytes": 31744,
+      "compiledDllSha256": "fd35fe2aa01f5ff3dfb9526d2572c7006168fcc1a35b0fb5f876bbfd26c0543e",
+      "compilerScratch": "Owned new ignored/untracked root-qa directory; TEMP/TMP contained there; remained empty and was removed only after exact hygiene/ownership checks"
+    },
+    "qaEvidence": [
+      {"path": "qa\\tank-ghost-run16-controls.mjs", "bytes": 5911, "sha256": "85bfb386d9e178c4ebb5b3734ebe29a40b6d84f6221bd4591d66bfaecf92ee53"},
+      {"path": "qa\\tank-ghost-run16-controls.ps1", "bytes": 3471, "sha256": "54785eab6e325e2c9cfbb6e484cc589081f46b428f7ee7d03653414435464f3e"},
+      {"path": "qa\\tank-ghost-run16-controls.json", "bytes": 417695, "sha256": "749ad1916eb1a6800fd4ca3d9ed96bba4b0054f29e34ee3207a7ebdf3451b52e"},
+      {"path": "qa\\tank-ghost-run16-parser.json", "bytes": 14423, "sha256": "c1dc0e95260bc876bbf12c505a6ec3cfb58991e97987d48fb8993982c665c115"},
+      {"path": "qa\\tank-ghost-run16-preservation.json", "bytes": 3182, "sha256": "a4a263a8622a9f3605565e1c7a9fe25d7156c3f4a34b9d8ad5390130c690fddc"},
+      {"path": "qa\\tank-ghost-run16-diagnostic.bin", "bytes": 14, "sha256": "0ebf5c74f83a7788b24d4ee192c85c4998428b9ba70ac7c441aea6f822b4dc7f"},
+      {"path": "qa\\tank-ghost-run16-oversize.bin", "bytes": 1048600, "sha256": "842837420bf9d37d933c17434119b4ccb818b28b08547c506cd6bfffcc6f7225"},
+      {"path": "qa\\tank-ghost-run16-native.cs", "bytes": 40907, "sha256": "5bea8f51e01f5deb05a037b15b1104e52d86b30d81202d4304a93684610df088"},
+      {"path": "qa\\tank-ghost-run16-native.dll", "bytes": 31744, "sha256": "fd35fe2aa01f5ff3dfb9526d2572c7006168fcc1a35b0fb5f876bbfd26c0543e"}
+    ]
+  },
+  "remainingGates": [
+    "Canonical actual five-path source commit and committed-blob/99-protected-file aggregate binding, then dedicated fresh schema3 FULL Tank approval-only child and both official validators. No envelope is issued by this precommit report.",
+    "Fresh genuine disposable Windows full measurement. Newly proposed NtQueryInformationFile59/5 outcomes, direct/pending/unsupported behavior, buffer/handle cleanup and new durable before/after transport are unexecuted natively. Eleven earlier blocked native-body cases remain unexecuted; Application Control was not bypassed.",
+    "Actual generic34 handles must produce nonzero complete full identity or supported positive directory proof, with exact owned live chain, raw statuses/bytes and complete counters; otherwise refuse complete coverage and retain precise failure plus bounded original diagnostics. Do not waive generic34 or infer a component/creator.",
+    "Fresh actual producer/HTTP/stream/hash/IO.close/native effective environment, known-root/child exits and real final empty census must all pass together. Historical run16 success of some components is not new-source acceptance.",
+    "Independent complete installed EXE and MSIX acceptance, final destination verification and complete final byte hashes/signing remain outstanding. Candidate16361146401 was not downloaded/accepted by Tank. No final delivery, publication or Store claim is authorized."
+  ],
+  "hygiene": {
+    "rootPolicy": "AGENTS.md and .gitignore, test-artifact-hygiene, full-windows-store-release and immutable-release-staging read/followed; current source delta, original empty index and authentic pre-existing verdict distinguished.",
+    "preflightAndHandoff": "Every new QA script, output, binary fixture, DLL and compiler directory passed exact git check-ignore -v and git ls-files before creation/execution and again before handoff. Effective ignore .gitignore:34 *[qQ][aA]*; no tracked path. Compiler scratch cleanup affected only the verified empty newly owned directory.",
+    "preservation": "No source, original evidence, prior verdict, history, index, approval, package or release artifact mutation. Own genuine nonexecutable process attestation is the only new nonignored file; all nine retained executable/inert QA files are exclusively root qa and untracked.",
+    "diffInspection": "Unstaged production diff is exactly the three authorized files; no staged changes, no QA additions in either diff; git ls-files -- '*[qQ][aA]*' qa prints nothing. Generic new files are own source-process attestation and explicitly synthetic root-qa fixtures, not undisclosed tracked QA.",
+    "toolOutput": "No current-review tool-output spill observed; no temporary-directory file was created or accessed by Tank. No native collector, DLL loading, installers, system mutation, author consultation or nested agent was used."
+  },
+  "prospectiveSourceCommitInventory": [
+    "scripts\\capture-release-ui.mjs",
+    "scripts\\owned-temp-lifecycle.ps1",
+    "scripts\\windows-msix-runtime.ps1",
+    ".squad\\agents\\tank\\native-run16-owned-temp-diagnostic-verdict-20261209.json",
+    ".squad\\agents\\tank\\source-review-1.0.0-ghost-run16-classification-precommit-20261209.json"
+  ],
+  "authorEligibility": {
+    "Ghost": "Remains eligible; no concrete new implementation safety defect found. Actual unknown native outcomes are not a rejection.",
+    "excludedForThisArtifact": ["Switch", "Neo", "Apoc", "Trinity", "Cypher", "Morpheus", "Dozer", "Link", "Sparks", "Niobe"]
+  },
+  "nextPermittedAction": "Coordinator may commit exactly the five hash-bound reviewed paths, without unrelated or QA paths, then provide the actual source SHA for Tank's separate canonical full binding/approval. Only after the dedicated official approval may the next genuine disposable full attempt run. Tank has not staged, committed, pushed, dispatched or issued an envelope in this review."
+}
