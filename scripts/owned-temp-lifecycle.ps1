@@ -82,6 +82,9 @@ public static class OwnedTempCensus {
   [DllImport("kernel32.dll", SetLastError=true)] static extern bool GetFileInformationByHandle(IntPtr handle, out FileInfo info);
   [DllImport("kernel32.dll", SetLastError=true)] static extern bool GetFileInformationByHandleEx(IntPtr handle, int kind, byte[] info, uint size);
   [DllImport("kernel32.dll", SetLastError=true)] static extern uint GetFileType(IntPtr handle);
+  [DllImport("kernel32.dll", EntryPoint="SetLastError")] static extern void ClearLastError(uint error);
+  [DllImport("ntdll.dll")] static extern int NtQueryVolumeInformationFile(IntPtr handle,
+    IntPtr ioStatus, IntPtr info, uint size, int kind);
   [DllImport("kernel32.dll", SetLastError=true)] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
   [DllImport("kernel32.dll")] static extern uint GetProcessId(IntPtr process);
   [DllImport("kernel32.dll")] static extern uint WaitForSingleObject(IntPtr handle, uint milliseconds);
@@ -121,8 +124,12 @@ public static class OwnedTempCensus {
     public ushort objectTypeIndex;
     public string startTicks, parentStartTicks, handleValue, operation = "DuplicateHandle",
       beforeChainValidatedAt, afterChainValidatedAt, outcome, error, fileId;
-    public int? win32Error;
-    public uint? fileType;
+    public int? win32Error, getFileTypeWin32Error, identityWin32Error;
+    public uint? fileType, deviceType, deviceCharacteristics;
+    public bool? identityQuerySucceeded;
+    public bool deviceRequestRetained;
+    public string identityRaw, identityError, classificationChainValidatedAt,
+      deviceCallStatus, deviceIoStatus, deviceReturnedBytes;
   }
   public sealed class Result {
     public string kind = "owned-temp-native-observation", ownership = "unproven-stream-association";
@@ -134,9 +141,12 @@ public static class OwnedTempCensus {
     public List<HandleRow> handles = new List<HandleRow>();
     public int inspectedOwnedHandles, unreadableOwnedDiskHandles, duplicateFailures, duplicateSuccesses, unknownFileTypes;
     public int skippedNonFileHandles, otherDiskFiles, nonDiskFiles;
+    public int resolvedUnknownFileTypes, unresolvedUnknownFileTypes,
+      unknownTypeIdentityMatches, unknownTypeOtherFiles, unknownTypeNonFilesystemDevices;
     public ushort fileObjectTypeIndex;
     public bool fileObjectTypeVerified;
-    public string handleRows = "exact-failures-and-matching-files;other-handles-counted";
+    public string handleRows = "exact-failures-matching-files-and-all-unknown-types;other-handles-counted";
+    public string classificationPolicy = "file-id-or-positive-network-device-v1";
     public bool complete, handleTableScanComplete, fileCensusRechecked, processLifetimesRechecked;
     public string coverage = "incomplete", duplicateOperation = "same-access/options=2/desired-access=0/inherit=false";
     public uint stoppedPid; public string stoppedStartTicks;
@@ -150,6 +160,80 @@ public static class OwnedTempCensus {
     bool nonzero=false; for(int i=8;i<24;i++) if(id[i]!=0) nonzero=true;
     if(!nonzero) throw new Exception("Native zero file identity refused.");
     return BitConverter.ToString(id).Replace("-", "").ToLowerInvariant();
+  }
+  static bool UnknownIdentity(IntPtr handle, HandleRow row) {
+    Bound();
+    row.operation="GetFileInformationByHandleEx(FileIdInfo=18)";
+    byte[] id=new byte[24];
+    ClearLastError(0);
+    bool success=GetFileInformationByHandleEx(handle,18,id,24);
+    int code=Marshal.GetLastWin32Error();
+    // Preserve raw LastError, but a successful BOOL does not define it as an error.
+    row.identityQuerySucceeded=success; row.identityWin32Error=code;
+    if(!success) {
+      row.identityError=new System.ComponentModel.Win32Exception(code,"Native FILE_ID_INFO unavailable.").Message;
+      return false;
+    }
+    row.identityRaw=BitConverter.ToString(id).Replace("-","").ToLowerInvariant();
+    bool nonzero=false; for(int i=8;i<24;i++) if(id[i]!=0) nonzero=true;
+    if(!nonzero) { row.identityError="Native zero file identity refused."; return false; }
+    row.fileId=row.identityRaw;
+    return true;
+  }
+  static bool NetworkDevice(IntPtr handle, HandleRow row) {
+    Bound();
+    row.operation="NtQueryVolumeInformationFile(FileFsDeviceInformation=4)";
+    // Handle-bound fixed-size data only: never query an object name or reopen a path.
+    // Microsoft FILE_FS_DEVICE_INFORMATION / Specifying Device Types distinguish
+    // FILE_DEVICE_NETWORK (0x12) from FILE_DEVICE_NETWORK_FILE_SYSTEM (0x14).
+    // No other device type or error status is an exclusion rule.
+    IntPtr io=Marshal.AllocHGlobal(16), info=IntPtr.Zero;
+    try {
+      info=Marshal.AllocHGlobal(8);
+      Marshal.WriteInt64(io,0,0x103); Marshal.WriteInt64(io,8,0);
+      Marshal.WriteInt64(info,0,0);
+      // A stalled native call is still bounded by the outer exact-owner 20s deadline.
+      int status=NtQueryVolumeInformationFile(handle,io,info,8,4);
+      // Transfer ownership BEFORE any allocating/throwing managed diagnostics.
+      if(status==0x103) row.deviceRequestRetained=true;
+      row.deviceCallStatus=unchecked((uint)status).ToString("x8");
+      int completion;
+      while(true) {
+        System.Threading.Thread.MemoryBarrier();
+        completion=Marshal.ReadInt32(io);
+        System.Threading.Thread.MemoryBarrier();
+        if(status!=0x103 || completion!=0x103) row.deviceRequestRetained=false;
+        row.deviceIoStatus=unchecked((uint)completion).ToString("x8");
+        row.deviceReturnedBytes=unchecked((ulong)Marshal.ReadInt64(io,8)).ToString();
+        if(status!=0x103 || completion!=0x103) break;
+        if(Clock.ElapsedMilliseconds>8000) {
+          // A pending IRP still owns BOTH heap buffers and this duplicate.
+          // Keep them alive until collector process teardown; never cancel app I/O,
+          // free pending buffers, or close the duplicate underneath the request.
+          row.outcome="device-query-pending-unresolved";
+          throw new Exception("Native device query pending at deadline; duplicate/buffers retained until collector exit.");
+        }
+        System.Threading.Thread.Sleep(2);
+      }
+      if((status!=0 && status!=0x103) || completion!=0 || row.deviceReturnedBytes!="8") return false;
+      row.deviceType=unchecked((uint)Marshal.ReadInt32(info));
+      row.deviceCharacteristics=unchecked((uint)Marshal.ReadInt32(info,4));
+      return row.deviceType==0x12;
+    } finally {
+      if(!row.deviceRequestRetained) {
+        if(info!=IntPtr.Zero) Marshal.FreeHGlobal(info);
+        Marshal.FreeHGlobal(io);
+      }
+    }
+  }
+  static void ValidateClassificationChain(ProcessRow owner, HandleRow row) {
+    try {
+      ValidateChain(owner);
+      row.classificationChainValidatedAt=DateTime.UtcNow.ToString("o");
+    } catch(Exception error) {
+      row.error=error.Message; row.outcome="classification-chain-failed";
+      throw;
+    }
   }
   static string Ticks(uint low, uint high) { return (((ulong)high << 32) | low).ToString(); }
   static FileRow ReadFile(string path) {
@@ -406,7 +490,7 @@ public static class OwnedTempCensus {
         if (++result.inspectedOwnedHandles>MaxHandles) throw new Exception("Owned handle bound exceeded.");
         if(e.Type==0) {
           if(result.handles.Count>=MaxHandleRows) throw new Exception("Native per-handle observation bound exceeded.");
-          result.unknownFileTypes++;
+          result.unknownFileTypes++; result.unresolvedUnknownFileTypes++;
           result.handles.Add(new HandleRow { pid=owner.pid,parentPid=owner.parentPid,startTicks=owner.startTicks,
             handleValue=e.Value.ToInt64().ToString("x"),objectTypeIndex=e.Type,grantedAccess=e.Access,
             attributes=e.Attributes,operation="same-snapshot-object-type-classification",
@@ -434,12 +518,46 @@ public static class OwnedTempCensus {
         try {
           try { ValidateChain(owner); row.afterChainValidatedAt=DateTime.UtcNow.ToString("o"); }
           catch(Exception error) { row.error=error.Message; row.outcome="chain-after-failed"; throw; }
+          ClearLastError(0);
           uint fileType=GetFileType(duplicate);
+          int typeError=Marshal.GetLastWin32Error();
           row.fileType=fileType;
+          row.getFileTypeWin32Error=typeError;
+          if(fileType==0) {
+            result.unknownFileTypes++; result.unresolvedUnknownFileTypes++;
+            row.win32Error=typeError; row.outcome="unknown-file-type";
+            if(typeError!=0) continue;
+            ValidateClassificationChain(owner,row);
+            bool identified=UnknownIdentity(duplicate,row);
+            ValidateClassificationChain(owner,row);
+            if(identified) {
+              FileRow match;
+              row.outcome=byId.TryGetValue(row.fileId,out match) ? "matched-file" : "other-identity-file";
+              if(match!=null) {
+                result.unknownTypeIdentityMatches++;
+                if(!match.handleOwners.Exists(p=>p.pid==owner.pid))
+                  match.handleOwners.Add(new OwnerRow { pid=owner.pid,startTicks=owner.startTicks,
+                    handleValue=row.handleValue,observedAt=DateTime.UtcNow.ToString("o") });
+              } else result.unknownTypeOtherFiles++;
+            } else {
+              // A successful but zero identity is malformed, not a device proof.
+              if(row.identityQuerySucceeded!=false) continue;
+              ValidateClassificationChain(owner,row);
+              bool network=NetworkDevice(duplicate,row);
+              ValidateClassificationChain(owner,row);
+              if(!network) continue;
+              row.outcome="non-filesystem-device"; result.unknownTypeNonFilesystemDevices++;
+            }
+            result.resolvedUnknownFileTypes++; result.unresolvedUnknownFileTypes--;
+            continue; // Retain every UNKNOWN row, including exact identity/query failures.
+          }
           if (fileType!=1) {
-            row.outcome=fileType==0 ? "unknown-file-type" : "non-disk";
-            if(fileType==0) { row.win32Error=Marshal.GetLastWin32Error(); result.unknownFileTypes++; }
-            else { result.nonDiskFiles++; result.handles.Remove(row); }
+            if(fileType!=2 && fileType!=3) {
+              row.outcome="unrecognized-file-type"; result.unknownFileTypes++; result.unresolvedUnknownFileTypes++;
+              continue;
+            }
+            row.outcome="non-disk";
+            result.nonDiskFiles++; result.handles.Remove(row);
             continue; // Never query pipe/object names.
           }
           string id;
@@ -456,14 +574,17 @@ public static class OwnedTempCensus {
           if (f!=null && !f.handleOwners.Exists(p=>p.pid==owner.pid))
             f.handleOwners.Add(new OwnerRow { pid=owner.pid,startTicks=owner.startTicks,handleValue=row.handleValue,
               observedAt=DateTime.UtcNow.ToString("o") });
-        } finally { CloseHandle(duplicate); }
+        } finally { if(!row.deviceRequestRetained) CloseHandle(duplicate); }
       }
       result.handleTableScanComplete=true;
       RecheckFiles(result);
       result.phase="lifetime-recheck";
       foreach (var p in result.processes) ValidateChain(p);
       result.processLifetimesRechecked=true;
-      result.complete=result.duplicateFailures==0 && result.unreadableOwnedDiskHandles==0 && result.unknownFileTypes==0;
+      result.complete=result.duplicateFailures==0 && result.unreadableOwnedDiskHandles==0 &&
+        result.unresolvedUnknownFileTypes==0 && result.unknownFileTypes==result.resolvedUnknownFileTypes &&
+        result.resolvedUnknownFileTypes==result.unknownTypeIdentityMatches+result.unknownTypeOtherFiles+
+          result.unknownTypeNonFilesystemDevices;
       result.coverage=result.complete ? "same-snapshot-file-type-owned-handles-rechecked-not-creator-proof" : "incomplete";
       result.phase=result.complete ? "complete" : "partial-owned-handles";
       if(!result.complete) result.error="Native owned handle coverage incomplete; exact per-handle observations retained.";

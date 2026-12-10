@@ -1,0 +1,196 @@
+{
+  "schemaVersion": 1,
+  "kind": "independent-primary-native-diagnostic-process-verdict",
+  "reviewer": {"identity": "Tank", "role": "independent-release-reviewer"},
+  "createdAt": "2026-12-10T01:47:46.7775916Z",
+  "scope": "Narrow original Niobe run15 actual failure diagnosis, not a full source regression review, approval envelope or installed/final acceptance.",
+  "verdict": "GENUINE NATIVE COVERAGE GAP; NO NEW IMPLEMENTATION SAFETY/TRANSPORT DEFECT DEMONSTRATED; NIOBE REMAINS ELIGIBLE FOR A BOUNDED CLASSIFICATION REPAIR",
+  "runId": "48447678950",
+  "runAttempt": 1,
+  "runtimeArtifactId": "16356197785",
+  "sourceCommit": "9c3925d488d4df67eeb43607c3843d50373d7a1e",
+  "sourceApprovalCommit": "ab94ac284745ddef72df04fd08c415b63eaa987f",
+  "sourceApprovalSha256": "45a204e8d7490d0d1e54b062ff5aaecb58b431db053e6573bc714a27a27c8d71",
+  "sourceProtectedAggregate": "7ba9cf5e2c6c79749ad01e0f29a76ad63da7abd77f11e4d925a494742f2d01af",
+  "archive": {
+    "path": "qa\\delivery-1.0.0\\run-48447678950\\runtime.zip",
+    "bytes": 8440327,
+    "sha256": "0ffb911b2d86c1c10d32e495b5896a1831bf05240b42fe87d6353d43056dbd11",
+    "originalEntries": 91,
+    "independentlyMatchedRestoredEntries": 91,
+    "exactRestoredMembership": true,
+    "method": "Independent Python complete archive SHA256/length, all91 central-directory file entries and CRC reads, safe path/casefold/type/containment/link checks, full byte equality against each restored file and exact restored membership. No extraction or primary evidence mutation.",
+    "expectedIdentity": "User-supplied official archive digest/length/upload count, also matching retained API metadata. No fresh GitHub fetch or new package download performed."
+  },
+  "primaryReports": [
+    {"path": "qa\\runtime-48447678950-1\\msix\\observations.json", "bytes": 453242, "sha256": "ce9361f98892825e46aa1368ebaa729b231391391c1d14d39c46d37f6a1c0c1f"},
+    {"path": "qa\\runtime-48447678950-1\\observations.json", "bytes": 2406422, "sha256": "1b95da421382e78a0ce0c4630c8977023d5a172d1aee49dd1762b33faed69638"}
+  ],
+  "actualPrimaryFailure": {
+    "producerLifecyclePhase": "probe-complete",
+    "producerError": null,
+    "producerCleanupError": null,
+    "callerPhase": "assertOwnedTempLifecycleMeasurements -> assertOwnedTempNativeObservation at first held baseline",
+    "callerExitCode": 1,
+    "callerError": "Native temporary observation is incomplete or differs from the original caller snapshot/raw witness.",
+    "nativeReason": "Every one of seven complete original live DTOs reports incomplete owned-handle coverage solely with13 or14 GetFileType FILE_TYPE_UNKNOWN=0 rows and immediate Win32 error0. No DuplicateHandle failures or unreadable owned disk handle identities occurred.",
+    "meaning": "Actual renderer/CDP HTTP200, stream content comparison, matching close and own-resource cleanup were reached and recorded. The caller correctly refused complete native ownership/coverage acceptance; this is not the former unconditional positive/baseline refusal, not failed transport, not an observed access-denied error and not a baseline mutation.",
+    "independentActualGuardEvaluation": "Read-only invocation of the actual assertOwnedNetworkDiagnostic on this original private result PASSED. The actual assertOwnedTempLifecycleMeasurements REFUSED the original native observations with the same error. No raw fields or complete flags were changed to test later gates."
+  },
+  "collectorTransportAndNativeAccess": {
+    "liveCollectors": 7,
+    "postStopCollectors": 1,
+    "transport": "All eight original native stdout payloads are complete parseable JSON; all exit0 naturally, exitConfirmed=true, zero kill requests, empty stderr and no capture read error/truncation. All seven live diagnosticResult objects exactly match their original stdout JSON and are diagnosticRequestBound=true, but no successful live result is adopted because native coverage is incomplete.",
+    "rawPrivateStdout": {"bytes": 43626, "sha256": "0b052e0fb34c3467592d86b45f62801f34aa30bcd85a1b94ef85bdf050c342f4"},
+    "rawRpcStdout": {"bytes": 55954, "sha256": "4a2ab372f8d8142c6c0c103ae962ffa04ce3478565ea088c88114f5c79828cb0"},
+    "rpc": "EOF=true, error=null, truncated=false; original RPC ok=true/result independently equals retained private stdout object.",
+    "nativeHost": "C:\\Windows\\system32\\WindowsPowerShell\\v1.0\\powershell.exe",
+    "nativeHostSha256": "38f4384643b3fa0de714d2367b712c2e0fa1c89e2cfd131ae6b831ad962b1033",
+    "nativeFileType": "Same-snapshot known-file probe succeeded; derived object type39 in THIS run only. Never hardcode39 for another snapshot or image.",
+    "nativeChecksReached": "All seven live DTOs report handleTableScanComplete=true, fileCensusRechecked=true and processLifetimesRechecked=true. Every discovered root/child process has effective TEMP/TMP readback equal to the exact retained temp root, tempEnvironmentVerified=true, zero page-read fallbacks and no page-read errors. This includes fresh diagnostic renderer4924 at held pre-resource/stream/after-close boundaries.",
+    "qualification": "These are actual observed normal-path native facts for this run, not all previous adversarial native-body cases, not exhaustive whole-tree/compiler closure and not a claim about maximum-size native payload transport."
+  },
+  "liveNativeRawBindings": [
+    {"phase": "nativeBefore", "bytes": 10439, "sha256": "b3cba2c361c1c7d7fafd6b5995fb35afafed2af700fbeb489ed37da0c8d6722a", "inspectedOwnedHandles": 1843, "unknownFileTypes": 13},
+    {"phase": "baseline", "bytes": 10439, "sha256": "52d1e04843d3ee22ec75480c04acdd587371e008e1dcbd2bc18d6885c0012382", "inspectedOwnedHandles": 1845, "unknownFileTypes": 13},
+    {"phase": "before-resource", "bytes": 11549, "sha256": "1fae2921a78392b93701613f0da1f459516c808c5de8e7af851a2458f51dcf13", "inspectedOwnedHandles": 2178, "unknownFileTypes": 14},
+    {"phase": "stream-held", "bytes": 12538, "sha256": "309d33b2163ebd2ac03f57984006dad009d8d8933a4a953cc6a2efcbcb444c4d", "inspectedOwnedHandles": 2179, "unknownFileTypes": 14},
+    {"phase": "after-close", "bytes": 11549, "sha256": "e8b615af380eb5a64b76bd307924721196e071b8dc9997239a25c71d6141ea38", "inspectedOwnedHandles": 2178, "unknownFileTypes": 14},
+    {"phase": "resources-destroyed", "bytes": 10439, "sha256": "6e10f40cbcfd99e4d7ba55a791e36ffa5dab951a2413d3f1cc89de02e30247a8", "inspectedOwnedHandles": 1865, "unknownFileTypes": 13},
+    {"phase": "nativeAfter", "bytes": 10439, "sha256": "eeeddb110cfdd7735852d3d20270fa33fa6fe40a3200903868634fe56d168752", "inspectedOwnedHandles": 1863, "unknownFileTypes": 13}
+  ],
+  "exactUnknownTypeInterpretation": {
+    "observed": "Each retained unknown row has objectTypeIndex39, successful duplication, held before/after lifetime chain timestamps, fileType=0, win32Error=0, fileId=null, error=null and outcome=unknown-file-type. Parent/root/child rows all remain individually retained; full numeric rows are in the immutable originals and independent check report.",
+    "documentedSemantics": "Microsoft documents FILE_TYPE_UNKNOWN as either a valid unknown type or a failed call; NO_ERROR=0 distinguishes the valid unknown return. Therefore these observations do not justify calling the rows invalid handles, access denial, failed duplication, known non-disk devices or proven irrelevant to the temp census. Their actual underlying object/device identities remain UNKNOWN.",
+    "officialReference": "https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getfiletype",
+    "referenceRead": "Fetched Microsoft Learn during this diagnosis; it explicitly states valid FILE_TYPE_UNKNOWN returns NO_ERROR.",
+    "sourceDisposition": "The reviewed source intentionally marks unresolved types incomplete and the caller refuses them. That conservative behavior matches its reviewed contract. This newly obtained native condition is a measurement/classification gap, not by itself a demonstrated source safety defect. Do not waive it by ignoring error0, changing complete flags or manufacturing evidence."
+  },
+  "actualBaselineAndStream": {
+    "startup": {
+      "basename": "068b59f4-8310-4a5c-af31-0429e1bad54f.tmp",
+      "bytes": 0,
+      "links": 1,
+      "nativeFileId": "d6cefe4601ff46a8f76c0000000002000000000000000000",
+      "nativeCreationWriteAccessTicks1601": "134413404266238545",
+      "nodeIdentity": "1191104214:562949953449207",
+      "currentHandleUserPid": 1904,
+      "currentHandleUserStartTicks": "639324636265178559",
+      "nativeHandle": "3a0",
+      "meaning": "Exact FILE_ID/path/size/link/timestamps remain unchanged across all seven native live snapshots and Node baseline/final census. The file remains while the app runs and is never falsely reported as an empty root. PID1904 is a contemporaneous package-child user; creator and component/process role remain UNKNOWN."
+    },
+    "stream": {
+      "basename": "40d60d09-63e2-494c-b7b0-cd0574a929d7.tmp",
+      "nativeFileId": "d6cefe4601ff46a8f96c0000000008000000000000000000",
+      "nativeCreationWriteAccessTicks1601": "134413404307986077",
+      "nodeIdentity": "1191104214:2251799813713145",
+      "bytes": 2262,
+      "links": 1,
+      "ioHandle": "1",
+      "nativeHandleUserPid": 8184,
+      "nativeHandleUserStartTicks": "639324636260419556",
+      "nativeHandle": "eb4",
+      "contentSha256": "cb8c56af7fcef970136a8acacba4e16ea32ab6762dbaaddf6909fae9db2c9f5e",
+      "resourceRequest": ["2026-12-10T01:40:30.793Z", "2026-12-10T01:40:30.799Z"],
+      "heldNativeInterval": ["2026-12-10T01:40:31.4235911Z", "2026-12-10T01:40:31.4860983Z"],
+      "ioReadCalls": 2,
+      "ioReadInterval": ["2026-12-10T01:40:31.527Z", "2026-12-10T01:40:31.528Z"],
+      "successfulMatchingClose": ["2026-12-10T01:40:31.538Z", "2026-12-10T01:40:31.538Z"],
+      "meaning": "Real HTTP200 renderer fetch and real CDP resource success are present. While stream1 remained held, the distinct new2262-byte single-link file had an exact native FILE_ID and matched root8184 current user/handle row. Actual IO.read EOF bytes and backing-file bytes have identical length/SHA256, with stable Node identity after read. After successful matching IO.close, both Node and subsequent native after-close census contain only the unchanged startup baseline. This is strong contemporaneous stream-association evidence, not OS creator instrumentation or proof that every unrelated file-type39 handle was resolved."
+    },
+    "ownResources": {
+      "viewAllocated": true,
+      "sessionAllocated": true,
+      "destroyed": true,
+      "destroyedAt": "2026-12-10T01:40:32.263Z",
+      "sessionCleared": true,
+      "sessionClearedAt": "2026-12-10T01:40:32.272Z",
+      "requestDeltaRemoved": true,
+      "outputContained": true,
+      "workSettled": true,
+      "unclosedStreams": [],
+      "entireTempRootEmptyWhileAppLive": false
+    }
+  },
+  "rootChildrenAndFinalNativeCensus": {
+    "profile": "network-positive-profile",
+    "scope": "Probe expected profile/outputRoot, retained appScope stop receipt and post-stop native expected root independently match exactly; no mutable-profile regression observed.",
+    "rootPid": 8184,
+    "rootStartTicks": "639324636260419556",
+    "rootExitConfirmed": true,
+    "rootExitConfirmedAt": "2026-12-10T01:40:35.2373308Z",
+    "ownerRetained": false,
+    "terminationErrors": [],
+    "childWitnessErrors": [],
+    "knownChildPids": [1904, 4572, 5920, 4924],
+    "knownChildReceipts": "All four exact witnessed creation identities have actual pid-not-present receipts, exactLifetimeAbsent=true, with NoProcessFoundForGivenId,Microsoft.PowerShell.Commands.GetProcessCommand. Their observed/completed times follow confirmed root exit and precede the final native census. Expected no-process error text in these receipts is not an access error or unresolved child.",
+    "observedLifetimesExited": true,
+    "wholeTreeExitVerified": false,
+    "postStopNative": {
+      "stdoutBytes": 1150,
+      "stdoutSha256": "09bde085d7cc587c1a16515e4300b322dd832f9a9e2809f9e702643345d04195",
+      "exitCode": 0,
+      "exitConfirmed": true,
+      "killRequests": 0,
+      "diagnosticRequestBound": true,
+      "complete": true,
+      "fileCensusRechecked": true,
+      "startedAt": "2026-12-10T01:40:35.7667330Z",
+      "completedAt": "2026-12-10T01:40:35.7667330Z",
+      "coverage": "file-census-only-no-handle-or-tree-proof",
+      "files": []
+    },
+    "meaning": "Actual correct-scope final whole-root temp emptiness and all known child exits are now present. No baseline subtraction or startup deletion by the probe was used. This does not establish creator/deletion actor/time, exhaustive never-witnessed or compiler whole-tree closure, or acceptance of the earlier incomplete live coverage."
+  },
+  "secondaryUninstallRetentionResult": {
+    "actualError": "Cannot find path 'D:\\a\\ai-karaoke-studio\\ai-karaoke-studio\\qa\\runtime-48447678950-1\\msix\\profile\\msix-retention-sentinel.txt' because it does not exist.",
+    "explanation": "Primary caller failure occurred during the first positive-profile probe before separateDataLocations could create the offline profile retention sentinel. Finally reached its removal block: actual Remove PID1168 and following Query PID1496 processes are recorded; the code then reaches the post-removal sentinel read at scripts\\windows-msix-runtime.ps1:1561. Do not conflate this later unavailable retention prerequisite with unresolved process ownership or the cause of the earlier native gate refusal.",
+    "qualification": "The uninstall/retention composite remains failed, not a retention pass. No independent full uninstall acceptance is issued. This pre-existing final-check dependency is not a newly introduced Niobe safety defect and does not warrant an author lockout on this evidence. Do not fabricate the missing sentinel during cleanup; any reporting repair must distinguish never-created/unexecuted retention from passed removal and preserve the original error."
+  },
+  "boundedNextRepair": [
+    "Niobe remains eligible. Coordinator can assign the narrow native File-object classification/coverage repair directly under the existing continuation authorization; no fresh authorization pause or fresh engineer is necessary absent a real new source defect. Preserve all original91 files and this positive stream/lifetime evidence.",
+    "Address exactly the13/14 successful-duplicate, same-snapshot File-type39 rows returning GetFileType=UNKNOWN/NO_ERROR, rather than revisiting the working transport, environment, checkpoint, baseline or stream close paths. Do not infer named pipe, socket, device, file path, creator or irrelevance from code0, handle numbers or type index39.",
+    "A bounded handle-bound FILE_ID_INFO query can be attempted for those valid-UNKNOWN file objects while the exact owned live creation/parent chain and duplicate remain held. Record each actual operation/result and immediate native status. A valid matching temp FILE_ID establishes its user; a valid different identity can be compared against the full rechecked census. If a valid FILE_ID is unavailable, exclude an entry only with positive native file/device/non-filesystem classification from an independently reviewed safe query. Otherwise preserve it as unresolved and keep complete=false. Never merely remove unknownFileTypes from the acceptance condition.",
+    "Keep native hard deadlines, byte/row bounds, exact held process ownership and before/after duplication chain proof. No potentially unbounded object-name/path queries, broad PID actions, deletion of unknown files or local native experiments. New native classification operations must retain raw statuses before failure and execute only on disposable Windows after independent source approval.",
+    "Add focused inert decision controls for valid-UNKNOWN/code0 plus actual identity match/nonmatch, positively proven non-filesystem object, unresolved/denied/invalid-handle query and lifetime change. Prior blocked native-body cases remain unexecuted unless genuine disposable evidence is supplied; do not bypass Application Control.",
+    "After review, canonical source commit and fresh FULL approval, perform one genuine updated full attempt. Require native coverage actually resolved under the revised proof contract, all held stream evidence retained, actual HTTP200/initial-final app -138 and native10013 with fresh restart/effective filters/restoration, final root/known-child/empty-file observations, retention created during the real data-location phase, and complete EXE/MSIX installed checks. Then independently bind exact candidate/final bytes; no unchanged-source blind rerun and no source approval==delivery."
+  ],
+  "authorDisposition": {
+    "newSourceRejection": false,
+    "newRejectedArtifact": null,
+    "currentAuthor": "Niobe",
+    "NiobeRemainsEligible": true,
+    "excludedAuthorsPreserved": ["Switch", "Neo", "Apoc", "Trinity", "Cypher", "Morpheus", "Dozer", "Link", "Sparks"],
+    "reason": "Observed conservative refusal agrees with intentionally incomplete native type knowledge. Working newly native-measured transport/environment/stream/stop paths should be retained, not rejected merely because a real native proof prerequisite remains unresolved."
+  },
+  "independentCheck": {
+    "script": "qa\\tank-run15-check.py",
+    "scriptSha256": "c787baa7ccd6641691e432d2e6040fd380fda5418666ac594db5da83f4d04be3",
+    "report": "qa\\tank-run15-check.json",
+    "reportBytes": 174055,
+    "reportSha256": "5d8a2080834dd2a2f05dd558d4403e2bd9807f51d56527e57aeefca813acd3a0",
+    "execution": "python qa\\tank-run15-check.py exited0; read-only archive/raw equality and substantive native/stream/stop assertions. Actual Node producer guard PASSED and native lifecycle guard correctly REFUSED on immutable real report.",
+    "harnessCorrection": "First check used direct indexing for optional absent post-stop error key and raised KeyError; changed only the local checker to get(error), preserving the distinction between absent error and recorded failure. No primary/source data changed."
+  },
+  "proofLedger": {
+    "nativeTransport": "COMPLETE FOR ALL OBSERVED PAYLOADS",
+    "effectiveKnownChildTempAndLifetimeMeasurements": "OBSERVED AS DESCRIBED",
+    "realPositiveStreamContentCloseAndOwnResourceCleanup": "OBSERVED; standalone actual producer guard passed",
+    "fullLiveNativeCoverage": "INCOMPLETE; valid unknown File objects remain",
+    "rootKnownChildFinalEmptyCensus": "OBSERVED; not exhaustive whole-tree proof",
+    "startupCreator": "UNKNOWN",
+    "fullInstalledAcceptance": "NOT ISSUED",
+    "candidate": "Artifact16356681978 reported2248363386bytes SHA25635e6026e523ff93202053c388b7d8dbb2d1db7dbe4cdd161c9419aa2e4dee006; not downloaded or independently accepted",
+    "finalWorkingPairedExeMsixDelivery": "BLOCKED",
+    "publicationAndStoreReadiness": "NOT EVALUATED"
+  },
+  "hygieneAndAuthority": {
+    "nativeLocalExecution": false,
+    "sourceIndexMutation": false,
+    "stageCommitEnvelopePushDispatch": false,
+    "authorContactOrNesting": false,
+    "newQa": "Only exact preflighted ignored/untracked root qa\\tank-run15-check.py and qa\\tank-run15-check.json. Immutable original evidence read only.",
+    "processAttestation": "This authentic nonexecutable Tank diagnostic verdict is authorized process documentation, not executable QA.",
+    "toolOutputDisclosure": "One initial read-only inspection duplicated enough original nested raw data to trigger automatic framework spill at C:\\Users\\qiuyu\\AppData\\Local\\Temp\\1796867043224-copilot-tool-output-16992-910b28bf-2102-4f08-b474-d5b79ccdb5ef.txt. It was never opened/reused/cleaned or claimed compliant QA placement. Subsequent reads were bounded; independent primary identities derive from original root qa evidence, not that spill."
+  }
+}

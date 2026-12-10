@@ -13,6 +13,7 @@ How to decide who handles what.
 | Windows packaging | Switch | NSIS, APPX, icons, Store compliance |
 | Authorized owned-temp runtime revision | Sparks | Independent repair after Link rejection; preserve all prior author lockouts |
 | Collector transport and baseline/stream lifecycle revision | Niobe | Fresh independent revision after Sparks transport rejection; Tank review required |
+| Native classification snapshot-binding revision | Ghost | Fresh independent revision after Niobe validator rejection; preserve all author lockouts |
 | Published result & Store-readiness verification | Mouse | Exact live static-server URL, full installer hash, page/metadata, signing and Store evidence |
 | Approved user-facing/shipped change | Switch after reviewer approval | Mandatory full NSIS/APPX release and packaged QA |
 | Playback reliability | Cypher | Media event races, near-end state, deterministic transport |

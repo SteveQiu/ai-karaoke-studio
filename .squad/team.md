@@ -19,6 +19,7 @@
 | Switch | Windows Release Engineer | `.squad/agents/switch/charter.md` | Active |
 | Sparks | Windows Runtime Repair Engineer | `.squad/agents/sparks/charter.md` | Active |
 | Niobe | Windows Lifecycle Repair Engineer | `.squad/agents/niobe/charter.md` | Active |
+| Ghost | Native Evidence Binding Engineer | `.squad/agents/ghost/charter.md` | Active |
 | Cypher | Playback Reliability Engineer | `.squad/agents/cypher/charter.md` | Active |
 | Apoc | Test Integrity & Media State Engineer | `.squad/agents/apoc/charter.md` | Active |
 | Mouse | Result Verifier | `.squad/agents/mouse/charter.md` | Active |

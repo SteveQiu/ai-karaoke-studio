@@ -1,0 +1,147 @@
+{
+  "schemaVersion": 1,
+  "kind": "independent-precommit-source-process-review",
+  "reviewer": {"identity": "Tank", "role": "independent-release-reviewer"},
+  "observedAt": "2026-12-10T02:17:45.4031690Z",
+  "verdict": "REJECT",
+  "status": "failed",
+  "scope": "Exact uncommitted Niobe run15 three-file native classification revision against ab94ac2. Source only, no approval envelope, native execution or installed acceptance.",
+  "baseHead": "ab94ac284745ddef72df04fd08c415b63eaa987f",
+  "sourceCommit": null,
+  "author": "Niobe",
+  "handoff": {
+    "path": "qa\\niobe-run15-handoff.json",
+    "bytes": 21852,
+    "sha256": "c1da816488e600d836945ee5aea375fc8652d3c05edc62d7c4532842504cd41a",
+    "claimChecked": "The73 named author scenarios pass both current validators. Twelve independent additional mutations expose five current PowerShell false adoptions. Producer's73 passing controls and five bound static checks do not constitute independent approval."
+  },
+  "sourceBindings": [
+    {
+      "path": "scripts\\owned-temp-lifecycle.ps1",
+      "physicalBytes": 38001,
+      "physicalSha256": "e1b2672fd5151104afd83fcbf0927f17444213ce1fa8eefef8470194dbb138bc",
+      "lfBytes": 37384,
+      "lfSha256": "6617b335e97de91bacedfffe807861af339edc2fffed37ea5c17a6dbb5976fcf"
+    },
+    {
+      "path": "scripts\\windows-msix-runtime.ps1",
+      "physicalBytes": 109289,
+      "physicalSha256": "3631b8e710a8610126f95c8c532e3c10ee991cec2b79067fa031ec1a90444cbe",
+      "lfBytes": 107627,
+      "lfSha256": "f8f2110f7c6f87ba92168463cc3ba88cac9804fbcdc288a9ee1192cde59d7e8e"
+    },
+    {
+      "path": "scripts\\capture-release-ui.mjs",
+      "physicalBytes": 32889,
+      "physicalSha256": "2b3ddf4b0d6e691621255745fd259ae225b9e03298d0be6803c65e64bf2af7f3",
+      "lfBytes": 32889,
+      "lfSha256": "2b3ddf4b0d6e691621255745fd259ae225b9e03298d0be6803c65e64bf2af7f3"
+    }
+  ],
+  "exactUnstagedSourceDiff": {
+    "bytes": 25077,
+    "sha256": "b896ec14258e73bde065cab15a74947ac80b3753e070891c25c1e1b6adf50748",
+    "paths": ["scripts\\capture-release-ui.mjs", "scripts\\owned-temp-lifecycle.ps1", "scripts\\windows-msix-runtime.ps1"]
+  },
+  "findings": [
+    {
+      "id": "TANK-RUN15-CLASSIFICATION-1",
+      "severity": "P2",
+      "location": "scripts\\windows-msix-runtime.ps1:762-811; Read-OwnedTempObservation:882",
+      "comparisonLocation": "scripts\\capture-release-ui.mjs:101",
+      "problem": "The new PowerShell classification/adoption path never binds each retained UNKNOWN row's objectTypeIndex to the same-snapshot verified native.fileObjectTypeIndex. It adopts complete resolved observations even when that row's object type differs, is missing, is zero or is a numeric string. The actual final JavaScript validator rejects exactly those observations. Thus the real caller and final verifier do not enforce the required same-snapshot type/query binding consistently.",
+      "proof": "Starting with valid SYNTHETIC UNKNOWN/code0 observations, mutate only the retained row.objectTypeIndex, reserialize the original stdout witness, preserve exact collector/request/lifetime/counter/query/status/FILE_ID bindings and call both actual production validators. All five observations are adopted by Read-OwnedTempObservation with result present, error absent and no diagnosticError, while assertOwnedTempNativeObservation refuses all five. Both device and FILE_ID matching classification routes are affected. AST-extracted pre-change Read-OwnedTempObservation refuses all five because those UNKNOWN observations were not previously eligible for complete adoption.",
+      "fiveMutations": [
+        "Positive device row: objectTypeIndex137 ->138 while native.fileObjectTypeIndex remains137",
+        "Matching FILE_ID row: objectTypeIndex137 ->138",
+        "Positive device row: delete objectTypeIndex",
+        "Positive device row: objectTypeIndex=0",
+        "Positive device row: objectTypeIndex='137' numeric string"
+      ],
+      "impactBoundary": "This is an actual false-adoption regression in the new caller proof gate, not evidence that the final JavaScript release acceptance can be bypassed. The final gate remains protective and rejected every mutated observation. No claim is made that the unchanged run15 raw collector spontaneously produced these altered rows.",
+      "requiredRepair": "A fresh eligible author must make the real PowerShell adoption gate strictly bind every retained row to the dynamically derived, verified same-snapshot File object type using explicit valid numeric/range checks and exact equality, consistently with the final JavaScript gate. Preserve every raw/parsed diagnostic on failure. Never hardcode39 or137 or accept a string/missing/zero type as equivalent. Retain the five exact actual-body mutation controls and normal identity/device positive controls."
+    }
+  ],
+  "independentValidation": {
+    "currentUniqueSyntheticScenarios": 85,
+    "retainedAuthorScenarios": 73,
+    "newIndependentMutations": 12,
+    "actualCurrentValidatorEvaluations": 170,
+    "actualPreChangeValidatorEvaluations": 5,
+    "javascript": {"evaluated": 85, "expectedDecisions": 85, "unexpectedDecisions": 0},
+    "powershell": {"evaluated": 85, "expectedDecisions": 80, "unexpectedAcceptances": 5, "checkerExitCode": 2},
+    "preChangePowerShell": {"evaluated": 5, "refused": 5},
+    "method": "Import the actual JavaScript validator. AST-extract and execute only exact top-level production Test-OwnedTempHandleClassification and Read-OwnedTempObservation bodies plus the canonical inert release-json helper. Never dot-source runtime startup, compile/load a native body, launch an app or call native APIs. Synthetic DTOs are clearly marked and never replace primary run evidence.",
+    "commands": [
+      "node qa\\tank-run15-source-controls.mjs",
+      "pwsh -NoLogo -NoProfile -File qa\\tank-run15-source-controls.ps1",
+      "git --no-pager diff --check"
+    ],
+    "staticScope": "Independent AST parse of both changed PowerShell files passed; actual JS import/validation passed syntax and ran its actual body. Exact AST-extracted C# text is34549bytes SHA25650def6fe265b68b20798e1f7516fbb31bf1db95b1731fe8ea21bd2d586b15b8a, matching producer's reported static-compile target. Producer's bound manifest reports five static checks including C# compilation, DLL never loaded, and unchanged Electron TS noEmit. No independent C# execution, DLL load or redundant unchanged TypeScript run was attempted; the demonstrated source rejection does not need them.",
+    "qaEvidence": [
+      {"path": "qa\\tank-run15-source-controls.mjs", "bytes": 3518, "sha256": "73022b88ae3ca01d7c77aededeacb188098ec094d7a9b9a601c0c046bd8d1b9e"},
+      {"path": "qa\\tank-run15-source-controls.ps1", "bytes": 3317, "sha256": "c537a0d831cf0e31a15dcfb59a959d83cd62ad081f3269286615b2b67c0af203"},
+      {"path": "qa\\tank-run15-source-controls.json", "bytes": 704454, "sha256": "9de1ac6feefc2f6db920f235bd0059ec5de4b31d74db9d9f37c4f7b8f3a3e99e"},
+      {"path": "qa\\tank-run15-source-parser.json", "bytes": 23037, "sha256": "777ffab477037fb9097f878809a5f897600491621476df92eba37c6d40b52446"}
+    ]
+  },
+  "nativeSourceReviewBoundary": {
+    "read": "Complete exact three-file diff and directly required existing chain/census/adoption/final-verifier code. Native source now attempts held-duplicate FILE_ID_INFO before a fixed-size FileFsDeviceInformation fallback, records raw native statuses, excludes only positively reported FILE_DEVICE_NETWORK and keeps total/resolved/unresolved/subtype counters. Existing process lifetime/parent chain and raw/output/timeout bounds were inspected, not executed.",
+    "officialDocumentationRead": [
+      "https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/nf-ntifs-ntqueryvolumeinformationfile",
+      "https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/ns-wdm-_io_status_block",
+      "https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/ns-wdm-_file_fs_device_information"
+    ],
+    "notApproved": "No partial source approval is issued for the remaining native classification/pending paths merely because the finding is in the caller validator. Actual new FILE_ID/device status behavior, returned information lengths, pending completion/buffer/duplicate lifetime, exact-owner stalled-query termination and prior blocked native-body cases remain unexecuted requirements for a repaired, reviewed, freshly approved disposable run.",
+    "noExtraSpeculativeFinding": "No assertion that the13/14 real run15 handles are sockets or network devices; no invented native access failure, pending-query failure or memory-safety reproduction. The single source rejection is grounded in five deterministic actual production adoption failures."
+  },
+  "preservedPrimaryRun15": {
+    "runId": "48447678950",
+    "attempt": 1,
+    "runtimeArchive": {"bytes": 8440327, "sha256": "0ffb911b2d86c1c10d32e495b5896a1831bf05240b42fe87d6353d43056dbd11"},
+    "originalFiles": 91,
+    "allOriginalBytesAndMtimesUnchanged": true,
+    "verification": "Independently rehashed the complete archive and all91 originals with byte counts/SHA256/mtimeNs against Tank's prior independent immutable inventory after these controls. Current handoff cannot override this primary identity check.",
+    "authenticDiagnosis": {
+      "path": ".squad\\agents\\tank\\native-run15-owned-temp-diagnostic-verdict-20261209.json",
+      "bytes": 19769,
+      "sha256": "26c82ec3cda03da4444f5c78aa044030a1729c92dd592f8ff49ff3cd2577c570"
+    },
+    "factsRemain": "All original seven live DTOs remain incomplete with13/14 unclassified FILE_TYPE_UNKNOWN/NO_ERROR rows. Prior genuine HTTP200/2262-byte stream/file content SHA256cb8c56af7fcef970136a8acacba4e16ea32ab6762dbaaddf6909fae9db2c9f5e/matching IO.close/view-session cleanup/effective native TEMP-TMP/known-root-child exits/final correct-scope native files=[] observations are preserved. Startup creator remains UNKNOWN. No old observation is upgraded by new source, and no new-source native result exists."
+  },
+  "preservedContracts": [
+    "No changes to electron\\main.ts, electron\\owned-temp-lifecycle.ts or scripts\\release-artifact-verification.mjs. Final verifier still imports/calls the actual JS native validator and full lifecycle measurement gate at1557-1559.",
+    "Unchanged transport readiness/byte caps/20-second exact-owner cleanup, original/raw diagnostic retention and Stop-App ownership preservation.",
+    "Unchanged8-second native budget, bounded handle/file/process rows, chain-bound owned duplicate and effective environment readback requirements.",
+    "Unchanged immutable unknown startup baseline versus attributable request stream; no startup deletion or baseline subtraction called emptiness.",
+    "Unchanged real content/IO.close/own resource gates, exact lifetime strings, known-child absence receipts, final real whole-root file census and explicit wholeTreeExitVerified=false gap.",
+    "No unconditional HTTP200 denial is reinstated and no positive native proof or downstream retention/installed acceptance is fabricated."
+  ],
+  "reviewedProspectiveInventoryNotApproved": [
+    "scripts\\owned-temp-lifecycle.ps1",
+    "scripts\\windows-msix-runtime.ps1",
+    "scripts\\capture-release-ui.mjs",
+    ".squad\\agents\\tank\\native-run15-owned-temp-diagnostic-verdict-20261209.json",
+    ".squad\\agents\\tank\\source-review-1.0.0-niobe-run15-classification-precommit-20261209.json"
+  ],
+  "actorDisposition": {
+    "rejectedArtifact": "Current exact uncommitted Niobe run15 native-classification plus production adoption-validator revision identified by the three source bindings and25077-byte diff.",
+    "newlyReviewerLockedAuthorForThisArtifact": "Niobe",
+    "excludedAuthorsPreserved": ["Switch", "Neo", "Apoc", "Trinity", "Cypher", "Morpheus", "Dozer", "Link", "Sparks"],
+    "nextEligibleOwner": "A genuinely fresh independent engineer, no excluded-author consultation; coordinator already has user continuation authorization.",
+    "priorApprovalPreserved": "This does not rewrite or revoke the genuine original9c3925d source approval or alter run15 primary observations; it rejects only this new exact revision.",
+    "nextAction": "Do not source-commit this as approved, issue an envelope or dispatch it. Fresh eligible author repairs the one proven caller/final same-snapshot binding inconsistency without widening native exclusions, then independent exact-source re-review, canonical source SHA/fresh FULL approval and genuine disposable full measurement. Installed/final paired delivery remains outstanding."
+  },
+  "authorityAndHygiene": {
+    "sourceIndexMutation": false,
+    "stagedCommittedPushedDispatched": false,
+    "approvalEnvelope": false,
+    "nativeSystemInstallerExecution": false,
+    "nativeDllLoadOrApplicationControlBypass": false,
+    "peerContactOrNestedDelegation": false,
+    "qa": "Four new exact root qa paths preflighted individually as ignored/untracked. Their generic helpers/fixtures/results remain root-local; no source/package automation depends on them. Only new nonignored file is this genuine nonexecutable process attestation; existing untracked run15 verdict preserved.",
+    "preexistingIndex": "Empty; preserved. Three existing Niobe source modifications unchanged by Tank.",
+    "toolOutputDisclosure": "Initial combined read of policies/handoff triggered an automatic38.7KB framework spill at C:\\Users\\qiuyu\\AppData\\Local\\Temp\\1796868707606-copilot-tool-output-16992-b96a93ef-9f46-4abb-ba7c-9d33bf5317c6.txt. Never opened, reused, cleaned or claimed compliant QA placement. Original policies/handoff were re-read directly in bounded calls; QA evidence derives only from root qa originals and actual source. A public optional Microsoft documentation URL returned404 and was not treated as proof."
+  },
+  "deliveryStatus": "INCOMPLETE; no new native acceptance, installed pair acceptance, final files, website publication, public trust, Store readiness or certification claim."
+}

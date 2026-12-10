@@ -5,6 +5,51 @@ import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { assertQaContainer, assertQaPath } from './release-target-policy.mjs'
 
+export function hasCompleteOwnedTempHandleClassification(native) {
+  const uint = value => Number.isSafeInteger(value) && value >= 0 && value <= 4294967295
+  const int32 = value => Number.isInteger(value) && value >= -2147483648 && value <= 2147483647
+  const identity = value => typeof value === 'string' && /^[0-9a-f]{48}$/.test(value)
+    && !/^0{32}$/.test(value.slice(16))
+  const deviceFields = ['deviceCallStatus', 'deviceIoStatus', 'deviceReturnedBytes', 'deviceType', 'deviceCharacteristics']
+  const counters = ['unknownFileTypes', 'resolvedUnknownFileTypes', 'unresolvedUnknownFileTypes',
+    'unknownTypeIdentityMatches', 'unknownTypeOtherFiles', 'unknownTypeNonFilesystemDevices']
+  if (native?.classificationPolicy !== 'file-id-or-positive-network-device-v1'
+    || !counters.every(key => uint(native[key]) && native[key] <= 8192)
+    || native.unresolvedUnknownFileTypes !== 0 || native.unknownFileTypes !== native.resolvedUnknownFileTypes
+    || native.resolvedUnknownFileTypes !== native.unknownTypeIdentityMatches + native.unknownTypeOtherFiles
+      + native.unknownTypeNonFilesystemDevices
+    || !Array.isArray(native.handles) || !Array.isArray(native.files) || native.handles.length > 1024) return false
+  const unknown = native.handles.filter(row => row?.fileType === 0)
+  if (unknown.length !== native.unknownFileTypes
+    || unknown.filter(row => row.outcome === 'matched-file').length !== native.unknownTypeIdentityMatches
+    || unknown.filter(row => row.outcome === 'other-identity-file').length !== native.unknownTypeOtherFiles
+    || unknown.filter(row => row.outcome === 'non-filesystem-device').length !== native.unknownTypeNonFilesystemDevices) return false
+  return native.handles.every(row => {
+    if (!row || row.error !== null || row.deviceRequestRetained !== false || !int32(row.getFileTypeWin32Error)) return false
+    const matched = identity(row.fileId) && native.files.some(file => file?.fileId === row.fileId)
+    const noDeviceQuery = deviceFields.every(key => row[key] === null)
+    if (row.fileType === 1) return row.outcome === 'matched-file' && row.win32Error === null && matched
+      && row.identityQuerySucceeded === null && row.identityWin32Error === null
+      && row.identityRaw === null && row.identityError === null && row.classificationChainValidatedAt === null && noDeviceQuery
+    if (row.fileType !== 0 || row.win32Error !== 0 || row.getFileTypeWin32Error !== 0
+      || typeof row.classificationChainValidatedAt !== 'string'
+      || !Number.isFinite(Date.parse(row.classificationChainValidatedAt))
+      || Date.parse(row.classificationChainValidatedAt) < Date.parse(row.afterChainValidatedAt)
+      || Date.parse(row.classificationChainValidatedAt) > Date.parse(native.completedAt)) return false
+    if (row.identityQuerySucceeded === true) return int32(row.identityWin32Error) && row.identityError === null
+      && identity(row.fileId) && row.identityRaw === row.fileId && noDeviceQuery
+      && row.operation === 'GetFileInformationByHandleEx(FileIdInfo=18)'
+      && (row.outcome === 'matched-file' ? matched : row.outcome === 'other-identity-file' && !matched)
+    return row.outcome === 'non-filesystem-device' && row.identityQuerySucceeded === false
+      && int32(row.identityWin32Error) && typeof row.identityError === 'string' && row.identityError.length > 0
+      && row.fileId === null && row.identityRaw === null
+      && row.operation === 'NtQueryVolumeInformationFile(FileFsDeviceInformation=4)'
+      && ['00000000', '00000103'].includes(row.deviceCallStatus)
+      && row.deviceIoStatus === '00000000' && row.deviceReturnedBytes === '8'
+      && row.deviceType === 0x12 && uint(row.deviceCharacteristics)
+  })
+}
+
 export function assertOwnedTempNativeObservation(observation, expected) {
   const native = observation?.result
   const ticks = value => typeof value === 'string' && /^[0-9]{1,20}$/.test(value)
@@ -47,15 +92,13 @@ export function assertOwnedTempNativeObservation(observation, expected) {
     || !Number.isInteger(native.fileObjectTypeIndex) || native.fileObjectTypeIndex <= 0 || native.fileObjectTypeIndex > 65535
     || native.coverage !== 'same-snapshot-file-type-owned-handles-rechecked-not-creator-proof'
     || native.handleTableScanComplete !== true || native.fileCensusRechecked !== true || native.processLifetimesRechecked !== true
-    || native.duplicateFailures !== 0 || native.unknownFileTypes !== 0
+    || native.duplicateFailures !== 0 || !hasCompleteOwnedTempHandleClassification(native)
     || !['skippedNonFileHandles', 'duplicateSuccesses', 'otherDiskFiles', 'nonDiskFiles']
       .every(key => Number.isSafeInteger(native[key]) && native[key] >= 0)
     || !Array.isArray(native.handles) || native.handles.length > 1024
     || native.inspectedOwnedHandles !== native.skippedNonFileHandles + native.duplicateSuccesses
     || native.duplicateSuccesses !== native.otherDiskFiles + native.nonDiskFiles + native.handles.length
-    || native.handles.some(row => row.outcome !== 'matched-file' || row.error !== null || row.win32Error !== null
-      || row.fileType !== 1 || row.objectTypeIndex !== native.fileObjectTypeIndex
-      || !native.files?.some(file => file.fileId === row.fileId)
+    || native.handles.some(row => row.objectTypeIndex !== native.fileObjectTypeIndex
       || !processes.some(owner => owner.pid === row.pid && owner.startTicks === row.startTicks
         && owner.parentPid === row.parentPid)
       || ![row.beforeChainValidatedAt, row.afterChainValidatedAt].every(value =>

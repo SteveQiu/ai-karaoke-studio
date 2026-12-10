@@ -734,6 +734,91 @@ function Stop-OwnedTempCollector {
     $script:ownedTempCollector = $null
   }
 }
+function Test-OwnedTempHandleClassification($Native) {
+  function Test-NativeUInt($Value) {
+    return (($Value -is [int] -or $Value -is [long]) -and $Value -ge 0 -and $Value -le [uint32]::MaxValue)
+  }
+  function Test-NativeInt32($Value) {
+    return (($Value -is [int] -or $Value -is [long]) -and $Value -ge [int]::MinValue -and $Value -le [int]::MaxValue)
+  }
+  function Test-NativeFileId($Value) {
+    return ($Value -is [string] -and $Value -cmatch '\A[0-9a-f]{48}\z' -and $Value.Substring(16) -cne ('0' * 32))
+  }
+  $counters = @('unknownFileTypes', 'resolvedUnknownFileTypes', 'unresolvedUnknownFileTypes',
+    'unknownTypeIdentityMatches', 'unknownTypeOtherFiles', 'unknownTypeNonFilesystemDevices')
+  if ($Native.classificationPolicy -cne 'file-id-or-positive-network-device-v1' -or
+      $Native.fileObjectTypeVerified -isnot [bool] -or !$Native.fileObjectTypeVerified -or
+      !(Test-NativeUInt $Native.fileObjectTypeIndex) -or
+      $Native.fileObjectTypeIndex -le 0 -or $Native.fileObjectTypeIndex -gt 65535) { return $false }
+  foreach ($key in $counters) {
+    if (!(Test-NativeUInt $Native.$key) -or $Native.$key -gt 8192) { return $false }
+  }
+  if ($Native.unresolvedUnknownFileTypes -ne 0 -or $Native.unknownFileTypes -ne $Native.resolvedUnknownFileTypes -or
+      $Native.resolvedUnknownFileTypes -ne ($Native.unknownTypeIdentityMatches + $Native.unknownTypeOtherFiles +
+        $Native.unknownTypeNonFilesystemDevices) -or $Native.handles -isnot [array] -or
+      $Native.files -isnot [array] -or $Native.handles.Count -gt 1024) { return $false }
+  $unknown = @($Native.handles | Where-Object { $_.fileType -ceq 0 })
+  if ($unknown.Count -ne $Native.unknownFileTypes -or
+      @($unknown | Where-Object outcome -CEQ 'matched-file').Count -ne $Native.unknownTypeIdentityMatches -or
+      @($unknown | Where-Object outcome -CEQ 'other-identity-file').Count -ne $Native.unknownTypeOtherFiles -or
+      @($unknown | Where-Object outcome -CEQ 'non-filesystem-device').Count -ne $Native.unknownTypeNonFilesystemDevices) { return $false }
+  foreach ($row in $Native.handles) {
+    if ($null -eq $row -or !(Test-NativeUInt $row.objectTypeIndex) -or
+        $row.objectTypeIndex -le 0 -or $row.objectTypeIndex -gt 65535 -or
+        $row.objectTypeIndex -cne $Native.fileObjectTypeIndex -or
+        $null -ne $row.error -or $row.deviceRequestRetained -isnot [bool] -or
+        $row.deviceRequestRetained -or !(Test-NativeInt32 $row.getFileTypeWin32Error) -or
+        !(Test-NativeUInt $row.fileType)) { return $false }
+    if ($row.startTicks -isnot [string] -or !@($Native.processes | Where-Object {
+          $_.pid -ceq $row.pid -and $_.parentPid -ceq $row.parentPid -and $_.startTicks -ceq $row.startTicks
+        }).Count) { return $false }
+    try {
+      foreach ($value in @($row.beforeChainValidatedAt, $row.afterChainValidatedAt)) {
+        if ($value -isnot [string] -or [DateTimeOffset]::Parse($value) -lt [DateTimeOffset]::Parse($Native.startedAt) -or
+            [DateTimeOffset]::Parse($value) -gt [DateTimeOffset]::Parse($Native.completedAt)) { return $false }
+      }
+    } catch { return $false }
+    $matched = (Test-NativeFileId $row.fileId) -and @($Native.files | Where-Object fileId -CEQ $row.fileId).Count -gt 0
+    $noDeviceQuery = $true
+    foreach ($key in @('deviceCallStatus', 'deviceIoStatus', 'deviceReturnedBytes', 'deviceType', 'deviceCharacteristics')) {
+      if ($null -ne $row.$key) { $noDeviceQuery = $false }
+    }
+    if ($row.fileType -ceq 1) {
+      if ($row.outcome -cne 'matched-file' -or $null -ne $row.win32Error -or !$matched -or
+          $null -ne $row.identityQuerySucceeded -or $null -ne $row.identityWin32Error -or
+          $null -ne $row.identityRaw -or $null -ne $row.identityError -or
+          $null -ne $row.classificationChainValidatedAt -or !$noDeviceQuery) { return $false }
+      continue
+    }
+    if ($row.fileType -cne 0 -or !(Test-NativeUInt $row.win32Error) -or $row.win32Error -cne 0 -or
+        $row.getFileTypeWin32Error -cne 0 -or
+        $row.identityQuerySucceeded -isnot [bool] -or $row.classificationChainValidatedAt -isnot [string]) { return $false }
+    try {
+      $classified = [DateTimeOffset]::Parse($row.classificationChainValidatedAt)
+      if ($classified -lt [DateTimeOffset]::Parse($row.afterChainValidatedAt) -or
+          $classified -gt [DateTimeOffset]::Parse($Native.completedAt)) { return $false }
+    } catch { return $false }
+    if ($row.identityQuerySucceeded -ceq $true) {
+      if (!(Test-NativeInt32 $row.identityWin32Error) -or $null -ne $row.identityError -or
+          !(Test-NativeFileId $row.fileId) -or $row.identityRaw -cne $row.fileId -or !$noDeviceQuery -or
+          $row.operation -cne 'GetFileInformationByHandleEx(FileIdInfo=18)' -or
+          !(($row.outcome -ceq 'matched-file' -and $matched) -or
+            ($row.outcome -ceq 'other-identity-file' -and !$matched))) { return $false }
+      continue
+    }
+    if ($row.outcome -cne 'non-filesystem-device' -or $row.identityQuerySucceeded -cne $false -or
+        !(Test-NativeInt32 $row.identityWin32Error) -or $row.identityError -isnot [string] -or !$row.identityError.Length -or
+        $null -ne $row.fileId -or $null -ne $row.identityRaw -or
+        $row.operation -cne 'NtQueryVolumeInformationFile(FileFsDeviceInformation=4)' -or
+        $row.deviceCallStatus -isnot [string] -or $row.deviceCallStatus -cnotin @('00000000', '00000103') -or
+        $row.deviceIoStatus -isnot [string] -or $row.deviceIoStatus -cne '00000000' -or
+        $row.deviceReturnedBytes -isnot [string] -or $row.deviceReturnedBytes -cne '8' -or
+        !(Test-NativeUInt $row.deviceType) -or $row.deviceType -cne 0x12 -or
+        !(Test-NativeUInt $row.deviceCharacteristics)) { return $false }
+  }
+  return $true
+}
+
 function Read-OwnedTempObservation($Observation, $Expected) {
   $null = $Observation.Remove('result')
   $null = $Observation.Remove('diagnosticResult')
@@ -800,7 +885,8 @@ function Read-OwnedTempObservation($Observation, $Expected) {
       if ($native.fileCensusRechecked -cne $true -or ($postStop -and
           $native.coverage -cne 'file-census-only-no-handle-or-tree-proof')) { throw 'Native file recheck/coverage incomplete.' }
       if (!$postStop -and ($native.handleTableScanComplete -cne $true -or $native.processLifetimesRechecked -cne $true -or
-          $native.duplicateFailures -ne 0 -or $native.unreadableOwnedDiskHandles -ne 0 -or $native.unknownFileTypes -ne 0 -or
+          $native.duplicateFailures -ne 0 -or $native.unreadableOwnedDiskHandles -ne 0 -or
+          !(Test-OwnedTempHandleClassification $native) -or
           $native.inspectedOwnedHandles -gt 8192 -or $native.fileObjectTypeVerified -cne $true -or
           $native.fileObjectTypeIndex -le 0 -or @($native.handles).Count -gt 1024 -or
           $native.inspectedOwnedHandles -ne ($native.skippedNonFileHandles + $native.duplicateSuccesses + $native.duplicateFailures) -or
