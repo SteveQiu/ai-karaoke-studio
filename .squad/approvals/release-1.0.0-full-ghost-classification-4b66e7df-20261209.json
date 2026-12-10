@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 3,
+  "kind": "karaoke-release-approval",
+  "reviewer": {"identity": "Tank", "role": "independent-release-reviewer"},
+  "verdict": "APPROVE",
+  "packageVersion": "1.0.0",
+  "msixVersion": "1.0.0.0",
+  "target": "full",
+  "branch": "main",
+  "targetCommit": "4b66e7df414ba17d15cc97fa4ce841aec9aa870e",
+  "source": {"sha256": "3a52092fcce2029618a0b6809dd2e39f8f5942a5212f04983051188035587c71", "fileCount": 99},
+  "evidence": [
+    {
+      "name": "full-measurement-capable-source-bound-4b66e7df",
+      "path": ".squad/agents/tank/source-review-1.0.0-ghost-run15-classification-bound-4b66e7df-20261209.json",
+      "sha256": "dd72f6755e7f3da009b2a095d4b2cd2864cb3091dd0df92d7dc81d5716e109fc",
+      "status": "passed",
+      "passed": 4,
+      "total": 4,
+      "createdAt": "2026-12-10T02:35:42.5113806Z"
+    }
+  ],
+  "createdAt": "2026-12-10T02:35:56.8030814Z",
+  "expiresAt": "2026-12-11T02:35:56.8030814Z"
+}

@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 1,
+  "kind": "karaoke-release-evidence",
+  "reviewer": {"identity": "Tank", "role": "independent-release-reviewer"},
+  "verdict": "APPROVE",
+  "status": "passed",
+  "passed": 4,
+  "total": 4,
+  "createdAt": "2026-12-10T02:35:42.5113806Z",
+  "scope": "Canonical committed-source binding of the independently approved Ghost full EXE/MSIX measurement-capable native-classification revision. SOURCE approval for fresh candidate production and native runtime measurement under existing policy, not native classification/ownership, installed acceptance, final delivery, publication or Store readiness.",
+  "branch": "main",
+  "sourceCommit": "4b66e7df414ba17d15cc97fa4ce841aec9aa870e",
+  "sourceParentCommit": "ab94ac284745ddef72df04fd08c415b63eaa987f",
+  "sourceAuthor": "Ghost Engineer <ghost@squad.local>",
+  "packageVersion": "1.0.0",
+  "msixVersion": "1.0.0.0",
+  "target": "full",
+  "source": {"sha256": "3a52092fcce2029618a0b6809dd2e39f8f5942a5212f04983051188035587c71", "fileCount": 99},
+  "checks": [
+    {
+      "name": "exact independently reviewed ten-path source commit",
+      "status": "passed",
+      "observed": "Actual source4b66e7df has sole parentab94ac28, independent Ghost Engineer author, branch main and exactly the10 approved prospective paths. Independently read every canonical committed blob and compare full reviewed physical bytes, normalized LF bytes and hashes, canonical spelling, regular single-link type, containment and checkout representation. Both authentic Tank run15 native diagnosis and Niobe rejection remain exact. Source commit coauthor/session and initial clean worktree/index observed. No source/history edits."
+    },
+    {
+      "name": "complete protected aggregate and full production configuration",
+      "status": "passed",
+      "observed": "Production snapshotProtectedCommit and snapshotProtectedSources agree on all99 protected sources and aggregate3a52092fcce2029618a0b6809dd2e39f8f5942a5212f04983051188035587c71. Parent also has99 protected sources; only scripts/capture-release-ui.mjs, scripts/owned-temp-lifecycle.ps1 and scripts/windows-msix-runtime.ps1 differ; other96 unchanged. Production readPackageMetadata and verifyWindowsInstallerPolicy(target=full) pass read-only. Package1.0.0/MSIX1.0.0.0, reserved identity/publisher/display and disposable-development-self-signed configuration unchanged. No live release lock."
+    },
+    {
+      "name": "genuine source controls and original runtime facts remain independently bound",
+      "status": "passed",
+      "observed": "Committed Ghost precommit report is15039bytes SHA25649aaa869bc6273f6b72f352b7a2a9e2ea42cd835cb93d5c0b8eb169b42333baa. Independently revalidate all four root-qa test/script digests,46 actual JS and46 actual PS body decisions with13 positives each,7 exact typed helper decisions, all99 passed. Revalidate exact Ghost handoff identity. All five prior false adoptions remain refused with raw and parsed diagnostics retained. Independently rehash original run15 ZIP8440327bytes SHA2560ffb911b2d86c1c10d32e495b5896a1831bf05240b42fe87d6353d43056dbd11 and all91 restored file bytes/SHA256/mtimeNs against Tank's prior independent inventory. No native observation is repaired, relabeled or promoted."
+    },
+    {
+      "name": "unchanged authority and official full-source approval policy",
+      "status": "passed",
+      "observed": "Canonical reviewer registry unchanged from source parent, SHA256620dac1275e55c55ef699a123074ca900014b7fea0793bbeb8efc46f1dddce2d. Existing exact schema3 FULL envelope and registry author/allowed-committer/exact-trailer/freshness/source checks remain authoritative. Dedicated approval proposal may contain only this new Tank report and its envelope. Unchanged production validateApproval and assertFreshPackagingApproval are required against immutable proposal before branch advancement and persisted HEAD afterward. The registry/configuration/source checks already pass; no later native/installed/final acceptance is waived."
+    }
+  ],
+  "exactCommittedPrecommitEvidence": {
+    "path": ".squad\\agents\\tank\\source-review-1.0.0-ghost-run15-classification-precommit-20261209.json",
+    "bytes": 15039,
+    "sha256": "49aaa869bc6273f6b72f352b7a2a9e2ea42cd835cb93d5c0b8eb169b42333baa"
+  },
+  "explicitApprovedBoundariesPreserved": {
+    "classification": "Same held owned duplicate and exact live parent/creation chain around full FILE_ID_INFO or positive fixed-size native device proof. Strict bool true verified flag and numeric1..65535 same-snapshot row index equality, never a hardcoded index/error/size/UUID exemption. Native FILE_DEVICE_NETWORK0x12 is distinct from NETWORK_FILE_SYSTEM0x14 and does not retroactively classify the13/14 run15 unknowns.",
+    "queryEvidence": "Full raw identity BOOL/status/bytes and device call/completion status/returned length8/type/characteristics required. Successful zero identity, unresolved/denied/invalid/native error or retained pending requests remain refused. Successful BOOL/nonzero GetFileType raw LastError is preserved without misinterpreting undefined success LastError as failure.",
+    "coverage": "Retain every UNKNOWN row, preserve total unknown count, require unresolved0 and exact resolved/matching/other/device/duplicate/inspected accounting plus actual file/process rechecks. Caller and final JS actual validators agree on the repaired exact same-snapshot binding.",
+    "nativeSafety": "Existing total8-second native budget/20-second exact-owner collector deadline, byte/row bounds and confirmed exit retention remain. Pending resources/duplicate are not freed while reported unresolved; no app-I/O cancellation. Actual query/pending/stall/native-resource lifetime branches must be tested on genuine disposable Windows; source approval does not attest those runtime outcomes.",
+    "baseline": "Unknown startup baseline immutable and separately inventoried. Never delete it, invent creator or subtract it to call a nonempty root empty. Contemporaneous handle user is not creator.",
+    "stream": "Real HTTP200, actual CDP IO handle, distinct request-window single-link native FILE_ID/current held process user, exact nonempty backing-file/IO.read EOF bytes and SHA256, stable identity, successful matching close/disappearance and own view/session/work teardown required.",
+    "final": "Actual correct-profile request-bound whole-root native files=[] after exact app-root and all known witnessed child exits required. Unresolved owner prevents downstream app mutation and cleanup claims; wholeTreeExitVerified=false remains missing exhaustive/compiler-tree proof.",
+    "installed": "Actual initial/final target -138/native10013, fresh restart/effective filters/restoration, both EXE/MSIX install/rendered UI/persistence/coexistence/data-location/uninstall/retention and exact final-byte/signature verification remain separate gates."
+  },
+  "validation": {
+    "command": "node qa\\tank-ghost-run15-binding.mjs",
+    "report": "qa\\tank-ghost-run15-binding.json",
+    "reportBytes": 2978,
+    "reportSha256": "7eb7d78ccd52b5ac5e6abbfbe2cd15cdef4d283e13b614fa77d0b1ba39a6fe25",
+    "scriptSha256": "9975b0a44893260611355e6189123d0b148c7dc87555b7742e0940072b86bcca",
+    "officialApprovalCommand": "node qa\\tank-ghost-run15-binding.mjs <immutableApprovalChildSha> [proposal]",
+    "officialTiming": "Required before atomic persistence with normal registered index containing only the two authorized new metadata paths, then against actual persisted HEAD/index. No Git environment override. Results only qa\\tank-ghost-run15-approval-proposal.json and qa\\tank-ghost-run15-approval-validation.json.",
+    "nativeExecution": false
+  },
+  "remainingGates": {
+    "newNativeIdentityDeviceQueries": "UNEXECUTED; genuinely fresh authorized disposable full attempt required",
+    "pendingStatusLengthChainStallResourceCases": "UNEXECUTED",
+    "priorElevenNativeBodyCases": "UNEXECUTED; Application Control not bypassed",
+    "run15StartupCreator": "UNKNOWN",
+    "wholeTreeCompilerClosure": "NOT VERIFIED",
+    "currentSourceNativePositiveDenialAcceptance": "NOT VERIFIED",
+    "currentSourceCandidates": "NOT PRODUCED OR READ BACK",
+    "installedAcceptance": "NOT ISSUED",
+    "finalWorkingPairedExeMsixDelivery": "BLOCKED pending actual packages, independent bound native/installed acceptance and final destination verification",
+    "publicationSigningTrustStoreReadiness": "NOT EVALUATED"
+  },
+  "actorEligibility": {
+    "author": "Ghost",
+    "GhostEligible": true,
+    "excludedAuthorsPreserved": ["Switch", "Neo", "Apoc", "Trinity", "Cypher", "Morpheus", "Dozer", "Link", "Sparks", "Niobe"]
+  },
+  "safetyAndHygiene": {
+    "sourceHistoryMutation": false,
+    "nativeInstallerSystemMutation": false,
+    "peerContactOrNesting": false,
+    "pushOrDispatch": false,
+    "qa": "Only exact preflighted ignored/untracked root qa binding script/results/alternate index; no QA tracking. All original runtime evidence and prior reports preserved. Only permitted new committed files are this authentic nonexecutable process report and its schema3 FULL envelope.",
+    "validationIteration": "Initial immutable proposal ba903e8af946fad1e1ab51d0ac458f32383f3f44 was correctly REFUSED by existing assertSafeGitEnvironment because GIT_INDEX_FILE was set for isolated QA construction. No branch or real index changed and no successful approval result was emitted. That unpublished unreferenced object was not amended or accepted. Retry uses ordinary Git index with only the two expressly authorized metadata paths staged; no gate/environment override is weakened or bypassed.",
+    "sourceApprovalOnly": "Never source approval==native safety/runtime/installed/final delivery acceptance. All prior source/rejection/runtime reports remain intact.",
+    "toolSpills": "No new framework spill observed in this binding; prior authentic report disclosures preserved and no spill accessed or reused."
+  }
+}
