@@ -1,0 +1,89 @@
+{
+  "schemaVersion": 1,
+  "kind": "karaoke-release-evidence",
+  "reviewer": {"identity": "Tank", "role": "independent-release-reviewer"},
+  "verdict": "APPROVE",
+  "status": "passed",
+  "passed": 4,
+  "total": 4,
+  "createdAt": "2026-12-10T01:18:35.0936609Z",
+  "scope": "Canonical committed-source binding of the independently approved Niobe full EXE/MSIX measurement-capable repair and its explicit lifecycle boundaries. Authorizes fresh candidate production and native runtime measurement only under existing policy, not native ownership/installed acceptance, final delivery, publication or Store readiness.",
+  "branch": "main",
+  "sourceCommit": "9c3925d488d4df67eeb43607c3843d50373d7a1e",
+  "sourceParentCommit": "21f8275aa20828b5919373d4f051bdf4d9f26fa8",
+  "sourceAuthor": "Niobe Engineer <niobe@squad.local>",
+  "packageVersion": "1.0.0",
+  "msixVersion": "1.0.0.0",
+  "target": "full",
+  "source": {"sha256": "7ba9cf5e2c6c79749ad01e0f29a76ad63da7abd77f11e4d925a494742f2d01af", "fileCount": 99},
+  "checks": [
+    {
+      "name": "exact independently reviewed twelve-path source commit",
+      "status": "passed",
+      "observed": "Actual source commit has the expected sole parent, independent Niobe author, branch main and exactly the twelve approved prospective paths. Independently read every committed blob; match complete reviewed physical bytes, normalized LF bytes and hashes, canonical spelling, regular single-link file type, physical containment and checkout representation. Both genuine Tank precommit/native process reports match their independently retained exact identities. Initial worktree/index was clean."
+    },
+    {
+      "name": "complete protected aggregate and full production configuration",
+      "status": "passed",
+      "observed": "Production snapshotProtectedCommit and snapshotProtectedSources agree on all99 protected sources and aggregate 7ba9cf5e2c6c79749ad01e0f29a76ad63da7abd77f11e4d925a494742f2d01af. Parent also has99 protected sources; only the six reviewed implementation files differ, other93 unchanged. Production readPackageMetadata and verifyWindowsInstallerPolicy(target=full) pass read-only. Package1.0.0/MSIX1.0.0.0, reserved identity/publisher/display and disposable-development-self-signed configuration remain unchanged."
+    },
+    {
+      "name": "genuine prior source review and original runtime evidence remain bound",
+      "status": "passed",
+      "observed": "Committed precommit report is18262 bytes SHA256 dd77425fcc1b5eb25fb3e68bb00e8b305d7f5d52b7e072bf84c616f4febdb786 and preserves its genuine 8/8 source-review groups. All46 named inert scenarios, six static checks, own replay script/result digests, exact static C# source/DLL digests and handoff identity are revalidated without rerunning or overwriting them. Independently rehash official run14 ZIP9684794bytes SHA256880d2802cf38356047284111545cc7b95bafe8442e97fec2a9805b12451ab3c2 and every one of96 original restored files against Tank's prior independently generated archive inventory. No native run14 fragment is repaired or promoted into new evidence."
+    },
+    {
+      "name": "unchanged authority and official full-source approval policy",
+      "status": "passed",
+      "observed": "Canonical reviewer registry unchanged from parent, SHA256620dac1275e55c55ef699a123074ca900014b7fea0793bbeb8efc46f1dddce2d. Existing schema3 FULL envelope and registry author/allowed-committer/exact-trailer/freshness/source checks remain authoritative. Dedicated approval proposal may contain only this new Tank report and its envelope; unchanged production validateApproval and assertFreshPackagingApproval must pass against immutable proposed child before atomic branch advancement and against persisted HEAD afterward. This report does not waive later independent exact-artifact installed or final gates."
+    }
+  ],
+  "exactCommittedPrecommitEvidence": {
+    "path": ".squad\\agents\\tank\\source-review-1.0.0-niobe-lifecycle-precommit-20261209.json",
+    "bytes": 18262,
+    "sha256": "dd77425fcc1b5eb25fb3e68bb00e8b305d7f5d52b7e072bf84c616f4febdb786"
+  },
+  "explicitApprovedBoundariesPreserved": {
+    "baseline": "Unknown startup baseline remains immutable and separately inventoried. Never deleted, reclassified as request-created or subtracted to claim final root emptiness. Creator remains UNKNOWN; current handle users are not creators.",
+    "stream": "Actual returned CDP IO handle, one new bounded regular identity with request-window/native FILE_ID/current package process user and matching handle, bounded actual IO.read EOF, exact backing-file length/SHA256, stable identity, successful matching close, observed delta restoration and own view/session destruction/clearing are required.",
+    "heldNativePhases": ["baseline", "before-resource", "stream-held", "after-close", "resources-destroyed"],
+    "deniedWithoutStreamPhases": ["baseline", "before-resource", "resources-destroyed"],
+    "final": "Actual correct-scope request-bound native files=[] only after exact app-root and all known witnessed child lifetime exits, with raw identity and chronology. Missing native coverage, remaining startup rows, unknown/live known-child state or unresolved owner blocks removal/cleanup claims.",
+    "positive": "Former unconditional positive refusal is replaced by substantive reviewed executable proof gates, not an always-pass flag. Native renderer/CDP HTTP200 plus all stream/file/close/cleanup requirements remain unverified until genuinely measured.",
+    "wholeTree": "wholeTreeExitVerified=false remains missing proof, never a pass or exhaustive never-witnessed/compiler tree exit. This source approval cannot discharge any installed contract requiring that additional proof."
+  },
+  "validation": {
+    "command": "node qa\\tank-niobe-binding.mjs",
+    "report": "qa\\tank-niobe-binding.json",
+    "reportBytes": 3527,
+    "reportSha256": "15a333d96454c494ffd036ca899d58dd3e7a2269fe0c079f8c244f4ece69432e",
+    "officialApprovalCommand": "node qa\\tank-niobe-binding.mjs <immutableApprovalChildSha>",
+    "officialApprovalTiming": "Required before atomic persistence and again after persistence; output restricted to ignored/untracked qa\\tank-niobe-approval-validation.json.",
+    "nativeExecution": false
+  },
+  "remainingGates": {
+    "newNativeBranches": "UNEXECUTED here; genuine fresh authorized disposable Windows execution required",
+    "priorElevenNativeBodyCases": "UNEXECUTED; Application Control not bypassed",
+    "startupCreator": "UNKNOWN",
+    "wholeTreeCompilerClosure": "NOT VERIFIED",
+    "nativePositiveOrDenialAcceptance": "NOT VERIFIED FOR THIS REVISION",
+    "candidate": "NOT PRODUCED OR READ BACK FOR THIS REVISION",
+    "installedAcceptance": "NOT ISSUED",
+    "finalWorkingPairedExeMsixDelivery": "BLOCKED pending actual packages, independent bound native/installed acceptance and final destination verification",
+    "publicationAndStoreReadiness": "NOT EVALUATED"
+  },
+  "actorEligibility": {
+    "author": "Niobe",
+    "NiobeRemainsEligible": true,
+    "excludedAuthorsPreserved": ["Switch", "Neo", "Apoc", "Trinity", "Cypher", "Morpheus", "Dozer", "Link", "Sparks"]
+  },
+  "safetyAndHygiene": {
+    "canonicalSourceMutation": false,
+    "sourceHistoryMutation": false,
+    "nativeOrInstallerExecution": false,
+    "peerContactOrNesting": false,
+    "pushOrDispatch": false,
+    "qa": "Only exact preflighted ignored/untracked root qa binding script/results. No QA may be staged. All original runtime evidence and earlier reports preserved. The only permitted new tracked files are this authentic nonexecutable process report and its schema3 approval envelope.",
+    "priorToolSpills": "Prior precommit source report preserves read-only framework-generated oversized-output disclosure; none was accessed/reused/cleaned or claimed compliant QA. This binding introduced no intentional outside-root QA artifact."
+  }
+}
