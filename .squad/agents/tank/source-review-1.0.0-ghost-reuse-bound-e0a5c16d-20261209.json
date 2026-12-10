@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 1,
+  "kind": "karaoke-release-evidence",
+  "reviewer": {"identity": "Tank", "role": "independent-release-reviewer"},
+  "createdAt": "2026-12-10T06:24:40.7967950Z",
+  "verdict": "APPROVE",
+  "status": "passed",
+  "passed": 5,
+  "total": 5,
+  "purpose": "owned-temp-diagnostic-only",
+  "sourceCommit": "e0a5c16d80336cd6c7fb7d705714e2947d26ffaa",
+  "protectedSourceSha256": "1ee985d09404f07fd09ae4ca0d5ed008f1c2b0337e68b5e37117bf825f43425f",
+  "protectedSourceFileCount": 102,
+  "sourceParent": "4792efc4300ea46621389803e4a5bdd47d937fc1",
+  "scope": "Official exact-source approval for genuine disposable-Windows diagnostic-only replay using the unchanged original candidate and newly reviewed collector. Not installed acceptance, exhaustive ownership proof, product readiness, new packaging authorization in this task, final paired delivery, publication or Store certification. No push or dispatch authorized by this attestation.",
+  "originalCandidate": {
+    "repository": "SteveQiu/ai-karaoke-studio",
+    "runId": "48466413766",
+    "attempt": 1,
+    "artifactId": "16363703730",
+    "archiveBytes": 2248363425,
+    "archiveSha256": "c36d4a4d0321d8aa0774fa719abdab0b6aae6e24023760c0abe8a56665d99a6b",
+    "sourceCommit": "ab9a32e28f6436a4cb5c696d6798d93bd23918c2",
+    "approvalCommit": "4792efc4300ea46621389803e4a5bdd47d937fc1",
+    "approvalPath": ".squad/approvals/release-1.0.0-full-ghost-run16-ab9a32e2-20261209.json"
+  },
+  "boundReview": {
+    "path": ".squad/agents/tank/source-review-1.0.0-ghost-reuse-precommit-20261209.json",
+    "bytes": 17285,
+    "sha256": "e952a78f8d099cdd97e175be7959cc2fd5d7a855c45daabf7720dd9e03dfef45",
+    "canonicalBlobIndependentlyMatched": true,
+    "scopeRetained": "All prior transport, held-lifetime, strict same-snapshot typing, conservative native classification, output bounds, cleanup-owner retention, actual HTTP200/stream/IO.close, root-child and final-census boundaries retained. Namespace strings are opaque observations and never exclusion authority."
+  },
+  "canonicalBinding": {
+    "report": "qa\\tank-reuse-binding.json",
+    "sha256": "ec4f4c18fb91a61eee34db63f413785b15213bea6db1c0ba50e828c0816f1108",
+    "command": "node qa\\tank-reuse-binding.mjs",
+    "verdict": "passed-source-only",
+    "groups": [
+      {
+        "name": "Exact approved source commit and eleven-path inventory",
+        "status": "passed",
+        "detail": "Sole parent, main branch, independent Ghost source author, exact standard trailers and all eleven prospective paths matched. All eight physical/LF bindings and three authentic report blobs matched canonical Git objects; regular singly-linked files, exact case, physical containment and non-symlink ancestor chains checked."
+      },
+      {
+        "name": "Protected canonical source and current reviewer registry",
+        "status": "passed",
+        "detail": "Official snapshotProtectedCommit and snapshotProtectedSources agree on all102 inputs and aggregate. Exactly eight approved protected paths changed from parent. Registry is byte-identical to parent, SHA256620dac1275e55c55ef699a123074ca900014b7fea0793bbeb8efc46f1dddce2d. No alternate index or live release lock."
+      },
+      {
+        "name": "Authentic independent substantive controls preserved",
+        "status": "passed",
+        "detail": "Previously executed48 independent focused controls retained, not relabeled as48 new executions:21 JS/purpose/metadata/freshness/coupling/final-kind decisions,11 pure extraction decisions,6 inert production PowerShell primitive decisions and10 static parse checks. All three raw result hashes, lengths and actual PASS entries independently rechecked."
+      },
+      {
+        "name": "Original failed-run primary evidence preserved",
+        "status": "passed",
+        "detail": "Original8676213-byte runtime archive SHA256a5c53c5c33aef7c7c610bd2037341e57bee83fea5c119b251b302f3427356bf9 matched again. All101 restored original file byte counts, SHA256 values and mtimes matched retained primary inventory. No raw evidence altered, regenerated or healed."
+      },
+      {
+        "name": "Full source configuration and original real-time prerequisite",
+        "status": "passed",
+        "detail": "Official readPackageMetadata/verifyWindowsInstallerPolicy passed for unchanged1.0.0 full MSIX configuration. Exact production validateApproval timestamp block executed with actual current Date against unchanged original envelope, SHA256b3019fda8e46b60d4ae2de9d6f6be55f6727edac67fae5a4c07af77b8bafcf3a. Original current-time prerequisite passed; original expiry remains2026-12-11T03:39:08.8691271Z."
+      }
+    ]
+  },
+  "gateSemantics": {
+    "validateApproval": "Must subsequently pass on the actual dedicated canonical approval child at actual current time, with expected main/full/source/head. Enforces schema, registry, exact author/allowed committer/trailers, sole target parent, canonical tracked evidence, source aggregate, versions, timestamps and envelope/report consistency. Pre-advance proposal and final clean-HEAD results remain in ignored QA receipts, avoiding circular self-binding.",
+    "assertFreshPackagingApproval": "Official function checks selected target and schema3 full-MSIX format. Despite its name, it does not itself enforce current-time freshness or diagnostic purpose; validateApproval and the dedicated driver purpose gate remain mandatory.",
+    "assertDiagnosticPurpose": "Dedicated driver must match this report's exact purpose, sourceCommit, protectedSourceSha256 and originalCandidate to the actual validateApproval wrapper. The original candidate object deliberately has no qualification or extra fields.",
+    "schemaCompatibility": "Envelope remains exact supported schema3 target full with packageVersion1.0.0 and msixVersion1.0.0.0. No extra envelope-purpose field, registry change, policy bypass or semantic weakening.",
+    "separateOrigins": "Original package source/approval remains ab9a32e/4792efc. New collector source is e0a5c16d. No new package identity or acceptance provenance assigned to reused original bytes.",
+    "expiry": "New envelope expiry must not exceed original controlling expiry2026-12-11T03:39:08.8691271Z. Both clean source gates and actual complete original candidate verification must pass again on disposable Windows; no historical clock, override or renewed original receipt."
+  },
+  "nextPermittedMeasurement": {
+    "workflow": ".github/workflows/windows-owned-temp-diagnostic.yml",
+    "inputs": "Exact dedicated approval-only child SHA as approval_commit; .squad/approvals/release-1.0.0-full-owned-diagnostic-e0a5c16d-20261209.json as approval_path.",
+    "executionBoundary": "Genuine disposable windows-2022 only. Workflow must match approved blob, establish both separate clean approved checkouts, obtain complete original fixed artifact, verify actual metadata/hash/provenance/current-time gates twice, and retain raw diagnostic/certificate/watchdog/app/collector cleanup evidence.",
+    "prohibitedInference": "A diagnostic collected-unresolved result cannot pass ordinary full final verifier. Familiar names, STATUS_INVALID_DEVICE_REQUEST, initialized pending fields, zero identities, unsupported class or generic device type cannot authorize ownership exclusion. Any incomplete proof remains refusal.",
+    "notDispatched": true
+  },
+  "remainingGates": {
+    "actualCompleteOriginalCandidateDownloadAndVerification": "UNEXECUTED in this source-binding task",
+    "nativeNamespaceSupportMeaningAndOutput": "UNEXECUTED",
+    "pendingStallAndRetainedOwnerNativeControls": "UNEXECUTED; no Application Control bypass",
+    "certificatePackageWatchdogCleanupOnDisposableWindows": "UNEXECUTED",
+    "creator": "UNKNOWN",
+    "exhaustiveWholeTreeOwnership": "NOT VERIFIED",
+    "pairedInstalledProductFunctions": "NOT VERIFIED; supplementary plan qa\\tank-product-acceptance-plan-20261209.json remains unexecuted",
+    "finalExeMsixDelivery": "BLOCKED",
+    "websitePublication": "NOT PERFORMED",
+    "microsoftStoreCertification": "NOT VERIFIED"
+  },
+  "hygiene": {
+    "sourceAndHistoryEdits": "NONE by Tank",
+    "permittedApprovalChildInventory": [
+      ".squad/agents/tank/source-review-1.0.0-ghost-reuse-bound-e0a5c16d-20261209.json",
+      ".squad/approvals/release-1.0.0-full-owned-diagnostic-e0a5c16d-20261209.json"
+    ],
+    "qa": "All new binding helpers, receipts and commit-message scratch are ignored/untracked under root qa. No QA may enter approval child. No installed/native/system-mutating execution, push or dispatch.",
+    "retainedHistoricalExceptions": "Prior precommit review records framework-generated Temp spill exceptions. None requested, reused, moved or deleted; no new such output requested by this bounded binding."
+  }
+}
