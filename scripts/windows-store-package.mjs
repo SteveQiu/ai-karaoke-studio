@@ -32,7 +32,9 @@ export function assertMsixConfiguration(pkg) {
     || /[<>&"'\r\n]/.test(options.publisher)
     || !/^[A-Za-z][A-Za-z0-9]*(?:\.[A-Za-z][A-Za-z0-9]*)*$/.test(options.applicationId ?? '')
     || options.applicationId.length > 64
-    || options.displayName !== pkg.build.productName
+    || typeof options.displayName !== 'string' || !options.displayName.length
+    || options.displayName !== options.displayName.trim()
+    || options.displayName.length > 256 || /[<>&"'\r\n]/.test(options.displayName)
     || typeof options.publisherDisplayName !== 'string' || !options.publisherDisplayName.length
     || options.publisherDisplayName !== options.publisherDisplayName.trim()
     || options.publisherDisplayName.length > 256 || /[<>&"'\r\n]/.test(options.publisherDisplayName)

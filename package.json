@@ -1,6 +1,6 @@
 {
   "name": "karaoke-studio",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Private, local-AI karaoke creation studio for Windows.",
   "main": "dist-electron/main.js",
   "author": {
@@ -129,7 +129,7 @@
       "artifactName": "${productName}-Setup-${version}.msix",
       "minVersion": "10.0.17763.0",
       "applicationId": "KaraokeStudio",
-      "displayName": "Karaoke Studio",
+      "displayName": "Karaoke Studio from mp3",
       "publisherDisplayName": "SteDeveloper",
       "identityName": "SteDeveloper.KaraokeStudiofrommp3",
       "publisher": "CN=41A33F4A-C0EF-4249-830F-F0F0A7EE9122",
