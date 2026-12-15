@@ -193,6 +193,23 @@ jobs:
                   raise RuntimeError("Unexpected patch preimage: " + before[:90])
               return data.replace(before, after, 1)
 
+          def validate_interface_identity(identity, interface_id, instance_id):
+              fields = {"deviceInterfaceId", "instanceId", "sizeQueryConfigRet", "sizeQueryType",
+                        "requiredBytes", "valueConfigRet", "propertyType", "returnedBytes"}
+              if not isinstance(identity, dict) or set(identity) != fields:
+                  raise RuntimeError("Bound HDA interface identity: incomplete native observation")
+              integers = fields - {"deviceInterfaceId", "instanceId"}
+              if any(type(identity[key]) is not int or not 0 <= identity[key] <= 0xffffffff for key in integers):
+                  raise RuntimeError("Bound HDA interface identity: invalid native result types")
+              if (not isinstance(instance_id, str) or not instance_id.strip() or "\0" in instance_id
+                  or identity["deviceInterfaceId"] != interface_id or identity["instanceId"] != instance_id
+                  or identity["sizeQueryConfigRet"] != 0x1a or identity["valueConfigRet"] != 0
+                  or identity["propertyType"] != 0x12
+                  or not 4 <= identity["requiredBytes"] <= 4096
+                  or identity["requiredBytes"] != identity["returnedBytes"]
+                  or identity["returnedBytes"] != len(instance_id.encode("utf-16-le")) + 2):
+                  raise RuntimeError("Bound HDA interface identity: failed/unbound native property")
+
           def validate_audio_evidence(audio):
               """Receipt consistency gate, not independent native/device acceptance."""
               import base64
@@ -224,6 +241,7 @@ jobs:
                   need(text(endpoint["endpointInstanceId"]), "missing endpoint devnode")
                   need(text(endpoint["adapterId"]) and endpoint["adapterId"] == endpoint["adapterObservedId"], "connected adapter mismatch")
                   function = endpoint["functionInstanceId"]
+                  validate_interface_identity(endpoint["functionIdentity"], endpoint["adapterObservedId"], function)
                   need(text(function) and function.upper().startswith("HDAUDIO\\"), "not an HDA function devnode")
                   row = next(item for item in bindings if item["endpointId"] == endpoint["endpointId"])
                   need(all(row[key].casefold() == function.casefold() for key in
@@ -908,6 +926,9 @@ jobs:
             if ($null -eq $shareBinding) { throw 'Owned share not ready within 120 seconds' }
             $result.checks.shareReadBinding = ($binding | ConvertTo-Json -Compress) -ceq ($shareBinding | ConvertTo-Json -Compress)
             if (!$result.checks.shareReadBinding) { throw 'Share/OEM binding mismatch' }
+            $proof = $binding.token + ':' + $binding.runId + ':' + $binding.runAttempt
+            [IO.File]::WriteAllText('\\host.lan\Data\share-write.txt',$proof)
+            $result.checks.shareWriteReadback = [IO.File]::ReadAllText('\\host.lan\Data\share-write.txt') -ceq $proof
             $native = @'
           using System;
           using System.Runtime.InteropServices;
@@ -977,7 +998,7 @@ jobs:
             interface IPropertyStore {
               void GetCount(out uint count);
               void GetAt(uint index, out PropertyKey key);
-              void GetValue(ref PropertyKey key, out PropVariant value);
+              [PreserveSig] int GetValue(ref PropertyKey key, ref PropVariant value);
               void SetValue(ref PropertyKey key, ref PropVariant value);
               void Commit();
             }
@@ -1015,23 +1036,67 @@ jobs:
             static void Release(object value) { if(value!=null && Marshal.IsComObject(value)) Marshal.ReleaseComObject(value); }
             static string InstanceId(IMMDevice device) {
               IPropertyStore store=null;
+              string deviceId; device.GetId(out deviceId);
               try {
                 device.OpenPropertyStore(0,out store);
                 var key=new PropertyKey {format=new Guid("78c34fc8-104a-4aca-9ea4-524d52996e57"),id=256};
-                PropVariant value;
-                store.GetValue(ref key,out value);
+                var value=new PropVariant();
+                int hr=store.GetValue(ref key,ref value);
                 try {
-                  if(value.type!=31 || value.text==IntPtr.Zero) throw new Exception("Device InstanceId is not VT_LPWSTR");
-                  return Marshal.PtrToStringUni(value.text);
+                  if(hr!=0 || value.type!=31 || value.text==IntPtr.Zero)
+                    throw new Exception("Endpoint PKEY_Device_InstanceId: device="+deviceId+
+                      " HRESULT="+hr+" variantType="+value.type+" pointerPresent="+(value.text!=IntPtr.Zero));
+                  string instance=Marshal.PtrToStringUni(value.text);
+                  if(String.IsNullOrWhiteSpace(instance)) throw new Exception("Empty endpoint InstanceId: "+deviceId);
+                  return instance;
                 } finally { Marshal.ThrowExceptionForHR(PropVariantClear(ref value)); }
               } finally { Release(store); }
+            }
+            [DllImport("cfgmgr32.dll", CharSet=CharSet.Unicode, ExactSpelling=true)]
+            static extern uint CM_Get_Device_Interface_PropertyW(string deviceInterface, ref PropertyKey key,
+              out uint propertyType, IntPtr buffer, ref uint bufferBytes, uint flags);
+            public class InterfaceIdentity {
+              public string deviceInterfaceId, instanceId;
+              public uint sizeQueryConfigRet, sizeQueryType, requiredBytes, valueConfigRet, propertyType, returnedBytes;
+            }
+            static InterfaceIdentity InterfaceInstanceId(string deviceInterface) {
+              var row=new InterfaceIdentity {deviceInterfaceId=deviceInterface};
+              var key=new PropertyKey {format=new Guid("78c34fc8-104a-4aca-9ea4-524d52996e57"),id=256};
+              uint size=0;
+              row.sizeQueryConfigRet=CM_Get_Device_Interface_PropertyW(deviceInterface,ref key,
+                out row.sizeQueryType,IntPtr.Zero,ref size,0);
+              row.requiredBytes=size;
+              if(row.sizeQueryConfigRet!=0x1a || size<4 || size>4096 || size%2!=0)
+                throw new Exception("Adapter interface size query: interface="+deviceInterface+
+                  " CONFIGRET="+row.sizeQueryConfigRet+" propertyType="+row.sizeQueryType+" bytes="+size);
+              IntPtr memory=Marshal.AllocHGlobal((int)size);
+              try {
+                var bytes=new byte[(int)size]; Marshal.Copy(bytes,0,memory,bytes.Length);
+                row.valueConfigRet=CM_Get_Device_Interface_PropertyW(deviceInterface,ref key,
+                  out row.propertyType,memory,ref size,0);
+                row.returnedBytes=size;
+                if(row.valueConfigRet!=0 || row.propertyType!=0x12 || size!=row.requiredBytes)
+                  throw new Exception("Adapter interface value query: interface="+deviceInterface+
+                    " CONFIGRET="+row.valueConfigRet+" propertyType="+row.propertyType+
+                    " allocatedBytes="+row.requiredBytes+" returnedBytes="+size);
+                Marshal.Copy(memory,bytes,0,bytes.Length);
+                if(bytes[bytes.Length-2]!=0 || bytes[bytes.Length-1]!=0)
+                  throw new Exception("Adapter interface property has no UTF16 terminator: "+deviceInterface);
+                row.instanceId=new UnicodeEncoding(false,false,true).GetString(bytes,0,bytes.Length-2);
+                if(String.IsNullOrWhiteSpace(row.instanceId) || row.instanceId.IndexOf('\0')>=0)
+                  throw new Exception("Adapter interface property is empty or contains embedded NUL: "+deviceInterface);
+                return row;
+              } finally { Marshal.FreeHGlobal(memory); }
             }
             public class Endpoint {
               public string endpointId, endpointInstanceId, flow, topologyDeviceId, adapterId, adapterObservedId, functionInstanceId;
               public uint state, connectorCount;
+              public InterfaceIdentity functionIdentity;
             }
             public static Endpoint[] Endpoints(int flow) {
-              if(IntPtr.Size!=8 || (flow!=0 && flow!=1)) throw new Exception("Requires x64 render/capture flow");
+              if(IntPtr.Size!=8 || Marshal.SizeOf(typeof(PropertyKey))!=20 ||
+                Marshal.SizeOf(typeof(PropVariant))!=24 || (flow!=0 && flow!=1))
+                throw new Exception("Requires x64 native property layouts and render/capture flow");
               IMMDeviceEnumerator enumerator=null; IMMDeviceCollection devices=null;
               var rows=new System.Collections.Generic.List<Endpoint>();
               try {
@@ -1057,7 +1122,8 @@ jobs:
                     connector.GetDeviceIdConnectedTo(out row.adapterId);
                     enumerator.GetDevice(row.adapterId,out adapter);
                     adapter.GetId(out row.adapterObservedId);
-                    row.functionInstanceId=InstanceId(adapter);
+                    row.functionIdentity=InterfaceInstanceId(row.adapterObservedId);
+                    row.functionInstanceId=row.functionIdentity.instanceId;
                     rows.Add(row);
                   } finally { Release(adapter); Release(connector); Release(activated); Release(endpoint); }
                 }
@@ -1341,6 +1407,8 @@ jobs:
             }
             for([uint32]$i=0;$i -lt [ConsoleAudioProbe]::waveInGetNumDevs();$i++) { $inputs += [ConsoleAudioProbe]::Input($i) }
             for([uint32]$i=0;$i -lt [ConsoleAudioProbe]::waveOutGetNumDevs();$i++) { $outputs += [ConsoleAudioProbe]::Output($i) }
+            $result.audio = [ordered]@{windowsDirectory=$env:windir;waveInDiagnostic=$inputs;waveOutDiagnostic=$outputs;endpoints=@();bindings=@();
+              limitation='CoreAudio topology-bound endpoints and installed driver/catalog members only. No frames/privacy/app acceptance.'}
             $endpoints = @()
             for($attempt=0;$attempt -lt 60;$attempt++) {
               try {
@@ -1348,8 +1416,7 @@ jobs:
                 break
               } catch { if($attempt -eq 59) { throw }; Start-Sleep -Seconds 2 }
             }
-            $result.audio = [ordered]@{windowsDirectory=$env:windir;waveInDiagnostic=$inputs;waveOutDiagnostic=$outputs;endpoints=$endpoints;bindings=@();
-              limitation='CoreAudio topology-bound endpoints and installed driver/catalog members only. No frames/privacy/app acceptance.'}
+            $result.audio.endpoints = $endpoints
             $allDrivers = @(Get-CimInstance Win32_PnPSignedDriver)
             foreach($endpoint in $endpoints) {
               $id = $endpoint.functionInstanceId
@@ -1406,9 +1473,6 @@ jobs:
             # member hash, provider-selected certificate/signature/time and policy.
             $result.checks.microsoftInboxHda = $result.checks.duplexEndpoints -and
               $result.audio.bindings.Count -eq $endpoints.Count -and $endpoints.Count -gt 0
-            $proof = $binding.token + ':' + $binding.runId + ':' + $binding.runAttempt
-            [IO.File]::WriteAllText('\\host.lan\Data\share-write.txt',$proof)
-            $result.checks.shareWriteReadback = [IO.File]::ReadAllText('\\host.lan\Data\share-write.txt') -ceq $proof
             if (@($result.checks.Values | Where-Object { $_ -ne $true }).Count -eq 0) { $result.status='INITIAL_OBSERVATIONS_COMPLETE_NOT_ACCEPTANCE' }
           } catch { $result.errors += $_.ToString(); $result.status='BLOCKED' }
           finally {
@@ -1492,7 +1556,11 @@ jobs:
               report["containerRuntime"] = json.loads(run(docker + ["exec", owner, "python3", "-c", runtime_probe]))
               report["containerIsolation"] = json.loads(run(docker + ["inspect", owner, "--format",
                   '{"imageId":{{json .Image}},"networkMode":{{json .HostConfig.NetworkMode}},"portBindings":{{json .HostConfig.PortBindings}},"privileged":{{json .HostConfig.Privileged}}}']))
-              if (root / "shared" / "share-write.txt").read_text() != token + ":" + report["runId"] + ":" + report["runAttempt"]:
+              proof_path = root / "shared" / "share-write.txt"
+              if not proof_path.is_file():
+                  raise RuntimeError("Missing guest-written share proof; guest status=" + repr(observed.get("status")) +
+                                     "; guest errors=" + json.dumps(observed.get("errors")))
+              if proof_path.read_text() != token + ":" + report["runId"] + ":" + report["runAttempt"]:
                   raise RuntimeError("Host could not read actual guest-written share proof")
               for name in ("answer", "qemu"):
                   report[name] = json.loads((root / "shared" / (name + ".json")).read_text())
@@ -1503,6 +1571,13 @@ jobs:
                                          "effective": validate_network(runtime["network"])}
               if report["networkPreexec"]["namespaceId"] != runtime["network"]["namespaceId"]:
                   raise RuntimeError("Preexec/effective container network namespace mismatch")
+              expected_checks = {"shareReadBinding", "localConsole", "expectedOs", "hardware", "noRemoteDesktop",
+                                 "realGui", "duplexEndpoints", "microsoftInboxHda", "shareWriteReadback"}
+              if (observed.get("status") != "INITIAL_OBSERVATIONS_COMPLETE_NOT_ACCEPTANCE"
+                  or set(observed.get("checks", {})) != expected_checks
+                  or any(value is not True for value in observed["checks"].values()) or observed.get("errors") != []):
+                  raise RuntimeError("Initial guest observations incomplete or failed; guest status=" +
+                                     repr(observed.get("status")) + "; guest errors=" + json.dumps(observed.get("errors")))
               validate_audio_evidence(observed["audio"])
               save()
               if (len(runtime["qemu"]) != 1 or runtime["qemu"][0]["arguments"] != report["qemu"]["arguments"]
@@ -1511,12 +1586,6 @@ jobs:
                   or isolation["imageId"] != report["derivedImage"]["id"]
                   or isolation["networkMode"] == "host" or isolation["portBindings"] or isolation["privileged"]):
                   raise RuntimeError("Actual QEMU argv, process/socket/NAT or isolation observations failed")
-              expected_checks = {"shareReadBinding", "localConsole", "expectedOs", "hardware", "noRemoteDesktop",
-                                 "realGui", "duplexEndpoints", "microsoftInboxHda", "shareWriteReadback"}
-              if (observed.get("status") != "INITIAL_OBSERVATIONS_COMPLETE_NOT_ACCEPTANCE"
-                  or set(observed.get("checks", {})) != expected_checks
-                  or any(value is not True for value in observed["checks"].values()) or observed.get("errors") != []):
-                  raise RuntimeError("Initial guest observations incomplete or failed")
               report["status"] = "INITIAL_OBSERVATIONS_COMPLETE_NOT_ACCEPTANCE"
           except Exception as error:
               report["status"] = "BLOCKED"
