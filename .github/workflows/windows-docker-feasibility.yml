@@ -211,6 +211,80 @@ jobs:
               if not valid:
                   raise RuntimeError("Endpoint InstanceId metadata: unsupported/inconsistent variant")
 
+          def validate_wave_binding(binding, endpoint_id, flow):
+              fields = {"flow", "waveIndex", "deviceCount", "deviceCountAfter", "matchCount", "scannedCount",
+                        "endpointBefore", "deviceInterface", "endpointAfter", "candidates"}
+              if not isinstance(binding, dict) or set(binding) != fields or binding["flow"] != flow:
+                  raise RuntimeError("Bound WinMM identity: incomplete/wrong-flow observation")
+              integers = fields - {"flow", "endpointBefore", "deviceInterface", "endpointAfter", "candidates"}
+              if (any(type(binding[key]) is not int or not 0 <= binding[key] <= 0xffffffff for key in integers)
+                  or not 1 <= binding["deviceCount"] <= 32 or not 0 <= binding["waveIndex"] < binding["deviceCount"]
+                  or binding["deviceCountAfter"] != binding["deviceCount"]
+                  or binding["scannedCount"] != binding["deviceCount"] or binding["matchCount"] != 1):
+                  raise RuntimeError("Bound WinMM identity: unstable/nonunique concrete device")
+              query_fields = {"sizeMessage", "valueMessage", "sizeQueryResult", "valueQueryResult",
+                              "requiredBytes", "allocatedBytes", "sizeStorageBytes", "value"}
+              candidates = binding["candidates"]
+              if (not isinstance(candidates, list) or len(candidates) != binding["deviceCount"]
+                  or any(not isinstance(candidate, dict) or set(candidate) != {"index", "endpoint"}
+                         or type(candidate["index"]) is not int or candidate["index"] != index
+                         for index, candidate in enumerate(candidates))):
+                  raise RuntimeError("Bound WinMM identity: incomplete concrete endpoint scan")
+              queries = [(binding["endpointBefore"], (0x812, 0x811)), (binding["deviceInterface"], (0x80d, 0x80c)),
+                         (binding["endpointAfter"], (0x812, 0x811))]
+              queries.extend((candidate["endpoint"], (0x812, 0x811)) for candidate in candidates)
+              for query, messages in queries:
+                  if (not isinstance(query, dict) or set(query) != query_fields
+                      or any(type(query[field]) is not int or not 0 <= query[field] <= 0xffffffff
+                             for field in query_fields - {"value"})
+                      or (query["sizeMessage"], query["valueMessage"]) != messages
+                      or query["sizeQueryResult"] != 0 or query["valueQueryResult"] != 0
+                      or query["sizeStorageBytes"] != 8 or not 4 <= query["requiredBytes"] <= 4096
+                      or query["allocatedBytes"] != query["requiredBytes"]
+                      or not isinstance(query["value"], str) or not query["value"].strip() or "\0" in query["value"]
+                      or len(query["value"].encode("utf-16-le")) + 2 != query["requiredBytes"]):
+                      raise RuntimeError("Bound WinMM identity: failed/unbounded string query")
+              if binding["endpointBefore"]["value"] != endpoint_id or binding["endpointAfter"]["value"] != endpoint_id:
+                  raise RuntimeError("Bound WinMM identity: endpoint changed/unrelated")
+              if ([candidate["index"] for candidate in candidates if candidate["endpoint"]["value"] == endpoint_id]
+                  != [binding["waveIndex"]] or candidates[binding["waveIndex"]]["endpoint"] != binding["endpointBefore"]):
+                  raise RuntimeError("Bound WinMM identity: ambiguous/unrelated selected scan result")
+
+          def validate_devnode_chain(chain, initial_id, function_id):
+              fields = {"initialInstanceId", "locateConfigRet", "locatedDevInst", "nodes"}
+              if (not isinstance(chain, dict) or set(chain) != fields or chain["initialInstanceId"] != initial_id
+                  or type(chain["locateConfigRet"]) is not int or chain["locateConfigRet"] != 0
+                  or type(chain["locatedDevInst"]) is not int or not 0 < chain["locatedDevInst"] <= 0xffffffff
+                  or not isinstance(chain["nodes"], list) or not 1 <= len(chain["nodes"]) <= 8):
+                  raise RuntimeError("Bound PnP ancestry: missing/failed initial devnode")
+              nodes, handles, ids = chain["nodes"], set(), set()
+              node_fields = {"devInst", "idSizeConfigRet", "idChars", "idValueConfigRet", "instanceId",
+                             "parentQueried", "parentConfigRet", "parentDevInst"}
+              for index, node in enumerate(nodes):
+                  if (not isinstance(node, dict) or set(node) != node_fields
+                      or any(type(node[key]) is not int or not 0 <= node[key] <= 0xffffffff
+                             for key in node_fields - {"instanceId", "parentQueried"})
+                      or type(node["parentQueried"]) is not bool
+                      or not isinstance(node["instanceId"], str) or not node["instanceId"].strip()
+                      or "\0" in node["instanceId"] or node["idSizeConfigRet"] != 0 or node["idValueConfigRet"] != 0
+                      or not 1 <= node["idChars"] < 200
+                      or len(node["instanceId"].encode("utf-16-le")) // 2 != node["idChars"]
+                      or node["devInst"] == 0 or node["devInst"] in handles or node["instanceId"].casefold() in ids):
+                      raise RuntimeError("Bound PnP ancestry: failed/repeated devnode observation")
+                  handles.add(node["devInst"])
+                  ids.add(node["instanceId"].casefold())
+                  if index == 0 and (node["devInst"] != chain["locatedDevInst"] or
+                                     node["instanceId"].casefold() != initial_id.casefold()):
+                      raise RuntimeError("Bound PnP ancestry: unrelated initial devnode")
+                  is_hda = node["instanceId"].upper().startswith("HDAUDIO\\")
+                  if index + 1 < len(nodes):
+                      if (is_hda or not node["parentQueried"] or node["parentConfigRet"] != 0
+                          or node["parentDevInst"] != nodes[index + 1]["devInst"]):
+                          raise RuntimeError("Bound PnP ancestry: missing/unrelated parent edge")
+                  elif (not is_hda or node["instanceId"] != function_id or node["parentQueried"]
+                        or node["parentConfigRet"] != 0 or node["parentDevInst"] != 0):
+                      raise RuntimeError("Bound PnP ancestry: no exact terminal HDA function")
+
           def validate_interface_identity(identity, interface_id, instance_id):
               fields = {"deviceInterfaceId", "instanceId", "sizeQueryConfigRet", "sizeQueryType",
                         "requiredBytes", "valueConfigRet", "propertyType", "returnedBytes"}
@@ -254,13 +328,17 @@ jobs:
               need(isinstance(bindings, list) and len(bindings) == len(endpoints), "endpoint binding cardinality")
               need(sorted(row["endpointId"] for row in bindings) == sorted(ids), "unrelated endpoint binding")
               for endpoint in endpoints:
+                  need(endpoint["phase"] == "COMPLETE_NATIVE_ENDPOINT_BINDING", "incomplete native endpoint binding")
                   need(endpoint["state"] == 1 and endpoint["connectorCount"] == 1, "inactive/unknown topology")
                   need(endpoint["topologyDeviceId"] == endpoint["endpointId"], "endpoint/topology mismatch")
                   validate_endpoint_instance_property(endpoint["endpointInstanceProperty"],
                                                       endpoint["endpointId"], endpoint["endpointInstanceId"])
                   need(text(endpoint["adapterId"]) and endpoint["adapterId"] == endpoint["adapterObservedId"], "connected adapter mismatch")
                   function = endpoint["functionInstanceId"]
-                  validate_interface_identity(endpoint["functionIdentity"], endpoint["adapterObservedId"], function)
+                  validate_wave_binding(endpoint["waveBinding"], endpoint["endpointId"], endpoint["flow"])
+                  validate_interface_identity(endpoint["functionIdentity"], endpoint["waveBinding"]["deviceInterface"]["value"],
+                                              endpoint["devnodeChain"]["initialInstanceId"])
+                  validate_devnode_chain(endpoint["devnodeChain"], endpoint["functionIdentity"]["instanceId"], function)
                   need(text(function) and function.upper().startswith("HDAUDIO\\"), "not an HDA function devnode")
                   row = next(item for item in bindings if item["endpointId"] == endpoint["endpointId"])
                   need(all(row[key].casefold() == function.casefold() for key in
@@ -1095,8 +1173,8 @@ jobs:
               public string deviceInterfaceId, instanceId;
               public uint sizeQueryConfigRet, sizeQueryType, requiredBytes, valueConfigRet, propertyType, returnedBytes;
             }
-            static InterfaceIdentity InterfaceInstanceId(string deviceInterface) {
-              var row=new InterfaceIdentity {deviceInterfaceId=deviceInterface};
+            static void InterfaceInstanceId(string deviceInterface, out InterfaceIdentity row) {
+              row=new InterfaceIdentity {deviceInterfaceId=deviceInterface};
               var key=new PropertyKey {format=new Guid("78c34fc8-104a-4aca-9ea4-524d52996e57"),id=256};
               uint size=0;
               row.sizeQueryConfigRet=CM_Get_Device_Interface_PropertyW(deviceInterface,ref key,
@@ -1121,15 +1199,147 @@ jobs:
                 row.instanceId=new UnicodeEncoding(false,false,true).GetString(bytes,0,bytes.Length-2);
                 if(String.IsNullOrWhiteSpace(row.instanceId) || row.instanceId.IndexOf('\0')>=0)
                   throw new Exception("Adapter interface property is empty or contains embedded NUL: "+deviceInterface);
-                return row;
+                return;
               } finally { Marshal.FreeHGlobal(memory); }
             }
+            [DllImport("winmm.dll", EntryPoint="waveInMessage", ExactSpelling=true)]
+            static extern uint InMessage(UIntPtr device, uint message, IntPtr parameter1, UIntPtr parameter2);
+            [DllImport("winmm.dll", EntryPoint="waveOutMessage", ExactSpelling=true)]
+            static extern uint OutMessage(UIntPtr device, uint message, IntPtr parameter1, UIntPtr parameter2);
+            static uint WaveMessage(int flow, uint index, uint message, IntPtr parameter1, UIntPtr parameter2) {
+              return flow==0 ? OutMessage((UIntPtr)index,message,parameter1,parameter2) :
+                InMessage((UIntPtr)index,message,parameter1,parameter2);
+            }
+            public class WaveStringObservation {
+              public uint sizeMessage, valueMessage, sizeQueryResult, valueQueryResult, allocatedBytes, sizeStorageBytes;
+              public ulong requiredBytes;
+              public string value;
+            }
+            static void WaveString(int flow, uint index, uint sizeMessage, uint valueMessage, out WaveStringObservation row) {
+              row=new WaveStringObservation {sizeMessage=sizeMessage,valueMessage=valueMessage,sizeStorageBytes=8};
+              IntPtr storage=Marshal.AllocHGlobal(8);
+              try {
+                // FUNCTIONINSTANCEIDSIZE uses size_t; DEVICEINTERFACESIZE uses ULONG.
+                Marshal.WriteInt64(storage,0);
+                row.sizeQueryResult=WaveMessage(flow,index,sizeMessage,storage,UIntPtr.Zero);
+                row.requiredBytes=unchecked((ulong)Marshal.ReadInt64(storage));
+              } finally { Marshal.FreeHGlobal(storage); }
+              if(row.sizeQueryResult!=0 || row.requiredBytes<4 || row.requiredBytes>4096 || row.requiredBytes%2!=0)
+                throw new Exception("WinMM string size: flow="+flow+" index="+index+" message="+sizeMessage+
+                  " MMRESULT="+row.sizeQueryResult+" bytes="+row.requiredBytes);
+              row.allocatedBytes=(uint)row.requiredBytes;
+              IntPtr memory=Marshal.AllocHGlobal((int)row.allocatedBytes);
+              try {
+                var bytes=new byte[(int)row.allocatedBytes]; Marshal.Copy(bytes,0,memory,bytes.Length);
+                row.valueQueryResult=WaveMessage(flow,index,valueMessage,memory,(UIntPtr)row.allocatedBytes);
+                if(row.valueQueryResult!=0) throw new Exception("WinMM string value: flow="+flow+" index="+index+
+                  " message="+valueMessage+" MMRESULT="+row.valueQueryResult+" bytes="+row.allocatedBytes);
+                Marshal.Copy(memory,bytes,0,bytes.Length);
+                if(bytes[bytes.Length-2]!=0 || bytes[bytes.Length-1]!=0)
+                  throw new Exception("WinMM string lacks UTF16 terminator: index="+index+" message="+valueMessage);
+                row.value=new UnicodeEncoding(false,false,true).GetString(bytes,0,bytes.Length-2);
+                if(String.IsNullOrWhiteSpace(row.value) || row.value.IndexOf('\0')>=0)
+                  throw new Exception("WinMM string empty/embedded NUL: index="+index+" message="+valueMessage);
+              } finally { Marshal.FreeHGlobal(memory); }
+            }
+            public class WaveBinding {
+              public string flow;
+              public uint waveIndex, deviceCount, deviceCountAfter, matchCount, scannedCount;
+              public WaveStringObservation endpointBefore, deviceInterface, endpointAfter;
+              public System.Collections.Generic.List<WaveCandidate> candidates=new System.Collections.Generic.List<WaveCandidate>();
+            }
+            public class WaveCandidate {
+              public uint index;
+              public WaveStringObservation endpoint;
+            }
+            [DllImport("cfgmgr32.dll", CharSet=CharSet.Unicode, ExactSpelling=true)]
+            static extern uint CM_Locate_DevNodeW(out uint devInst, string instanceId, uint flags);
+            [DllImport("cfgmgr32.dll", ExactSpelling=true)]
+            static extern uint CM_Get_Parent(out uint parent, uint devInst, uint flags);
+            [DllImport("cfgmgr32.dll", ExactSpelling=true)]
+            static extern uint CM_Get_Device_ID_Size(out uint chars, uint devInst, uint flags);
+            [DllImport("cfgmgr32.dll", CharSet=CharSet.Unicode, ExactSpelling=true)]
+            static extern uint CM_Get_Device_IDW(uint devInst, IntPtr buffer, uint bufferChars, uint flags);
+            public class DevnodeObservation {
+              public uint devInst, idSizeConfigRet, idChars, idValueConfigRet, parentConfigRet, parentDevInst;
+              public string instanceId;
+              public bool parentQueried;
+            }
+            public class DevnodeChain {
+              public string initialInstanceId;
+              public uint locateConfigRet, locatedDevInst;
+              public System.Collections.Generic.List<DevnodeObservation> nodes=new System.Collections.Generic.List<DevnodeObservation>();
+            }
+            static string HdaAncestor(string initialId, out DevnodeChain chain) {
+              chain=new DevnodeChain {initialInstanceId=initialId};
+              if(String.IsNullOrWhiteSpace(initialId)) throw new Exception("Empty native PnP initial identity");
+              chain.locateConfigRet=CM_Locate_DevNodeW(out chain.locatedDevInst,initialId,0);
+              if(chain.locateConfigRet!=0 || chain.locatedDevInst==0)
+                throw new Exception("PnP locate CONFIGRET="+chain.locateConfigRet+" instance="+initialId);
+              var seen=new System.Collections.Generic.HashSet<uint>();
+              uint current=chain.locatedDevInst;
+              for(int depth=0;depth<8;depth++) {
+                if(!seen.Add(current)) throw new Exception("Repeated PnP parent DEVINST="+current);
+                var node=new DevnodeObservation {devInst=current}; chain.nodes.Add(node);
+                node.idSizeConfigRet=CM_Get_Device_ID_Size(out node.idChars,current,0);
+                if(node.idSizeConfigRet!=0 || node.idChars==0 || node.idChars>=200)
+                  throw new Exception("PnP identity size CONFIGRET="+node.idSizeConfigRet+" chars="+node.idChars+" DEVINST="+current);
+                var bytes=new byte[(int)(node.idChars+1)*2];
+                IntPtr memory=Marshal.AllocHGlobal(bytes.Length);
+                try {
+                  Marshal.Copy(bytes,0,memory,bytes.Length);
+                  node.idValueConfigRet=CM_Get_Device_IDW(current,memory,node.idChars+1,0);
+                  if(node.idValueConfigRet!=0) throw new Exception("PnP identity value CONFIGRET="+node.idValueConfigRet+" DEVINST="+current);
+                  Marshal.Copy(memory,bytes,0,bytes.Length);
+                  if(bytes[bytes.Length-2]!=0 || bytes[bytes.Length-1]!=0) throw new Exception("PnP identity lacks UTF16 terminator");
+                  node.instanceId=new UnicodeEncoding(false,false,true).GetString(bytes,0,bytes.Length-2);
+                  if(String.IsNullOrWhiteSpace(node.instanceId) || node.instanceId.IndexOf('\0')>=0)
+                    throw new Exception("PnP identity empty/embedded NUL");
+                } finally { Marshal.FreeHGlobal(memory); }
+                if(depth==0 && !String.Equals(node.instanceId,initialId,StringComparison.OrdinalIgnoreCase))
+                  throw new Exception("PnP locate returned unrelated instance: "+node.instanceId);
+                if(node.instanceId.StartsWith("HDAUDIO\\",StringComparison.OrdinalIgnoreCase)) return node.instanceId;
+                if(depth==7) throw new Exception("No HDA function in eight observed PnP devnodes");
+                node.parentQueried=true;
+                node.parentConfigRet=CM_Get_Parent(out node.parentDevInst,current,0);
+                if(node.parentConfigRet!=0 || node.parentDevInst==0)
+                  throw new Exception("PnP parent CONFIGRET="+node.parentConfigRet+" instance="+node.instanceId);
+                current=node.parentDevInst;
+              }
+              throw new Exception("No observed HDA ancestor");
+            }
+            static void BindWaveIdentity(Endpoint row, int flow) {
+              uint count=flow==0 ? waveOutGetNumDevs() : waveInGetNumDevs();
+              row.waveBinding=new WaveBinding {flow=row.flow,deviceCount=count,waveIndex=UInt32.MaxValue};
+              var binding=row.waveBinding;
+              if(count==0 || count>32) throw new Exception("Missing/excessive concrete WinMM devices: "+count);
+              for(uint index=0;index<count;index++) {
+                var candidate=new WaveCandidate {index=index}; binding.candidates.Add(candidate);
+                WaveString(flow,index,0x812,0x811,out candidate.endpoint);
+                binding.scannedCount++;
+                if(!String.Equals(candidate.endpoint.value,row.endpointId,StringComparison.Ordinal)) continue;
+                binding.matchCount++;
+                if(binding.matchCount!=1) throw new Exception("Ambiguous concrete WinMM endpoint: "+row.endpointId);
+                binding.waveIndex=index; binding.endpointBefore=candidate.endpoint;
+              }
+              if(binding.matchCount!=1) throw new Exception("No concrete WinMM endpoint matches: "+row.endpointId);
+              WaveString(flow,binding.waveIndex,0x80d,0x80c,out binding.deviceInterface);
+              InterfaceInstanceId(binding.deviceInterface.value,out row.functionIdentity);
+              row.functionInstanceId=HdaAncestor(row.functionIdentity.instanceId,out row.devnodeChain);
+              WaveString(flow,binding.waveIndex,0x812,0x811,out binding.endpointAfter);
+              binding.deviceCountAfter=flow==0 ? waveOutGetNumDevs() : waveInGetNumDevs();
+              if(binding.endpointAfter.value!=row.endpointId || binding.deviceCountAfter!=binding.deviceCount)
+                throw new Exception("Concrete WinMM endpoint enumeration changed during binding");
+            }
             public class Endpoint {
-              public string endpointId, endpointInstanceId, flow, topologyDeviceId, adapterId, adapterObservedId, functionInstanceId;
+              public string endpointId, endpointInstanceId, flow, topologyDeviceId, adapterId, adapterObservedId, functionInstanceId, phase;
               public uint state, connectorCount;
               public InstancePropertyObservation endpointInstanceProperty;
               public InterfaceIdentity functionIdentity;
+              public WaveBinding waveBinding;
+              public DevnodeChain devnodeChain;
             }
+            public static Endpoint[] LastRender=new Endpoint[0], LastCapture=new Endpoint[0];
             public static Endpoint[] Endpoints(int flow) {
               if(IntPtr.Size!=8 || Marshal.SizeOf(typeof(PropertyKey))!=20 ||
                 Marshal.SizeOf(typeof(PropVariant))!=24 || (flow!=0 && flow!=1))
@@ -1148,6 +1358,7 @@ jobs:
                     devices.Item(index,out endpoint);
                     var row=new Endpoint {flow=flow==0 ? "render" : "capture"};
                     endpoint.GetId(out row.endpointId); endpoint.GetState(out row.state);
+                    row.phase="COREAUDIO_TOPOLOGY"; rows.Add(row);
                     var iid=new Guid("2A07407E-6497-4A18-9787-32F79BD0D98F");
                     endpoint.Activate(ref iid,23,IntPtr.Zero,out activated);
                     var topology=(IDeviceTopology)activated;
@@ -1158,15 +1369,19 @@ jobs:
                     connector.GetDeviceIdConnectedTo(out row.adapterId);
                     enumerator.GetDevice(row.adapterId,out adapter);
                     adapter.GetId(out row.adapterObservedId);
-                    row.functionIdentity=InterfaceInstanceId(row.adapterObservedId);
-                    row.functionInstanceId=row.functionIdentity.instanceId;
+                    row.phase="ENDPOINT_METADATA";
                     row.endpointInstanceProperty=InstanceProperty(endpoint);
                     row.endpointInstanceId=row.endpointInstanceProperty.value;
-                    rows.Add(row);
+                    row.phase="WINMM_NATIVE_PNP_BINDING";
+                    BindWaveIdentity(row,flow);
+                    row.phase="COMPLETE_NATIVE_ENDPOINT_BINDING";
                   } finally { Release(adapter); Release(connector); Release(activated); Release(endpoint); }
                 }
                 return rows.ToArray();
-              } finally { Release(devices); Release(enumerator); }
+              } finally {
+                if(flow==0) LastRender=rows.ToArray(); else LastCapture=rows.ToArray();
+                Release(devices); Release(enumerator);
+              }
             }
             [StructLayout(LayoutKind.Sequential)]
             struct TrustData {
@@ -1446,15 +1661,22 @@ jobs:
             for([uint32]$i=0;$i -lt [ConsoleAudioProbe]::waveInGetNumDevs();$i++) { $inputs += [ConsoleAudioProbe]::Input($i) }
             for([uint32]$i=0;$i -lt [ConsoleAudioProbe]::waveOutGetNumDevs();$i++) { $outputs += [ConsoleAudioProbe]::Output($i) }
             $result.audio = [ordered]@{windowsDirectory=$env:windir;waveInDiagnostic=$inputs;waveOutDiagnostic=$outputs;endpoints=@();bindings=@();
-              limitation='CoreAudio topology-bound endpoints and installed driver/catalog members only. No frames/privacy/app acceptance.'}
+              endpointDiagnostics=@();lastEndpointAttempt=$null;
+              limitation='Opaque CoreAudio/WinMM identity joins and observed PnP ancestry/driver/catalog members only. No frames/privacy/app acceptance.'}
             $endpoints = @()
             for($attempt=0;$attempt -lt 60;$attempt++) {
               try {
                 $endpoints = @([ConsoleAudioProbe]::Endpoints(0)) + @([ConsoleAudioProbe]::Endpoints(1))
                 break
-              } catch { if($attempt -eq 59) { throw }; Start-Sleep -Seconds 2 }
+              } catch {
+                $result.audio.endpointDiagnostics = @([ConsoleAudioProbe]::LastRender) + @([ConsoleAudioProbe]::LastCapture)
+                $result.audio.lastEndpointAttempt = $attempt
+                if($attempt -eq 59) { throw }; Start-Sleep -Seconds 2
+              }
             }
             $result.audio.endpoints = $endpoints
+            $result.audio.endpointDiagnostics = $endpoints
+            $result.audio.lastEndpointAttempt = $attempt
             $allDrivers = @(Get-CimInstance Win32_PnPSignedDriver)
             foreach($endpoint in $endpoints) {
               $id = $endpoint.functionInstanceId
