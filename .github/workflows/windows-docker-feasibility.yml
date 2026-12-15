@@ -734,18 +734,79 @@ jobs:
               device "render"
           }
           ''')
+              # Full-hash inspection of this exact OCI manifest and all eight layers
+              # found these two source files, no sources.list and no source whiteouts.
+              bootstrap = r'''#!/bin/bash
+          set -Eeuo pipefail
+          trap 'code=$?; printf "APT_BOOTSTRAP failure exit=%s line=%s command=%s\n" "$code" "$LINENO" "$BASH_COMMAND" >&2; exit "$code"' ERR
+          check_hash() {
+            printf 'APT_BOOTSTRAP expected sha256=%s path=%s\n' "$1" "$2"
+            actual=$(sha256sum -- "$2")
+            printf 'APT_BOOTSTRAP actual %s\n' "$actual"
+            test "$actual" = "$1  $2"
+          }
+          check_type() {
+            printf 'APT_BOOTSTRAP expected type=%s path=%s\n' "$1" "$2"
+            actual_type_rc=0
+            actual_type=$(LC_ALL=C stat -c '%F' -- "$2" 2>&1) || actual_type_rc=$?
+            printf 'APT_BOOTSTRAP actual type=%s exit=%s path=%s\n' "$actual_type" "$actual_type_rc" "$2"
+            test "$actual_type_rc" -eq 0
+            test "$actual_type" = "$1"
+          }
+          check_link_target() {
+            printf 'APT_BOOTSTRAP expected link-target=%q path=%s\n' "$1" "$2"
+            actual_link_rc=0
+            actual_link=$(readlink -n -- "$2" 2>&1; link_rc=$?; printf '.'; exit "$link_rc") || actual_link_rc=$?
+            actual_link=${actual_link%.}
+            printf 'APT_BOOTSTRAP actual link-target=%q exit=%s path=%s\n' "$actual_link" "$actual_link_rc" "$2"
+            test "$actual_link_rc" -eq 0
+            test "$actual_link" = "$1"
+          }
+          check_type 'symbolic link' /etc/os-release
+          check_link_target ../usr/lib/os-release /etc/os-release
+          check_type 'regular file' /usr/lib/os-release
+          check_type 'regular file' /usr/share/keyrings/debian-archive-keyring.pgp
+          printf 'APT_BOOTSTRAP expected OS=debian:13:trixie\n'
+          cat /etc/os-release
+          check_hash 14c430da04c2d571793fc68a8f5e17fce3d7a746e316c3f23192590861b18bd7 /etc/os-release
+          actual_os=$(. /etc/os-release; printf '%s:%s:%s' "$ID" "$VERSION_ID" "$VERSION_CODENAME")
+          printf 'APT_BOOTSTRAP actual OS=%s\n' "$actual_os"
+          test "$actual_os" = debian:13:trixie
+          printf 'APT_BOOTSTRAP expected absent /etc/apt/sources.list\n'
+          if test -e /etc/apt/sources.list || test -L /etc/apt/sources.list; then
+            printf 'APT_BOOTSTRAP actual unexpected sources.list exists\n' >&2
+            exit 81
+          fi
+          printf 'APT_BOOTSTRAP expected real directory /etc/apt/sources.list.d\n'
+          test -d /etc/apt/sources.list.d
+          test ! -L /etc/apt/sources.list.d
+          expected_sources=$'f debian.sources\nf non-free.list'
+          printf 'APT_BOOTSTRAP expected source inventory:\n%s\n' "$expected_sources"
+          actual_sources=$(find /etc/apt/sources.list.d -mindepth 1 -printf '%y %P\n' | LC_ALL=C sort)
+          printf 'APT_BOOTSTRAP actual source inventory:\n%s\n' "$actual_sources"
+          test "$actual_sources" = "$expected_sources"
+          check_hash 46b768cfd5db09b20052dccc2cfd365fa90277491b767035cfd8b0078b42d33c /etc/apt/sources.list.d/debian.sources
+          check_hash 5b2826da07927c81af67eb2c53595995c4aa95ac470e45d8453bf4d1dd881397 /etc/apt/sources.list.d/non-free.list
+          check_hash 506b815cbb32d9b6066b4a2aa524071e071761e7e7f68c3ac74f3061ba852017 /usr/share/keyrings/debian-archive-keyring.pgp
+          rm -- /etc/apt/sources.list.d/debian.sources /etc/apt/sources.list.d/non-free.list
+          actual_sources=$(find /etc/apt/sources.list.d -mindepth 1 -print)
+          printf 'APT_BOOTSTRAP expected empty source directory; actual=%s\n' "$actual_sources"
+          test -z "$actual_sources"
+          printf '%s\n' 'deb [check-valid-until=no signed-by=/usr/share/keyrings/debian-archive-keyring.pgp] https://snapshot.debian.org/archive/debian/20261005T000000Z/ trixie main' > /etc/apt/sources.list
+          printf 'APT_BOOTSTRAP effective source:\n'
+          cat /etc/apt/sources.list
+          apt-get -o APT::Update::Error-Mode=any update
+          apt-get install -y --no-install-recommends libasound2-plugins pulseaudio pulseaudio-utils nftables
+          test -f /usr/lib/x86_64-linux-gnu/alsa-lib/libasound_module_pcm_pulse.so
+          test -x /usr/bin/pulseaudio
+          test -x /usr/bin/pactl
+          useradd --system --uid 1900 --home-dir /nonexistent acceptpulse
+          dpkg-query -W > /run/accept-package-inventory.txt
+          '''
+              write(context / "bootstrap-apt.sh", bootstrap)
               dockerfile = """FROM """ + os.environ["BASE_IMAGE"] + """
-          RUN test "$(. /etc/os-release; echo "$ID:$VERSION_CODENAME")" = debian:trixie \\
-            && test -f /etc/apt/sources.list.d/debian.sources \\
-            && rm /etc/apt/sources.list.d/debian.sources \\
-            && test -z "$(find /etc/apt/sources.list.d -type f -print -quit)" \\
-            && printf '%s\\n' 'deb [check-valid-until=no] https://snapshot.debian.org/archive/debian/20261005T000000Z/ trixie main' > /etc/apt/sources.list \\
-            && apt-get update \\
-            && apt-get install -y --no-install-recommends libasound2-plugins pulseaudio pulseaudio-utils nftables \\
-            && test -f /usr/lib/x86_64-linux-gnu/alsa-lib/libasound_module_pcm_pulse.so \\
-            && test -x /usr/bin/pulseaudio && test -x /usr/bin/pactl \\
-            && useradd --system --uid 1900 --home-dir /nonexistent acceptpulse \\
-            && dpkg-query -W > /run/accept-package-inventory.txt
+          COPY bootstrap-apt.sh /run/bootstrap-apt.sh
+          RUN /bin/bash /run/bootstrap-apt.sh
           COPY . /run/
           RUN mkdir -p /run/acceptaudio \\
             && cp /run/asound.conf /run/acceptaudio/asound.conf \\
