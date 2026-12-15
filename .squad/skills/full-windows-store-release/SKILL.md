@@ -589,7 +589,150 @@ map has those six keys, each a safe root-qa `{path,bytes,sha256}` reference.
   issued or approved by documenting this requirement.
   Missing native image/lifetime observations refuse acceptance; a receipt
   cannot choose an unrelated target.
-  Microphone cases require `deviceKind:"physical"`, at least 25 measured on/off
+  Microphone cases accept physical endpoints, or preinstalled signed OS-backed
+  virtual capture **and** render endpoints under the original Tank product plan.
+  Virtual endpoints prove real graph/OS permission behavior, **not physical
+  acoustic quality**. Mocked getUserMedia, Chromium fake devices, emulated or
+  unknown kinds are not Windows endpoint proof. `deviceKind:"physical"` retains
+  its existing behavior; `deviceKind:"virtual"` requires the following additional
+  fully read/hash-bound raw evidence in both monitor and recovery receipts:
+  - `device-observations`: schema 1, kind `karaoke-windows-audio-endpoints`,
+    `api:"IMMDeviceEnumerator"`, numeric `hresult:0`,
+    `acousticQuality:"not-assessed"`, measured start/end inside the actual case,
+    and exactly one active (`state:1`, `hresult:0`) capture and render endpoint.
+    Each endpoint has `flow`, opaque `id`, `deviceInstanceId`, `association` and
+    `driver`; do not capture friendly names, private audio or device-owner data.
+  - Every endpoint/trust observation carries an exact `binding` of the case's
+    `acceptanceProfile`, `check`, `caseId`, `package`, `target`, `packageVersion`,
+    `sourceCommit`, `sourceApprovalCommit`, `sourceApprovalSha256`, `runId`,
+    `runAttempt`, `artifact`, `environment`, `startedAt` and `completedAt`.
+    No case-, report- or device-selected weaker profile is introduced.
+  - Association records actual `CM_Get_Parent`, numeric `configRet:0`, and a
+    `deviceInstances` chain from the endpoint's PnP instance to the driver's.
+    Driver fields are `instanceId`, `provider`, `version`, `service`,
+    `installDateApi:"SetupDiGetDevicePropertyW(DEVPKEY_Device_FirstInstallDate)"`,
+    `installedAt` no later than native runtime start, absolute `.sys` `binaryPath`,
+    and `binaryRole` / `trustRole` of `capture-driver` / `capture-driver-trust`
+    (or corresponding `render-` roles). Complete PE driver bytes are resources,
+    not just inventory hashes or an unchecked `signed` flag.
+  - Each driver-trust resource: schema 1,
+    kind `karaoke-windows-driver-trust`, measured case-bound interval,
+    `api:"WinVerifyTrust"`, `action:"WINTRUST_ACTION_GENERIC_VERIFY_V2"`,
+    numeric `nativeStatus:0`, matching `endpointId` and driver `deviceInstanceId`,
+    and exact `file:{path,bytes,sha256}` binding to those driver bytes.
+    `signatureType:"embedded"` requires null `catalog` / `catalogMemberStatus`;
+    `"catalog"` requires a complete `capture-driver-catalog` / `render-driver-catalog`
+    resource, numeric `catalogMemberStatus:0`, and
+    `catalog:{bytes,sha256,memberSha256}` binding that catalog to the driver.
+  - Trust `chain` records
+    `api:"CertGetCertificateChain+CertVerifyCertificateChainPolicy"`,
+    `policy:"CERT_CHAIN_POLICY_AUTHENTICODE"`, numeric zero `errorStatus`,
+    `policyError` and `revocationError`, `revocation:"checked"`,
+    code-signing `usageOid:"1.3.6.1.5.5.7.3.3"`, and one-to-eight distinct
+    `certificateRoles` in leaf-to-root order. Complete X.509 certificate resources
+    must parse, be valid at their native effective verification times and verify
+    through the self-signed root. `signerCertificateSha256` binds the leaf bytes;
+    `trustedRoot:{location:"LocalMachine",store:"Root",certificateSha256}` binds
+    the actual Windows trusted-root observation, not an arbitrary supplied CA.
+  - Driver time-policy evidence is mandatory, including for currently valid
+    signatures. `policy` records `returnType:"LONG"`, actual DWORD
+    `dwProvFlags`, `fdwRevocationChecks:1`, `dwStateAction:1`,
+    `dwUnionChoice:1` (embedded) or `2` (catalog),
+    `signatureSettingsFlags:1` (actual `WINTRUST_SIGNATURE_SETTINGS.dwFlags`,
+    `WSS_VERIFY_SPECIFIC`), and matching DWORD `dwIndex` /
+    `dwVerifiedSigIndex`. Only actual `WinVerifyTrust` LONG zero is success.
+    Provider flags must request chain or chain-excluding-root revocation;
+    disabling usage/revocation, end-only, hash-only and legacy IE policy refuse.
+    Do not substitute generic HRESULT success, a signed boolean or file mtime.
+  - `provider` records
+    `api:"WTHelperProvDataFromStateData+WTHelperGetProvSignerFromChain"`,
+    `dwError:0`, `signerIndex:0`, `fCounterSigner:false`,
+    `signatureIndex` matching the verified index,
+    `subject:{bytes,sha256}` for the complete driver (embedded) or actual signed
+    catalog, and native `sftVerifyAsOf`. Every new FILETIME field is the raw
+    `{lowDateTime,highDateTime}` pair of unsigned DWORDs, not an asserted ISO
+    signing date. `selectedSignature` records
+    `api:"CryptMsgGetParam(CMSG_ENCODED_SIGNER)"`, `certificateTableIndex`
+    (null for catalog), `nestedSignaturePath` (array of nested-signature
+    attribute value indexes), `signerInfoIndex`, `contentInfoSha256`,
+    `signerInfoSha256`, `signatureSha256` (encrypted digest bytes), and
+    `signerCertificateSha256`. These must describe the exact provider-selected
+    CMS signer, not a different signature in the same file. The reader extracts
+    CMS from the PE security directory / selected WIN_CERTIFICATE or the complete
+    signed catalog, follows the nested-signature path, recomputes these hashes,
+    and matches SignerInfo issuer/serial to the supplied leaf certificate.
+    Embedded entries permit at most seven zero alignment bytes within an
+    eight-byte-aligned `dwLength`; nonalignment trailing content refuses.
+    Provider `signatureSha256` is independently captured from the actual
+    `psSigner.EncryptedHash`, and `signerCertificateSha256` from its actual
+    provider certificate; both must match the selected CMS fields. SignerInfo
+    hashes refer to encoded DER bytes, never pointer-bearing C structures.
+    Certificate resources are complete raw DER, not transformed PEM copies.
+    The catalog member hash/native membership gate still binds actual driver
+    bytes; a timestamp for another catalog/member cannot be substituted.
+  - Both driver and timestamp `chain` records additionally require actual
+    `dwFlags`, `pTime`, `currentTime`, `revocationCheckedAt` and
+    `trustStoreCheckedAt`. The last four are raw FILETIMEs. `pTime` equals the
+    corresponding provider effective time; the other three fall inside the
+    trust observation. Chain flags must enable chain or chain-excluding-root
+    revocation and must not enable peer trust. Certificate dates are evaluated
+    at `pTime`, except that `CERT_CHAIN_TIMESTAMP_TIME` (`0x200`) uses
+    `currentTime` for CA/root certificates, per Windows semantics. Current root
+    trust and current revocation checks remain mandatory, not historical
+    snapshots. Timestamp chains use `CERT_CHAIN_POLICY_AUTHENTICODE_TS` and
+    time-stamping `usageOid:"1.3.6.1.5.5.7.3.8"`; driver chains retain the
+    Authenticode/code-signing policy above.
+  - `timestamp:null` requires effective verification during the observation.
+    Otherwise `timestamp` requires `kind:"authenticode-countersignature"` or
+    `"rfc3161"`, DWORD `attributeValueIndex` / `counterSignerIndex`,
+    `tokenSha256`, raw FILETIME `authenticatedAt`, `signerCertificateSha256`,
+    and its complete native `chain`. The token is extracted from that selected
+    signer's unsigned countersignature or Microsoft RFC3161 attribute, not
+    supplied separately. Authenticated signingTime (legacy) or TSTInfo genTime
+    (RFC3161) must equal both native effective times, precede measurement, and
+    fall in the signer's effective certificate validity. The reader verifies
+    the TSA authenticated-attribute signature and message digest using its
+    bound certificate; legacy countersignatures digest the exact selected
+    primary signature, while RFC3161 additionally checks its TSTInfo imprint
+    against that signature. A naked timestamp, foreign token, altered signing
+    time, invalid signature, untrusted TSA or unchecked revocation refuses.
+    `timestamp.native` records `api:"WTHelperGetProvSignerFromChain"`,
+    `fCounterSigner:true`, matching `signerIndex`, `counterSignerIndex`,
+    `timestampKind`, `attributeValueIndex`, `tokenSha256`,
+    `parentSignatureSha256`, `parentSignerInfoSha256`, `signerInfoSha256`,
+    `signerCertificateSha256`, actual `signatureSha256` from
+    `psSigner.EncryptedHash`, `dwError:0`, `dwSignerType:16`
+    (`SGNR_TYPE_TIMESTAMP`), and
+    `sftVerifyAsOf`. Native indexes and hashes bind that provider countersigner,
+    not another token/countersignature.
+    The bounded DER reader supports issuer/serial CMS signers and RSA PKCS#1
+    or ECDSA timestamp signatures with SHA-1/256/384/512 as applicable; unknown,
+    malformed, unsupported or ambiguous encodings fail closed, never become a
+    weaker evidence profile. Native Windows policy must still accept the
+    selected signature and algorithm.
+  - Absent `WTD_LIFETIME_SIGNING_FLAG` (`0x800`), an authenticated timestamp may
+    legitimately establish historical effective validity even when the driver
+    signer has expired today. Do not claim that signer is unexpired today.
+    When the flag is set, the driver leaf must additionally remain valid
+    throughout measurement; a timestamp cannot rescue its expired lifetime.
+    See Microsoft's [WINTRUST_DATA](https://learn.microsoft.com/en-us/windows/win32/api/wintrust/ns-wintrust-wintrust_data)
+    and [CertGetCertificateChain](https://learn.microsoft.com/en-us/windows/win32/api/wincrypt/nf-wincrypt-certgetcertificatechain)
+    rules. These raw native fields require authentic collector/provider results;
+    cryptographic source controls alone do not prove a trusted Windows driver.
+  - `graph` records real `api:"WASAPI/IAudioClient"`, numeric `hresult:0`,
+    measured interval inside device observation, exact
+    `captureEndpointId` / `renderEndpointId`, installed `process` image/hash and
+    native PID/creation lifetime coverage. `frames:{captured,monitored}` matches
+    actual monitor totals, or `frames:{recovered}` matches recovery frames.
+    Independently packaged/installed image readback supplies the expected process,
+    including for MSIX; the raw receipt cannot choose another application.
+  These are mandatory raw measurement fields, not a new collector or an issued
+  acceptance receipt. The independent acceptor must inspect authentic native
+  collection/OS trust results and referenced bytes; synthetic DTOs, a declared
+  API name or successful source controls are not real endpoint/signature proof.
+  The shared writer reads/hashes these resources before writing virtual cases.
+  Missing real device/driver/trust measurements remain unexecuted, not passed.
+  Both kinds retain at least 25 measured on/off
   cycles with exact frame totals, real nonzero input/output levels, permission/
   denial/disconnect recovery, reload/close cleanup and stopped tracks/closed
   contexts/released devices.

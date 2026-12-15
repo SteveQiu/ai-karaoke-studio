@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { createHash, verify, X509Certificate } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -85,7 +85,365 @@ const sameLifetime = (left, right) => positive(left?.pid) && left.pid === right?
   && typeof left.startTicks === 'string' && /^[1-9][0-9]{17}$/.test(left.startTicks) && left.startTicks === right?.startTicks
 const processStartedMs = process => Number((BigInt(process.startTicks) - 621355968000000000n) / 10000n)
 
-export function assertFunctionalCaseObservation(row, id, resources, artifact, context) {
+const microphoneCases = ['microphoneMonitor', 'microphoneRecovery']
+const text = value => typeof value === 'string' && value.trim().length > 0 && !value.includes('\0')
+
+const sha256 = bytes => createHash('sha256').update(bytes).digest('hex')
+const dword = value => Number.isInteger(value) && value >= 0 && value <= 0xffffffff
+const filetimeEpoch = 116444736000000000n
+const ticksAt = value => filetimeEpoch + BigInt(Date.parse(value)) * 10000n
+function filetime(value) {
+  insist(exact(value, ['lowDateTime', 'highDateTime']) && dword(value.lowDateTime) && dword(value.highDateTime),
+    'driver policy FILETIME is missing or ill-typed')
+  return (BigInt(value.highDateTime) << 32n) | BigInt(value.lowDateTime)
+}
+const duringTrust = (ticks, trust) => ticks >= ticksAt(trust.startedAt) && ticks <= ticksAt(trust.completedAt)
+
+// Parse only definite-length DER needed to bind native provider selections to raw CMS bytes.
+function der(bytes, offset = 0, limit = bytes.length) {
+  const start = offset, tag = bytes[offset++], first = bytes[offset++]
+  insist(offset <= limit && (tag & 31) !== 31 && first !== undefined, 'driver signature DER header differs')
+  let length = first
+  if (first & 128) {
+    const count = first & 127
+    insist(count > 0 && count <= 4 && offset + count <= limit && bytes[offset] !== 0,
+      'driver signature DER length differs')
+    length = 0
+    for (let i = 0; i < count; i++) length = length * 256 + bytes[offset++]
+    insist(length >= 128, 'driver signature DER length is noncanonical')
+  }
+  insist(offset + length <= limit, 'driver signature DER is truncated')
+  return { tag, bytes, start, body: offset, end: offset + length }
+}
+const encoded = node => node.bytes.subarray(node.start, node.end)
+const content = node => node.bytes.subarray(node.body, node.end)
+function children(node, tag) {
+  insist(tag === undefined || node.tag === tag, 'driver signature DER type differs')
+  const result = []
+  for (let offset = node.body; offset < node.end;) {
+    const child = der(node.bytes, offset, node.end)
+    result.push(child); offset = child.end
+  }
+  return result
+}
+const oidIs = (node, hex) => node?.tag === 6 && content(node).toString('hex') === hex
+function attribute(signer, tag, oid) {
+  const sets = children(signer, 48).filter(node => node.tag === tag)
+  insist(sets.length === 1, 'driver signature authenticated/unauthenticated attributes missing or ambiguous')
+  const matches = children(sets[0]).map(node => children(node, 48)).filter(parts => oidIs(parts[0], oid))
+  insist(matches.length === 1 && matches[0].length === 2, 'driver signature attribute missing or ambiguous')
+  return children(matches[0][1], 49)
+}
+function signedData(node) {
+  const outer = children(node, 48)
+  insist(outer.length === 2 && oidIs(outer[0], '2a864886f70d010702'), 'driver signature is not CMS SignedData')
+  const wrapped = children(outer[1], 160)
+  insist(wrapped.length === 1, 'driver SignedData wrapper differs')
+  const fields = children(wrapped[0], 48)
+  insist(fields.length >= 4 && fields[0].tag === 2 && fields[1].tag === 49, 'driver SignedData fields differ')
+  return { signers: children(fields.at(-1), 49), encapsulated: fields[2] }
+}
+function signerParts(node) {
+  const fields = children(node, 48), hasAttributes = fields[3]?.tag === 160
+  const signature = fields[hasAttributes ? 5 : 4]
+  insist(fields[0]?.tag === 2 && fields[1]?.tag === 48 && fields[2]?.tag === 48
+    && signature?.tag === 4 && content(signature).length > 0, 'driver SignerInfo fields differ')
+  return { fields, signature, attributes: hasAttributes ? fields[3] : null,
+    algorithm: fields[hasAttributes ? 4 : 3] }
+}
+function certificateSigner(node, certificate) {
+  const sid = children(signerParts(node).fields[1], 48)
+  const cert = children(der(certificate.raw), 48), tbs = children(cert[0], 48)
+  const version = tbs[0].tag === 160 ? 1 : 0
+  insist(sid.length === 2 && encoded(sid[0]).equals(encoded(tbs[version + 2]))
+    && encoded(sid[1]).equals(encoded(tbs[version])), 'driver CMS signer certificate identity differs')
+}
+const digestNames = new Map([
+  ['2b0e03021a', 'sha1'], ['608648016503040201', 'sha256'],
+  ['608648016503040202', 'sha384'], ['608648016503040203', 'sha512'],
+])
+function digestAlgorithm(node) {
+  const fields = children(node, 48)
+  const name = fields[0]?.tag === 6 && digestNames.get(content(fields[0]).toString('hex'))
+  insist(name, 'driver timestamp digest algorithm unsupported')
+  return name
+}
+function authenticatedTimestampSigner(signer, certificate, message) {
+  certificateSigner(signer, certificate)
+  const parts = signerParts(signer), digest = digestAlgorithm(parts.fields[2])
+  const messageDigests = attribute(signer, 160, '2a864886f70d010904')
+  insist(messageDigests.length === 1 && messageDigests[0].tag === 4
+    && content(messageDigests[0]).equals(createHash(digest).update(message).digest()),
+  'driver timestamp authenticated digest differs from selected signature/content')
+  const algorithms = children(parts.algorithm, 48)
+  const algorithm = algorithms[0]?.tag === 6 && content(algorithms[0]).toString('hex')
+  const expectedDigest = new Map([
+    ['2a864886f70d010105', 'sha1'], ['2a864886f70d01010b', 'sha256'],
+    ['2a864886f70d01010c', 'sha384'], ['2a864886f70d01010d', 'sha512'],
+    ['2a8648ce3d040302', 'sha256'], ['2a8648ce3d040303', 'sha384'], ['2a8648ce3d040304', 'sha512'],
+  ])
+  insist(algorithm === '2a864886f70d010101' || expectedDigest.get(algorithm) === digest,
+    'driver timestamp signature algorithm differs or is unsupported')
+  insist(certificate.publicKey.asymmetricKeyType === (algorithm.startsWith('2a8648ce') ? 'ec' : 'rsa'),
+    'driver timestamp signature key algorithm differs')
+  const signedAttributes = Buffer.from(encoded(parts.attributes))
+  signedAttributes[0] = 49
+  insist(verify(digest, signedAttributes, certificate.publicKey, content(parts.signature)),
+    'driver timestamp authenticated signature failed')
+  return sha256(content(parts.signature))
+}
+function timestampTicks(node) {
+  insist(node.tag === 23 || node.tag === 24, 'driver authenticated timestamp time type differs')
+  const value = content(node).toString('ascii')
+  const match = (node.tag === 23 ? /^(\d{2})(\d{10})Z$/ : /^(\d{4})(\d{10})(?:\.(\d{1,7}))?Z$/).exec(value)
+  insist(match, 'driver authenticated timestamp time malformed')
+  const year = node.tag === 23 ? `${Number(match[1]) >= 50 ? '19' : '20'}${match[1]}` : match[1]
+  const digits = year + match[2], iso = `${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6, 8)}T${digits.slice(8, 10)}:${digits.slice(10, 12)}:${digits.slice(12, 14)}.000Z`
+  insist(time(iso) && new Date(iso).toISOString() === iso, 'driver authenticated timestamp calendar time malformed')
+  return ticksAt(iso) + BigInt((match[3] ?? '').padEnd(7, '0'))
+}
+function assertDriverChain(chain, payload, trust, usageOid, effectiveTime) {
+  insist(chain?.api === 'CertGetCertificateChain+CertVerifyCertificateChainPolicy'
+    && chain.policy === (usageOid.endsWith('.8') ? 'CERT_CHAIN_POLICY_AUTHENTICODE_TS' : 'CERT_CHAIN_POLICY_AUTHENTICODE')
+    && chain.errorStatus === 0 && chain.policyError === 0
+    && chain.usageOid === usageOid && chain.revocationError === 0 && chain.revocation === 'checked'
+    && dword(chain.dwFlags) && [0x20000000, 0x40000000].includes(chain.dwFlags & 0x70000000)
+    && !(chain.dwFlags & 0x400) && filetime(chain.pTime) === effectiveTime
+    && duringTrust(filetime(chain.currentTime), trust)
+    && duringTrust(filetime(chain.revocationCheckedAt), trust) && duringTrust(filetime(chain.trustStoreCheckedAt), trust)
+    && Array.isArray(chain.certificateRoles) && chain.certificateRoles.length > 0 && chain.certificateRoles.length <= 8
+    && new Set(chain.certificateRoles).size === chain.certificateRoles.length, 'driver chain effective time/current trust or revocation differs')
+  const certificates = chain.certificateRoles.map((role, index) => {
+    const { ref, bytes } = payload(role), certificate = new X509Certificate(bytes)
+    const at = index > 0 && (chain.dwFlags & 0x200) ? filetime(chain.currentTime) : effectiveTime
+    insist(certificate.raw.equals(bytes) && ticksAt(certificate.validFrom) <= at && ticksAt(certificate.validTo) >= at,
+      'virtual driver certificate validity differs at native effective verification time')
+    return { ref, certificate }
+  })
+  for (let index = 0; index < certificates.length; index++) {
+    const current = certificates[index].certificate, issuer = certificates[Math.min(index + 1, certificates.length - 1)].certificate
+    insist(current.checkIssued(issuer) && current.verify(issuer.publicKey), 'virtual driver certificate chain signatures differ')
+  }
+  insist(isDeepStrictEqual(chain.trustedRoot, { location: 'LocalMachine', store: 'Root',
+    certificateSha256: certificates.at(-1).ref.sha256 }), 'virtual driver trusted-root identity differs')
+  return certificates[0]
+}
+function assertDriverSignaturePolicy(trust, binary, catalog, payload) {
+  const policy = trust.policy, provider = trust.provider, selected = provider?.selectedSignature
+  insist(policy?.returnType === 'LONG' && dword(policy.dwProvFlags)
+    && !(policy.dwProvFlags & (0x1 | 0x2 | 0x4 | 0x10 | 0x20 | 0x200))
+    && [0x40, 0x80].includes(policy.dwProvFlags & 0xf0)
+    && policy.fdwRevocationChecks === 1 && policy.dwStateAction === 1
+    && policy.dwUnionChoice === (catalog ? 2 : 1)
+    && policy.signatureSettingsFlags === 1
+    && dword(policy.dwVerifiedSigIndex) && policy.dwVerifiedSigIndex === policy.dwIndex
+    && provider?.api === 'WTHelperProvDataFromStateData+WTHelperGetProvSignerFromChain'
+    && provider.dwError === 0 && provider.signerIndex === 0 && provider.fCounterSigner === false
+    && provider.signatureIndex === policy.dwVerifiedSigIndex
+    && isDeepStrictEqual(provider.subject, { bytes: (catalog ?? binary).ref.bytes, sha256: (catalog ?? binary).ref.sha256 })
+    && selected?.api === 'CryptMsgGetParam(CMSG_ENCODED_SIGNER)' && dword(selected.signerInfoIndex)
+    && Array.isArray(selected.nestedSignaturePath) && selected.nestedSignaturePath.length <= 8
+    && selected.nestedSignaturePath.every(dword), 'driver native provider flags/selected signature are missing or unsafe')
+  let cms
+  if (catalog) {
+    insist(selected.certificateTableIndex === null, 'catalog signature cannot select an embedded certificate')
+    cms = der(catalog.bytes)
+    insist(cms.end === catalog.bytes.length, 'catalog signed bytes have trailing data')
+  } else {
+    const bytes = binary.bytes, pe = bytes.readUInt32LE(60), optional = pe + 24
+    insist(optional + 2 <= bytes.length && dword(selected.certificateTableIndex), 'embedded signature selection differs')
+    const magic = bytes.readUInt16LE(optional), directory = optional + (magic === 0x10b ? 96 : 112)
+    insist((magic === 0x10b || magic === 0x20b) && directory + 40 <= bytes.length
+      && bytes.readUInt16LE(pe + 20) >= directory + 40 - optional && bytes.readUInt32LE(directory - 4) >= 5,
+    'driver PE security directory is missing')
+    const start = bytes.readUInt32LE(directory + 32), size = bytes.readUInt32LE(directory + 36)
+    insist(start > 0 && start % 8 === 0 && size >= 8 && start + size <= bytes.length, 'driver PE certificate table differs')
+    let offset = start, index = 0
+    while (offset < start + size) {
+      insist(offset + 8 <= start + size, 'driver WIN_CERTIFICATE header differs')
+      const length = bytes.readUInt32LE(offset)
+      insist(length >= 8 && offset + length <= start + size, 'driver WIN_CERTIFICATE length differs')
+      if (index++ === selected.certificateTableIndex) {
+        insist(bytes.readUInt16LE(offset + 4) === 0x200 && bytes.readUInt16LE(offset + 6) === 2,
+          'driver WIN_CERTIFICATE is not PKCS signed data')
+        cms = der(bytes, offset + 8, offset + length)
+        const padding = bytes.subarray(cms.end, offset + length)
+        insist(padding.length <= 7 && padding.every(byte => byte === 0)
+          && (padding.length === 0 || length % 8 === 0), 'driver embedded CMS has nonalignment trailing data')
+      }
+      offset += Math.ceil(length / 8) * 8
+    }
+    insist(cms && offset === start + size, 'selected embedded signature absent')
+  }
+  for (const index of selected.nestedSignaturePath) {
+    const signers = signedData(cms).signers
+    insist(signers.length === 1, 'nested signature parent signer ambiguous')
+    const nested = attribute(signers[0], 161, '2b060104018237020401')
+    insist(index < nested.length, 'selected nested signature absent')
+    cms = nested[index]
+  }
+  const signers = signedData(cms).signers
+  insist(selected.signerInfoIndex < signers.length, 'selected CMS signer absent')
+  const signer = signers[selected.signerInfoIndex], parts = signerParts(signer)
+  insist(selected.contentInfoSha256 === sha256(encoded(cms)) && selected.signerInfoSha256 === sha256(encoded(signer))
+    && selected.signatureSha256 === sha256(content(parts.signature))
+    && provider.signatureSha256 === selected.signatureSha256
+    && provider.signerCertificateSha256 === selected.signerCertificateSha256
+    && selected.signerCertificateSha256 === trust.signerCertificateSha256, 'native selected CMS/signature byte identity differs')
+  const effective = filetime(provider.sftVerifyAsOf)
+  const leaf = assertDriverChain(trust.chain, payload, trust, '1.3.6.1.5.5.7.3.3', effective)
+  insist(trust.signerCertificateSha256 === leaf.ref.sha256, 'virtual driver signer certificate differs')
+  certificateSigner(signer, leaf.certificate)
+  if (trust.timestamp === null) {
+    insist(duringTrust(effective, trust), 'historical driver verification time requires an authenticated timestamp')
+  } else {
+    const stamp = trust.timestamp, native = stamp?.native
+    insist(stamp && ['authenticode-countersignature', 'rfc3161'].includes(stamp.kind) && dword(stamp.attributeValueIndex),
+      'driver timestamp proof missing or malformed')
+    const tokens = attribute(signer, 161, stamp.kind === 'rfc3161' ? '2b060104018237030301' : '2a864886f70d010906')
+    insist(stamp.attributeValueIndex < tokens.length, 'selected driver timestamp absent')
+    const token = tokens[stamp.attributeValueIndex]
+    let timestampSigner = token, authenticatedAt, message = content(parts.signature)
+    if (stamp.kind === 'rfc3161') {
+      const data = signedData(token), encapsulated = children(data.encapsulated, 48)
+      insist(data.signers.length === 1 && encapsulated.length === 2
+        && oidIs(encapsulated[0], '2a864886f70d0109100104'), 'driver timestamp is not RFC3161 TSTInfo')
+      const wrapped = children(encapsulated[1], 160)
+      insist(wrapped.length === 1 && wrapped[0].tag === 4, 'driver TSTInfo content differs')
+      const rawInfo = content(wrapped[0]), info = der(rawInfo), fields = children(info, 48)
+      insist(info.end === rawInfo.length && fields.length >= 5 && fields[0].tag === 2 && fields[3].tag === 2,
+        'driver TSTInfo fields differ')
+      const imprint = children(fields[2], 48)
+      insist(imprint.length === 2 && imprint[1].tag === 4
+        && content(imprint[1]).equals(createHash(digestAlgorithm(imprint[0])).update(message).digest()),
+      'driver timestamp imprint belongs to another selected signature')
+      authenticatedAt = timestampTicks(fields[4]); message = rawInfo; timestampSigner = data.signers[0]
+    } else {
+      const signingTimes = attribute(timestampSigner, 160, '2a864886f70d010905')
+      insist(signingTimes.length === 1, 'driver countersigner signing time ambiguous')
+      authenticatedAt = timestampTicks(signingTimes[0])
+    }
+    insist(authenticatedAt <= ticksAt(trust.startedAt) && filetime(stamp.authenticatedAt) === authenticatedAt
+      && effective === authenticatedAt && stamp.tokenSha256 === sha256(encoded(token))
+      && native?.api === 'WTHelperGetProvSignerFromChain' && native.fCounterSigner === true
+      && native.signerIndex === provider.signerIndex && dword(stamp.counterSignerIndex)
+      && native.counterSignerIndex === stamp.counterSignerIndex && native.dwError === 0 && native.dwSignerType === 0x10
+      && native.timestampKind === stamp.kind && native.attributeValueIndex === stamp.attributeValueIndex
+      && native.tokenSha256 === stamp.tokenSha256 && native.parentSignatureSha256 === selected.signatureSha256
+      && filetime(native.sftVerifyAsOf) === authenticatedAt
+      && native.parentSignerInfoSha256 === selected.signerInfoSha256
+      && native.signerInfoSha256 === sha256(encoded(timestampSigner)), 'driver native timestamp identity/time validation differs')
+    const tsa = assertDriverChain(stamp.chain, payload, trust, '1.3.6.1.5.5.7.3.8', authenticatedAt)
+    insist(stamp.signerCertificateSha256 === tsa.ref.sha256
+      && native.signerCertificateSha256 === tsa.ref.sha256
+      && native.signatureSha256 === authenticatedTimestampSigner(timestampSigner, tsa.certificate, message),
+    'driver authenticated timestamp/countersigner proof differs')
+  }
+  if (policy.dwProvFlags & 0x800) {
+    insist(ticksAt(leaf.certificate.validFrom) <= ticksAt(trust.startedAt)
+      && ticksAt(leaf.certificate.validTo) >= ticksAt(trust.completedAt), 'driver lifetime signing policy requires a currently valid signer')
+  }
+}
+
+function assertMicrophoneEndpointEvidence(row, resources, context, rawResources) {
+  if (row.actual.deviceKind === 'physical') return
+  insist(row.actual.deviceKind === 'virtual' && rawResources instanceof Map,
+    'microphone endpoint kind or bound native device evidence missing')
+  const binding = Object.fromEntries(['acceptanceProfile', 'check', 'caseId', 'package', 'target', 'packageVersion',
+    'sourceCommit', 'sourceApprovalCommit', 'sourceApprovalSha256', 'runId', 'runAttempt', 'artifact', 'environment',
+    'startedAt', 'completedAt'].map(key => [key, row[key]]))
+  const payload = role => {
+    const refs = resources.filter(resource => resource.role === role)
+    const bytes = rawResources.get(role)
+    insist(refs.length === 1 && Buffer.isBuffer(bytes) && bytes.length === refs[0].bytes
+      && createHash('sha256').update(bytes).digest('hex') === refs[0].sha256,
+    'virtual endpoint raw device/driver/trust bytes differ or are missing')
+    return { ref: refs[0], bytes }
+  }
+  const measured = role => {
+    const value = JSON.parse(payload(role).bytes.toString('utf8'))
+    insist(value.schemaVersion === 1 && isDeepStrictEqual(value.binding, binding)
+      && time(value.startedAt) && time(value.completedAt)
+      && Date.parse(value.startedAt) >= Date.parse(row.startedAt)
+      && Date.parse(value.completedAt) >= Date.parse(value.startedAt)
+      && Date.parse(value.completedAt) <= Date.parse(row.completedAt),
+    'virtual endpoint native observation is foreign, stale or unbound')
+    return value
+  }
+  const device = measured('device-observations'), graph = device.graph
+  insist(device.kind === 'karaoke-windows-audio-endpoints' && device.api === 'IMMDeviceEnumerator'
+    && device.hresult === 0 && device.acousticQuality === 'not-assessed'
+    && Array.isArray(device.endpoints) && device.endpoints.length === 2
+    && context?.installed && Array.isArray(context.lifetimes)
+    && Date.parse(context.installed.verifiedAt) <= Date.parse(row.startedAt)
+    && Date.parse(row.startedAt) >= Date.parse(context.startedAt)
+    && Date.parse(row.completedAt) <= Date.parse(context.completedAt)
+    && graph?.api === 'WASAPI/IAudioClient' && graph.hresult === 0
+    && graph.process?.program === context.installed.program
+    && graph.process.programSha256 === context.installed.programSha256
+    && time(graph.startedAt) && time(graph.completedAt)
+    && Date.parse(graph.startedAt) >= Date.parse(device.startedAt)
+    && Date.parse(graph.completedAt) > Date.parse(graph.startedAt)
+    && Date.parse(graph.completedAt) <= Date.parse(device.completedAt)
+    && context.lifetimes.some(lifetime => sameLifetime(graph.process, lifetime)
+      && lifetime.program === graph.process.program && lifetime.programSha256 === graph.process.programSha256
+      && time(lifetime.observedFrom) && time(lifetime.observedThrough)
+      && Date.parse(lifetime.observedFrom) >= processStartedMs(graph.process)
+      && Date.parse(lifetime.observedFrom) >= Date.parse(context.startedAt)
+      && Date.parse(lifetime.observedThrough) <= Date.parse(context.completedAt)
+      && Date.parse(lifetime.observedFrom) <= Date.parse(graph.startedAt)
+      && Date.parse(lifetime.observedThrough) >= Date.parse(graph.completedAt))
+    && isDeepStrictEqual(graph.frames, row.caseId === 'microphoneMonitor'
+      ? { captured: row.actual.capturedFrames, monitored: row.actual.monitoredFrames }
+      : { recovered: row.actual.recoveredFrames }),
+  'virtual endpoints lack real installed-process/Windows graph and frame binding')
+  const endpointIds = []
+  for (const flow of ['capture', 'render']) {
+    const endpoints = device.endpoints.filter(endpoint => endpoint.flow === flow)
+    insist(endpoints.length === 1, 'virtual capture/render endpoint set differs')
+    const endpoint = endpoints[0], driver = endpoint.driver, association = endpoint.association
+    insist(text(endpoint.id) && graph[`${flow}EndpointId`] === endpoint.id
+      && endpoint.state === 1 && endpoint.hresult === 0 && text(endpoint.deviceInstanceId)
+      && association?.api === 'CM_Get_Parent' && association.configRet === 0
+      && Array.isArray(association.deviceInstances) && association.deviceInstances.length >= 2
+      && association.deviceInstances.every(text) && association.deviceInstances[0] === endpoint.deviceInstanceId
+      && association.deviceInstances.at(-1) === driver?.instanceId
+      && text(driver.instanceId) && text(driver.provider) && text(driver.version) && text(driver.service)
+      && driver.installDateApi === 'SetupDiGetDevicePropertyW(DEVPKEY_Device_FirstInstallDate)'
+      && time(driver.installedAt) && Date.parse(driver.installedAt) <= Date.parse(context.startedAt)
+      && path.win32.isAbsolute(driver.binaryPath) && path.win32.extname(driver.binaryPath).toLowerCase() === '.sys'
+      && driver.binaryRole === `${flow}-driver` && driver.trustRole === `${flow}-driver-trust`,
+    'virtual endpoint/installed PnP driver association is incomplete')
+    endpointIds.push(endpoint.id)
+    const binary = payload(driver.binaryRole), trust = measured(driver.trustRole)
+    const peOffset = binary.bytes.length >= 64 ? binary.bytes.readUInt32LE(60) : -1
+    insist(binary.bytes.subarray(0, 2).toString() === 'MZ' && peOffset >= 64
+      && peOffset <= binary.bytes.length - 24 && binary.bytes.subarray(peOffset, peOffset + 4).equals(Buffer.from('PE\0\0'))
+      && trust.kind === 'karaoke-windows-driver-trust' && trust.api === 'WinVerifyTrust'
+      && trust.action === 'WINTRUST_ACTION_GENERIC_VERIFY_V2' && trust.nativeStatus === 0
+      && trust.endpointId === endpoint.id && trust.deviceInstanceId === driver.instanceId
+      && isDeepStrictEqual(trust.file, { path: driver.binaryPath, bytes: binary.ref.bytes, sha256: binary.ref.sha256 })
+      && trust.chain?.api === 'CertGetCertificateChain+CertVerifyCertificateChainPolicy'
+      && trust.chain.policy === 'CERT_CHAIN_POLICY_AUTHENTICODE' && trust.chain.errorStatus === 0 && trust.chain.policyError === 0
+      && trust.chain.usageOid === '1.3.6.1.5.5.7.3.3'
+      && trust.chain.revocationError === 0 && trust.chain.revocation === 'checked'
+      && Array.isArray(trust.chain.certificateRoles) && trust.chain.certificateRoles.length > 0
+      && trust.chain.certificateRoles.length <= 8 && new Set(trust.chain.certificateRoles).size === trust.chain.certificateRoles.length,
+    'virtual driver binary/native signature/chain verification failed or is unbound')
+    let catalog
+    if (trust.signatureType === 'catalog') {
+      catalog = payload(`${flow}-driver-catalog`)
+      insist(isDeepStrictEqual(trust.catalog, { bytes: catalog.ref.bytes, sha256: catalog.ref.sha256,
+        memberSha256: binary.ref.sha256 }) && trust.catalogMemberStatus === 0,
+      'virtual driver catalog membership differs')
+    } else insist(trust.signatureType === 'embedded' && trust.catalog === null && trust.catalogMemberStatus === null,
+      'virtual driver signature type is unsupported')
+    assertDriverSignaturePolicy(trust, binary, catalog, payload)
+  }
+  insist(new Set(endpointIds).size === 2, 'virtual capture/render endpoints are ambiguous')
+}
+
+export function assertFunctionalCaseObservation(row, id, resources, artifact, context, rawResources) {
   const a = row.actual
   const roles = role => resources.filter(resource => resource.role === role)
   const requireRoles = (...required) => insist(required.every(role => roles(role).length > 0), `${id}: missing actual raw media/model/UI/resource receipts`)
@@ -168,7 +526,8 @@ export function assertFunctionalCaseObservation(row, id, resources, artifact, co
       break
     }
     case 'microphoneMonitor':
-      insist(a.deviceKind === 'physical' && a.permissionGranted === true && a.rendered === true && a.deviceOpened === true && positive(a.capturedFrames)
+      assertMicrophoneEndpointEvidence(row, resources, context, rawResources)
+      insist(a.permissionGranted === true && a.rendered === true && a.deviceOpened === true && positive(a.capturedFrames)
         && positive(a.monitoredFrames) && Number.isFinite(a.inputRms) && a.inputRms > 0
         && Number.isFinite(a.outputRms) && a.outputRms > 0 && positive(a.sampleRate)
         && a.tracksStopped === true && a.audioContextClosed === true && a.deviceReleased === true
@@ -181,7 +540,8 @@ export function assertFunctionalCaseObservation(row, id, resources, artifact, co
       'real microphone/monitor/cycles/reload/close cleanup incomplete')
       requireRoles('microphone-input', 'monitor-output', 'device-observations', 'screenshot'); break
     case 'microphoneRecovery':
-      insist(a.deviceKind === 'physical' && a.denialObserved === true && a.disconnectObserved === true && a.errorRendered === true
+      assertMicrophoneEndpointEvidence(row, resources, context, rawResources)
+      insist(a.denialObserved === true && a.disconnectObserved === true && a.errorRendered === true
         && a.recovered === true && positive(a.recoveredFrames) && a.tracksStopped === true
         && a.audioContextClosed === true && a.deviceReleased === true, 'microphone denial/disconnect/recovery/cleanup incomplete')
       requireRoles('device-observations', 'recovered-audio', 'screenshot'); break
@@ -322,10 +682,11 @@ export async function verifyFunctionalEvidence(report, { provenance, artifacts, 
         && Date.parse(row.completedAt) <= Date.parse(receipt.completedAt), 'raw case escapes check interval')
       insist(Array.isArray(row.resources) && row.resources.length > 0 && row.resources.length <= 64
         && new Set(row.resources.map(resource => resource.role)).size === row.resources.length, 'raw resource inventory missing/ambiguous')
+      const rawResources = new Map()
       for (const resource of row.resources) {
         insist(exact(resource, ['role', 'path', 'bytes', 'sha256']) && typeof resource.role === 'string' && resource.role, 'resource role invalid')
         const { role, ...ref } = resource
-        await boundRead(ref, readEvidence)
+        rawResources.set(role, await boundRead(ref, readEvidence))
       }
       if (row.method === 'automated') {
         for (const channel of ['stdout', 'stderr']) {
@@ -337,9 +698,11 @@ export async function verifyFunctionalEvidence(report, { provenance, artifacts, 
             && transport.truncated === false && transport.error === null, 'command transport incomplete')
         }
       }
+      const format = check.startsWith('exe') ? 'exe' : 'msix'
       const context = ['silentOfflineInstall', 'offlinePlayback', 'offlineFailureRecovery'].includes(id)
-        ? assertInstalledImageContext(report.observations?.exe, provenance, 'exe') : undefined
-      assertFunctionalCaseObservation(row, id, row.resources, artifact, context)
+        || (microphoneCases.includes(id) && row.actual?.deviceKind === 'virtual')
+        ? assertInstalledImageContext(report.observations?.[format], provenance, format) : undefined
+      assertFunctionalCaseObservation(row, id, row.resources, artifact, context, rawResources)
     }
   }
 }
@@ -357,7 +720,20 @@ export async function writeFunctionalMeasurement(root, directory, binding, check
       sha256: createHash('sha256').update(bytes).digest('hex') }
   }
   for (const row of rows) {
-    assertFunctionalCaseObservation(row, row.caseId, row.resources, binding.artifact, context)
+    const rawResources = new Map()
+    if (microphoneCases.includes(row.caseId) && row.actual?.deviceKind === 'virtual') {
+      for (const resource of row.resources) {
+        const { role, ...ref } = resource
+        rawResources.set(role, await boundRead(ref, async name => {
+          const absolute = await assertQaPath(root, path.resolve(root, name))
+          const content = await readFile(absolute)
+          return { content, bytes: content.length, sha256: createHash('sha256').update(content).digest('hex') }
+        }))
+      }
+    }
+    const observation = microphoneCases.includes(row.caseId) && row.actual?.deviceKind === 'virtual'
+      ? { ...binding, ...row, check } : row
+    assertFunctionalCaseObservation(observation, row.caseId, row.resources, binding.artifact, context, rawResources)
     references.push({ id: row.caseId, raw: await write(`${check}-${row.caseId}.json`,
       { ...binding, ...row, schemaVersion: 1, kind: 'karaoke-installed-case-observation', check }) })
   }
