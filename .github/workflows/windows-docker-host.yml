@@ -1,0 +1,139 @@
+name: Docker Windows acceptance host prerequisites
+
+on:
+  workflow_dispatch:
+  workflow_call:
+    outputs:
+      host_prerequisites:
+        description: Host measurements only; not Windows boot or application acceptance
+        value: ${{ jobs.inspect.outputs.host_prerequisites }}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-windows-host-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  inspect:
+    if: github.repository == 'SteveQiu/ai-karaoke-studio' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      host_prerequisites: ${{ steps.inspect.outputs.host_prerequisites }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Measure the assigned free standard runner without provisioning Windows
+        id: inspect
+        shell: bash
+        run: |
+          set -euo pipefail
+          for path in qa/docker-windows-host qa/docker-windows-host/docker-config qa/docker-windows-host/host-qualification.json; do
+            ignored="$(git check-ignore -v -- "$path")" || exit 1
+            case "$ignored" in *':!'*) echo "Negated ignore rule: $path"; exit 1;; esac
+            tracked="$(git ls-files -- "$path")" || exit 1
+            test -z "$tracked" || { echo "Tracked evidence path: $path"; exit 1; }
+          done
+          mkdir -p qa/docker-windows-host/docker-config
+          python3 - <<'PY'
+          import datetime
+          import hashlib
+          import json
+          import os
+          import pathlib
+          import platform
+          import shutil
+          import stat
+          import subprocess
+
+          root = pathlib.Path("qa/docker-windows-host")
+          records = []
+
+          def observe(arguments):
+              started = datetime.datetime.now(datetime.timezone.utc).isoformat()
+              try:
+                  result = subprocess.run(arguments, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=20, check=False)
+                  record = {
+                      "arguments": arguments, "startedAt": started,
+                      "completedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                      "exitCode": result.returncode,
+                      "stdout": result.stdout.decode("utf-8"),
+                      "stderr": result.stderr.decode("utf-8"),
+                      "stdoutSha256": hashlib.sha256(result.stdout).hexdigest(),
+                      "stderrSha256": hashlib.sha256(result.stderr).hexdigest(),
+                  }
+              except (OSError, subprocess.TimeoutExpired) as error:
+                  record = {
+                      "arguments": arguments, "startedAt": started,
+                      "completedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                      "exitCode": None, "observationError": str(error),
+                  }
+              records.append(record)
+              return record
+
+          def character_device(path):
+              try:
+                  return stat.S_ISCHR(os.stat(path).st_mode)
+              except OSError:
+                  return False
+
+          host_identity = observe(["uname", "-a"])
+          memory = {}
+          for line in pathlib.Path("/proc/meminfo").read_text().splitlines():
+              key, value = line.split(":", 1)
+              if key in ("MemTotal", "MemAvailable", "SwapTotal", "SwapFree"):
+                  memory[key] = int(value.split()[0]) * 1024
+          free_bytes = shutil.disk_usage(root).free
+          kvm = observe(["sudo", "-n", "python3", "-c",
+              "import fcntl; f=open('/dev/kvm','rb+',buffering=0); print(fcntl.ioctl(f.fileno(),0xAE00,0)); f.close()"])
+          docker_arguments = ["docker", "--host", "unix:///var/run/docker.sock",
+              "--config", str((root / "docker-config").resolve())]
+          version = observe(docker_arguments + ["version", "--format", "{{.Client.Version}}|{{.Server.Version}}"])
+          daemon = observe(docker_arguments + ["info", "--format",
+              '{"os":{{json .OSType}},"architecture":{{json .Architecture}},"cpus":{{.NCPU}},"memoryBytes":{{.MemTotal}}}'])
+          try:
+              docker = json.loads(daemon.get("stdout", ""))
+          except (ValueError, TypeError):
+              docker = {}
+          checks = {
+              "githubHostedPublicStandardRunner": os.environ.get("GITHUB_ACTIONS") == "true"
+                  and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
+                  and os.environ.get("ImageOS") == "ubuntu24",
+              "linuxX64": platform.system() == "Linux" and platform.machine() == "x86_64",
+              "kvmCharacterDevice": character_device("/dev/kvm"),
+              "tunCharacterDevice": character_device("/dev/net/tun"),
+              "kvmApiVersion12": kvm.get("exitCode") == 0 and kvm.get("stdout", "").strip() == "12",
+              "availableMemoryAtLeast10GiB": memory.get("MemAvailable", 0) >= 10 * 1024**3,
+              "ownedBackingSpaceAtLeast40GiB": free_bytes >= 40 * 1024**3,
+              "localLinuxDocker": version.get("exitCode") == 0 and daemon.get("exitCode") == 0
+                  and docker.get("os") == "linux" and docker.get("architecture") in ("amd64", "x86_64"),
+          }
+          passed = all(checks.values())
+          report = {
+              "schemaVersion": 1, "kind": "karaoke-docker-windows-host-prerequisites",
+              "observedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+              "repository": os.environ.get("GITHUB_REPOSITORY"),
+              "sourceCommit": os.environ.get("GITHUB_SHA"),
+              "runId": os.environ.get("GITHUB_RUN_ID"), "runAttempt": os.environ.get("GITHUB_RUN_ATTEMPT"),
+              "status": "HOST_PREREQUISITES_OBSERVED" if passed else "BLOCKED",
+              "checks": checks, "memoryBytes": memory, "ownedBackingFreeBytes": free_bytes,
+              "docker": docker, "commands": records,
+              "notRun": ["Windows download or boot", "model inference", "GUI/audio/privacy checks",
+                  "EXE/MSIX build or installation", "independent package acceptance"],
+              "hostConfigurationChanged": False,
+          }
+          path = root / "host-qualification.json"
+          with path.open("x", encoding="utf-8") as output:
+              json.dump(report, output, indent=2)
+              output.write("\n")
+          print("DOCKER_WINDOWS_HOST_REPORT_JSON_BEGIN")
+          print(path.read_text(), end="")
+          print("DOCKER_WINDOWS_HOST_REPORT_JSON_END")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write("host_prerequisites=" + ("observed" if passed else "blocked") + "\n")
+          if not passed:
+              raise SystemExit("Host prerequisites blocked; no Windows image was downloaded or executed.")
+          PY
