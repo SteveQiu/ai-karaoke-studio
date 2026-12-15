@@ -1,0 +1,1617 @@
+name: Windows Docker initial feasibility (not package acceptance)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-docker-feasibility-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  initial-boot:
+    if: github.repository == 'SteveQiu/ai-karaoke-studio' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      EVIDENCE_ROOT: qa/docker-unattended-feasibility-20261215/run-${{ github.run_id }}-${{ github.run_attempt }}
+      OWNERSHIP: karaoke-feasibility-${{ github.run_id }}-${{ github.run_attempt }}
+      BASE_IMAGE: ghcr.io/dockur/windows@sha256:59f8bed19cfd49cf1701debe34f9df6311e61a4e2ae68aa9f41206e2184e31cc
+      WINDOWS_SOURCE: 013ea27498e0e820a46b3861a0fa047d5b19d846
+      QEMU_SOURCE: aa2fb2c294e03157ba5e1bb464b779c7ff90b92f
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Fresh host gates, pinned infrastructure, one local-console boot
+        timeout-minutes: 165
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Production orchestration is inline; no dependency on ignored local helpers.
+          python3 - <<'ORCHESTRATOR'
+          import copy
+          import datetime
+          import hashlib
+          import json
+          import os
+          import pathlib
+          import re
+          import platform
+          import secrets
+          import shutil
+          import stat
+          import subprocess
+          import tarfile
+          import time
+          import urllib.request
+          import xml.etree.ElementTree as ET
+
+          deadline = time.monotonic() + 158 * 60
+          root = pathlib.Path(os.environ["EVIDENCE_ROOT"])
+          owner = os.environ["OWNERSHIP"]
+          label = "org.karaoke.feasibility"
+          image = owner + ":local"
+          initialized = False
+          password = secrets.token_urlsafe(30)
+          print("::add-mask::" + password, flush=True)
+          os.environ["PASSWORD"] = password
+          docker = ["docker", "--host", "unix:///var/run/docker.sock",
+                    "--config", str((root / "docker-config").resolve())]
+          report = {
+              "schemaVersion": 1, "kind": "windows-docker-initial-feasibility",
+              "repository": os.environ["GITHUB_REPOSITORY"], "sourceCommit": os.environ["GITHUB_SHA"],
+              "runId": os.environ["GITHUB_RUN_ID"], "runAttempt": os.environ["GITHUB_RUN_ATTEMPT"],
+              "owner": owner, "startedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+              "environment": "Linux GitHub-hosted supervisor; Docker/QEMU Windows guest, NOT a native GitHub Windows runner",
+              "status": "IN_PROGRESS", "fullAcceptanceStatus": "BLOCKED",
+              "scope": "Initial boot, actual local interactive console and signed inbox HDA endpoints only",
+              "workflowIdentity": {
+                  "path": ".github/workflows/windows-docker-feasibility.yml",
+                  "bytes": pathlib.Path(".github/workflows/windows-docker-feasibility.yml").stat().st_size,
+                  "sha256": hashlib.sha256(pathlib.Path(".github/workflows/windows-docker-feasibility.yml").read_bytes()).hexdigest(),
+              },
+              "notRun": {
+                  "audioStreams": "NOT_RUN: endpoint enumeration is not nonzero capture or render-monitor playback",
+                  "privacy": "NOT_RUN: actual Windows deny/allow/restore and real Chromium getUserMedia remain required",
+                  "media": "NOT_RUN: owned SAPI/procedural MP3 and MP4/AAC manifest remains required",
+                  "whisper": "NOT_RUN: actual shipped whisper-small_timestamped q8 CPU worker remains required",
+                  "demucs": "NOT_RUN: actual shipped htdemucs dependency and real worker remain required",
+                  "packages": "NOT_RUN: no EXE/MSIX build, installation, acceptance or publication in this workflow",
+              }, "commands": [], "failures": [],
+          }
+
+          def now():
+              return datetime.datetime.now(datetime.timezone.utc).isoformat()
+
+          def preflight(path):
+              path = pathlib.Path(path)
+              relative = path.relative_to(pathlib.Path.cwd()) if path.is_absolute() else path
+              if relative.parts[0] != "qa" or ".." in relative.parts:
+                  raise RuntimeError("Not a root-QA path: " + str(path))
+              for parent in [relative, *relative.parents]:
+                  if parent.is_symlink():
+                      raise RuntimeError("Symlink in owned path: " + str(parent))
+              ignored = subprocess.run(["git", "check-ignore", "-v", "--", str(relative)],
+                                       capture_output=True, text=True, timeout=15, check=True).stdout
+              if not ignored or ":!" in ignored:
+                  raise RuntimeError("Missing/negated ignore: " + str(relative))
+              tracked = subprocess.run(["git", "ls-files", "--", str(relative)],
+                                       capture_output=True, text=True, timeout=15, check=True).stdout
+              if tracked:
+                  raise RuntimeError("Tracked QA path: " + str(relative))
+              return path
+
+          def write(path, data):
+              path = preflight(path)
+              preflight(path.parent)
+              path.parent.mkdir(parents=True, exist_ok=True)
+              path.write_bytes(data.encode("utf-8") if isinstance(data, str) else data)
+              return path
+
+          def save():
+              write(root / "report.json", json.dumps(report, indent=2) + "\n")
+
+          def run(args, timeout=60, check=True, retain=True):
+              limit = min(timeout, max(1, int(deadline - time.monotonic())))
+              if time.monotonic() >= deadline:
+                  raise TimeoutError("Finite feasibility deadline exhausted")
+              try:
+                  result = subprocess.run(args, capture_output=True, timeout=limit, check=False)
+              except subprocess.TimeoutExpired as error:
+                  report["commands"].append({
+                      "arguments": args, "observedAt": now(), "exitCode": None, "timeoutSeconds": limit,
+                      "stdout": (error.stdout or b"").decode("utf-8", errors="replace").replace(password, "[REDACTED]")[-24000:],
+                      "stderr": (error.stderr or b"").decode("utf-8", errors="replace").replace(password, "[REDACTED]")[-12000:],
+                  })
+                  save()
+                  raise TimeoutError("Bounded subprocess timed out; partial diagnostics retained") from error
+              stdout = result.stdout.decode("utf-8", errors="replace").replace(password, "[REDACTED]")
+              stderr = result.stderr.decode("utf-8", errors="replace").replace(password, "[REDACTED]")
+              record = {"arguments": args, "observedAt": now(), "exitCode": result.returncode,
+                        "stdout": stdout[-24000:], "stderr": stderr[-12000:],
+                        "outputTruncated": len(stdout) > 24000 or len(stderr) > 12000}
+              if retain:
+                  report["commands"].append(record)
+                  save()
+              if check and result.returncode:
+                  raise RuntimeError(json.dumps(record))
+              return stdout
+
+          def fetch(url, destination, maximum, expected_size=None, expected_hash=None):
+              destination = preflight(destination)
+              preflight(destination.parent)
+              destination.parent.mkdir(parents=True, exist_ok=True)
+              h = hashlib.sha256()
+              count = 0
+              class NoRedirect(urllib.request.HTTPRedirectHandler):
+                  def redirect_request(self, req, fp, code, msg, headers, newurl):
+                      return None
+              with urllib.request.build_opener(NoRedirect).open(url, timeout=60) as response:
+                  if response.status != 200 or response.headers.get("Location"):
+                      raise RuntimeError("Download must be direct HTTP 200: " + url)
+                  with destination.open("xb") as output:
+                      while True:
+                          if time.monotonic() >= deadline:
+                              raise TimeoutError("Download deadline")
+                          chunk = response.read(1024 * 1024)
+                          if not chunk:
+                              break
+                          count += len(chunk)
+                          if count > maximum:
+                              raise RuntimeError("Download exceeded byte budget")
+                          h.update(chunk)
+                          output.write(chunk)
+              identity = {"url": url, "bytes": count, "sha256": h.hexdigest(), "observedAt": now()}
+              report.setdefault("downloads", []).append(identity)
+              save()
+              if expected_size is not None and count != expected_size:
+                  raise RuntimeError("Download length mismatch")
+              if expected_hash is not None and h.hexdigest() != expected_hash:
+                  raise RuntimeError("Download SHA-256 mismatch")
+              return destination
+
+          def source(repo, revision):
+              path = fetch("https://codeload.github.com/" + repo + "/tar.gz/" + revision,
+                           root / (repo.replace("/", "-") + ".tar.gz"), 160 * 1024**2)
+              files = {}
+              with tarfile.open(path, "r:gz") as archive:
+                  for member in archive:
+                      parts = pathlib.PurePosixPath(member.name).parts
+                      if len(parts) < 3 or parts[1] not in ("src", "assets") or not member.isfile():
+                          continue
+                      if ".." in parts or member.size > 16 * 1024**2:
+                          raise RuntimeError("Unsafe/oversized source member")
+                      files["/".join(parts[1:])] = archive.extractfile(member).read()
+              return files
+
+          def replace_once(data, before, after):
+              if data.count(before) != 1:
+                  raise RuntimeError("Unexpected patch preimage: " + before[:90])
+              return data.replace(before, after, 1)
+
+          def validate_audio_evidence(audio):
+              """Receipt consistency gate, not independent native/device acceptance."""
+              import base64
+              import ntpath
+              def need(value, reason):
+                  if not value:
+                      raise RuntimeError("Bound HDA evidence: " + reason)
+              def text(value):
+                  return isinstance(value, str) and bool(value.strip())
+              def digest(value):
+                  return isinstance(value, str) and re.fullmatch(r"[0-9A-Fa-f]{64}", value) is not None
+              def path(value):
+                  need(text(value) and ntpath.isabs(value) and ntpath.splitdrive(value)[0], "missing absolute Windows path")
+                  return ntpath.normcase(ntpath.normpath(value))
+              def moment(value):
+                  parsed = datetime.datetime.fromisoformat(value.replace("Z", "+00:00"))
+                  need(parsed.tzinfo is not None, "unqualified verification time")
+                  return parsed
+              endpoints, bindings = audio["endpoints"], audio["bindings"]
+              need(isinstance(endpoints, list) and 2 <= len(endpoints) <= 32, "empty/excessive endpoints")
+              need({row["flow"] for row in endpoints} == {"capture", "render"}, "both CoreAudio flows required")
+              ids = [row["endpointId"] for row in endpoints]
+              need(all(text(value) for value in ids) and len(ids) == len(set(ids)), "duplicate/missing endpoint identity")
+              need(isinstance(bindings, list) and len(bindings) == len(endpoints), "endpoint binding cardinality")
+              need(sorted(row["endpointId"] for row in bindings) == sorted(ids), "unrelated endpoint binding")
+              for endpoint in endpoints:
+                  need(endpoint["state"] == 1 and endpoint["connectorCount"] == 1, "inactive/unknown topology")
+                  need(endpoint["topologyDeviceId"] == endpoint["endpointId"], "endpoint/topology mismatch")
+                  need(text(endpoint["endpointInstanceId"]), "missing endpoint devnode")
+                  need(text(endpoint["adapterId"]) and endpoint["adapterId"] == endpoint["adapterObservedId"], "connected adapter mismatch")
+                  function = endpoint["functionInstanceId"]
+                  need(text(function) and function.upper().startswith("HDAUDIO\\"), "not an HDA function devnode")
+                  row = next(item for item in bindings if item["endpointId"] == endpoint["endpointId"])
+                  need(all(row[key].casefold() == function.casefold() for key in
+                           ("functionInstanceId", "pnpInstanceId", "associationDeviceId")), "unrelated function/association")
+                  driver, service = row["driver"], row["service"]
+                  need(row["pnpStatus"] == "OK" and driver["DeviceID"].casefold() == function.casefold(), "unrelated/unhealthy driver")
+                  need(driver["InfName"].casefold() == "hdaudio.inf" and driver["DriverProviderName"] == "Microsoft"
+                       and driver["IsSigned"] is True and text(driver["DriverVersion"]), "not signed Microsoft inbox HDA")
+                  need(text(row["deviceService"]) and service["Name"] == row["deviceService"]
+                       and service["State"] == "Running" and text(service["PathName"]), "installed service mismatch")
+                  expanded = service["PathName"].strip('"')
+                  # Bind the raw installed ImagePath to the resolved file without
+                  # assuming a particular Windows volume or hard-coded driver name.
+                  image = path(row["serviceImagePath"])
+                  windows = path(audio["windowsDirectory"])
+                  expanded = re.sub(r"%systemroot%|%windir%", lambda match: windows, expanded, flags=re.I)
+                  if expanded.lower().startswith("\\systemroot\\"):
+                      expanded = windows + "\\" + expanded[12:]
+                  elif expanded.startswith("\\??\\"):
+                      expanded = expanded[4:]
+                  need(path(expanded) == image, "service image path mismatch")
+                  associated = [path(item) for item in row["associationFilePaths"]]
+                  files = row["files"]
+                  need(0 < len(associated) <= 64 and len(set(associated)) == len(associated)
+                       and image in associated, "missing service image association")
+                  need(isinstance(files, list) and sorted(path(item["path"]) for item in files) == sorted(associated),
+                       "missing/extra/unrelated associated file")
+                  for file in files:
+                      need(file["associationDeviceId"].casefold() == function.casefold(), "file from unrelated driver")
+                      trust = file["trust"]
+                      need(file["bytes"] > 0 and file["bytes"] == trust["fileBytes"] and digest(file["sha256"])
+                           and file["sha256"] == trust["fullFileSha256"], "full driver bytes/hash mismatch")
+                      need(path(trust["memberPath"]) == path(file["path"]) == path(trust["providerMemberPath"]), "unrelated catalog member file")
+                      need(trust["memberHashAlgorithm"] == "SHA256" and digest(trust["memberHash"])
+                           and trust["memberHash"] == trust["memberTag"] == trust["providerMemberTag"] == trust["providerMemberHash"],
+                           "native catalog member hash/tag mismatch")
+                      need(path(trust["selectedCatalogPath"]) == path(trust["providerCatalogPath"])
+                           and trust["catalogBytes"] > 0 and digest(trust["selectedCatalogSha256"]), "selected/provider catalog mismatch")
+                      need(trust["sameMemberHandle"] is True and trust["sameAdminHandle"] is True, "native handle mismatch")
+                      need(type(trust["winVerifyTrustLong"]) is int and trust["winVerifyTrustLong"] == 0
+                           and trust["closeLong"] == 0 and trust["catalogContextReleased"] is True
+                           and trust["catalogAdminReleased"] is True, "native trust/cleanup failure")
+                      need(trust["actionGuid"].lower() == "00aac56b-cd44-11d0-8cc2-00c04fc295ee"
+                           and trust["providerChoice"] == 2 and trust["submittedFlags"] == trust["providerTrustFlags"] == 0x3080
+                           and trust["submittedRevocation"] == 0 and trust["providerError"] == trust["providerFinalError"] == 0
+                           and trust["providerFlags"] & 0x80000 and not trust["providerFlags"] & 0x10000,
+                           "provider effective revocation/policy mismatch")
+                      signer = trust["selectedSigner"]
+                      certificate = base64.b64decode(signer["certificateBase64"], validate=True)
+                      need(bool(certificate) and hashlib.sha256(certificate).hexdigest().upper() == signer["certificateSha256"]
+                           and hashlib.sha1(certificate).hexdigest().upper() == signer["thumbprint"], "provider certificate digest mismatch")
+                      need(digest(signer["certificateSha256"]) and text(signer["thumbprint"]) and
+                           "O=Microsoft Corporation" in signer["subject"] and text(signer["issuer"]), "selected signer identity missing")
+                      signature = base64.b64decode(signer["signatureBase64"], validate=True)
+                      need(bool(signature) and hashlib.sha256(signature).hexdigest().upper() == signer["signatureSha256"],
+                           "provider signature digest mismatch")
+                      need(signer["certificateMatchesSignature"] is True and
+                           signer["issuerDerBase64"] == signer["signatureIssuerDerBase64"] and
+                           signer["serialLittleEndian"] == signer["signatureSerialLittleEndian"] and
+                           text(signer["serialLittleEndian"]) and text(signer["issuerDerBase64"]) and
+                           text(signer["hashOid"]) and text(signer["encryptionOid"]) and
+                           signer["providerError"] == signer["certificateError"] == 0, "provider certificate/signature mismatch")
+                      effective = moment(signer["verifyAsOfUtc"])
+                      need(moment(signer["notBeforeUtc"]) <= effective <= moment(signer["notAfterUtc"])
+                           and effective <= moment(trust["observedAtUtc"]) and
+                           moment(trust["startedAtUtc"]) <= moment(trust["providerSystemTimeUtc"]) <= moment(trust["observedAtUtc"]),
+                           "provider effective time mismatch")
+
+          network_policy = r'''
+          import json, os, re, shlex, subprocess
+          NETWORK_COMMANDS = {
+              "ipv4": ["iptables-save", "-t", "nat"], "ipv6": ["ip6tables-save", "-t", "nat"],
+              "nft": ["nft", "-j", "list", "ruleset"]}
+          def validate_network(observations):
+              def need(value, reason):
+                  if not value:
+                      raise RuntimeError("Owned network policy: " + reason)
+              need(isinstance(observations, dict) and set(observations) == set(NETWORK_COMMANDS) | {"namespaceId"}, "missing/unknown rule observations")
+              need(type(observations["namespaceId"]) is int and observations["namespaceId"] > 0, "missing network namespace identity")
+              for key, command in NETWORK_COMMANDS.items():
+                  observation = observations[key]
+                  fields = {"command", "namespaceId", "namespaceIdAfter", "exitCode", "stdout", "stderr"}
+                  need(isinstance(observation, dict) and set(observation) ==
+                       fields | ({"backend"} if key != "nft" else set()), key + " incomplete observation")
+                  rows = [(observation, command)]
+                  if key != "nft":
+                      backend = observation["backend"]
+                      need(isinstance(backend, dict) and set(backend) == fields, key + " incomplete backend observation")
+                      rows.append((backend, [command[0], "--version"]))
+                  for row, expected_command in rows:
+                      need(row["command"] == expected_command, key + " unknown observation command")
+                      need(all(type(row[field]) is int and row[field] == observations["namespaceId"]
+                               for field in ("namespaceId", "namespaceIdAfter")), key + " network namespace mismatch")
+                      need(type(row["exitCode"]) is int and row["exitCode"] == 0 and
+                           isinstance(row["stdout"], str) and isinstance(row["stderr"], str) and
+                           not row["stderr"].strip(), key + " rule observation failed")
+              # Empty IPv6 save output is conclusive only for the nft backend, corroborated
+              # by a successful complete native ruleset in this same namespace.
+              # Legacy/mixed/unknown backends are unsupported, never absence proof.
+              for family in ("ipv4", "ipv6"):
+                  program = NETWORK_COMMANDS[family][0]
+                  need(re.fullmatch(re.escape(program) + r" v[0-9]+\.[0-9]+\.[0-9]+ \(nf_tables\)",
+                                    observations[family]["backend"]["stdout"].strip()) is not None,
+                       family + " unsupported/unknown backend")
+              native = observations["nft"]
+              ruleset = json.loads(native["stdout"])
+              need(isinstance(ruleset, dict) and set(ruleset) == {"nftables"} and
+                   isinstance(ruleset["nftables"], list), "unknown native ruleset")
+              objects = ruleset["nftables"]
+              tables = set()
+              for item in objects:
+                  need(isinstance(item, dict) and len(item) == 1 and next(iter(item)) in ("metainfo", "table", "chain", "rule"),
+                       "unknown native object")
+                  kind = next(iter(item))
+                  need(isinstance(item[kind], dict), "malformed native object")
+                  if kind == "table":
+                      table = item[kind]
+                      need(table.get("family") in ("ip", "ip6", "inet", "bridge", "arp", "netdev") and
+                           isinstance(table.get("name"), str) and bool(table["name"]), "unknown native table")
+                      identity = (table["family"], table["name"])
+                      need(identity not in tables, "duplicate native table")
+                      tables.add(identity)
+              for item in objects:
+                  if "chain" in item:
+                      chain = item["chain"]
+                      need((chain["family"], chain["table"]) in tables and
+                           isinstance(chain["name"], str) and bool(chain["name"]), "unknown native chain table")
+              for family in ("ipv4", "ipv6"):
+                  observation = observations[family]
+                  need(observation["exitCode"] == 0 and not observation["stderr"].strip(), family + " rule observation failed")
+                  table = None
+                  seen = set()
+                  chains = set()
+                  rules = []
+                  for line in observation["stdout"].splitlines():
+                      if not line or line.startswith("#"):
+                          continue
+                      if line.startswith("*"):
+                          need(table is None, "unterminated table")
+                          table = line[1:]
+                          need(table in ("nat", "filter", "mangle", "raw", "security") and table not in seen, "unknown/duplicate table")
+                          chains = set()
+                          rules = []
+                      elif line == "COMMIT":
+                          need(table is not None, "unexpected COMMIT")
+                          if table == "nat":
+                              need({"PREROUTING", "OUTPUT", "POSTROUTING"} <= chains, "missing effective NAT chains")
+                          for rule in rules:
+                              need(rule[0] == "-A" and rule[1] in chains, "unknown rule chain")
+                              jump = [i for i, item in enumerate(rule) if item in ("-j", "--jump", "-g", "--goto")]
+                              need(len(jump) == 1 and jump[0] + 1 < len(rule), "unknown/missing rule target")
+                              target = rule[jump[0]+1]
+                              need(target not in ("DNAT", "REDIRECT", "NETMAP", "TPROXY", "DNPT"), "incoming translation target " + target)
+                              need(target in chains or target in ("ACCEPT", "DROP", "RETURN", "REJECT", "MASQUERADE", "CHECKSUM", "TCPMSS"),
+                                   "incoming/unknown target " + target)
+                              need(not any(item in ("--to", "--to-destination", "--to-ports") for item in rule),
+                                   "destination translation argument")
+                          seen.add(table)
+                          table = None
+                      elif line.startswith(":"):
+                          need(table is not None, "chain outside table")
+                          fields = shlex.split(line)
+                          need(len(fields) == 3 and fields[0][1:] not in chains and fields[1] in ("-", "ACCEPT", "DROP"),
+                               "unknown chain declaration")
+                          chains.add(fields[0][1:])
+                      else:
+                          need(table is not None, "rule outside table")
+                          rules.append(shlex.split(line))
+                  need(table is None, family + " unterminated effective NAT observation")
+                  native_nat = (("ip" if family == "ipv4" else "ip6"), "nat") in tables
+                  need(("nat" in seen and native_nat) or
+                       (family == "ipv6" and not observation["stdout"].strip() and not native_nat),
+                       family + " missing/inconsistent effective NAT observation")
+              chains = {(item["chain"]["family"], item["chain"]["table"], item["chain"]["name"])
+                        for item in objects if set(item) == {"chain"}}
+              for item in objects:
+                  need(isinstance(item, dict) and len(item) == 1 and next(iter(item)) in ("metainfo", "table", "chain", "rule"),
+                       "unknown native object")
+                  if "rule" not in item:
+                      continue
+                  rule = item["rule"]
+                  need((rule["family"], rule["table"], rule["chain"]) in chains, "unknown native chain")
+                  need(isinstance(rule["expr"], list) and bool(rule["expr"]), "missing native expressions")
+                  for expression in rule["expr"]:
+                      need(isinstance(expression, dict) and len(expression) == 1, "unknown native expression")
+                      kind = next(iter(expression))
+                      need(kind in ("match", "counter", "masquerade", "return", "accept", "drop", "reject", "jump", "goto", "xt", "mangle"),
+                           "incoming/unknown native expression " + kind)
+                      if kind == "mangle":
+                          # Retained upstream TCPMSS clamp, not address/port rewriting.
+                          value = expression[kind]
+                          need(set(value) == {"key", "value"} and
+                               value["key"] == {"tcp option": {"name": "maxseg", "field": "size"}} and
+                               set(value["value"]) == {"rt"}, "unknown packet rewrite")
+                          route = value["value"]["rt"]
+                          need(route.get("key") == "mtu" and set(route) <= {"key", "family"} and
+                               route.get("family", "ip") in ("ip", "ip6"), "unknown MSS clamp source")
+                      if kind in ("jump", "goto"):
+                          need((rule["family"], rule["table"], expression[kind]["target"]) in chains, "unknown native jump")
+                      if kind == "xt":
+                          need(expression[kind]["type"] == "target" and expression[kind]["name"] in ("CHECKSUM", "TCPMSS"),
+                               "unknown native compatibility target")
+              return {"status": "OBSERVED_NO_INCOMING_DESTINATION_TRANSLATION", "scope": "owned container network namespace only"}
+          def observe_network():
+              observations = {"namespaceId": os.stat("/proc/self/ns/net").st_ino}
+              def observe(command):
+                  namespace = os.stat("/proc/self/ns/net").st_ino
+                  try:
+                      result = subprocess.run(command, capture_output=True, text=True, timeout=15)
+                      return {"command": command, "namespaceId": namespace,
+                              "namespaceIdAfter": os.stat("/proc/self/ns/net").st_ino,
+                              "exitCode": result.returncode, "stdout": result.stdout, "stderr": result.stderr}
+                  except (OSError, subprocess.TimeoutExpired) as error:
+                      return {"command": command, "exitCode": None, "stdout": str(getattr(error, "stdout", "") or ""),
+                              "stderr": str(error), "observationError": type(error).__name__}
+              for key, command in NETWORK_COMMANDS.items():
+                  observations[key] = observe(command)
+                  if key != "nft":
+                      observations[key]["backend"] = observe([command[0], "--version"])
+              return observations
+          '''
+          exec(compile(network_policy, "<inline owned-container network policy>", "exec"))
+
+          try:
+              preflight(root)
+              if root.exists():
+                  raise RuntimeError("Refuse to reuse prior run storage")
+              for parent in reversed(root.parents):
+                  if parent != pathlib.Path("."):
+                      preflight(parent)
+              root.mkdir(parents=True)
+              preflight(root / "docker-config").mkdir()
+              write(root / "ownership.json", json.dumps({
+                  "owner": owner, "sourceCommit": report["sourceCommit"],
+                  "runId": report["runId"], "runAttempt": report["runAttempt"],
+              }))
+              initialized = True
+              save()
+              memory = {line.split(":")[0]: int(line.split()[1]) * 1024
+                        for line in pathlib.Path("/proc/meminfo").read_text().splitlines()
+                        if line.startswith(("MemTotal:", "MemAvailable:"))}
+              kvm = run(["sudo", "-n", "python3", "-c",
+                  "import fcntl; f=open('/dev/kvm','rb+',buffering=0); print(fcntl.ioctl(f.fileno(),0xAE00,0)); f.close()"])
+              daemon = json.loads(run(docker + ["info", "--format",
+                  '{"os":{{json .OSType}},"architecture":{{json .Architecture}},"cpus":{{.NCPU}},"memoryBytes":{{.MemTotal}},"root":{{json .DockerRootDir}}}']))
+              free = shutil.disk_usage(root).free
+              docker_free = int(run(["sudo", "-n", "python3", "-c",
+                  "import shutil,sys; print(shutil.disk_usage(sys.argv[1]).free)", daemon["root"]]).strip())
+              checks = {
+                  "publicStandardUbuntu24": os.environ.get("GITHUB_ACTIONS") == "true"
+                      and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
+                      and os.environ.get("ImageOS") == "ubuntu24",
+                  "linuxX64": platform.system() == "Linux" and platform.machine() == "x86_64",
+                  "kvm": stat.S_ISCHR(os.stat("/dev/kvm").st_mode) and kvm.strip() == "12",
+                  "tun": stat.S_ISCHR(os.stat("/dev/net/tun").st_mode),
+                  "memory": memory["MemAvailable"] >= 10 * 1024**3,
+                  "ownedBacking80GiB": free >= 80 * 1024**3,
+                  "dockerBacking80GiB": docker_free >= 80 * 1024**3,
+                  "docker": daemon["os"] == "linux" and daemon["architecture"] in ("amd64", "x86_64")
+                      and daemon["cpus"] >= 4,
+              }
+              report["host"] = {"observedAt": now(), "checks": checks, "memoryBytes": memory,
+                                "backingFreeBytes": free, "dockerBackingFreeBytes": docker_free, "docker": daemon}
+              report["capacityBudget"] = {
+                  "initialMinimumBytes": 80 * 1024**3, "postDownloadMinimumBytes": 60 * 1024**3,
+                  "isoBytes": 7092807680, "guestDiskVirtualMaximumGiB": 64,
+                  "note": "Sparse disk, NOT a reservation of 64 GiB. Additional 60 GiB before boot budgets setup media, approximately 32 GiB Windows growth, 0.5 GiB future models and headroom. Poll backing space; abort at 3 GiB. Actual growth is not guaranteed.",
+              }
+              save()
+              if not all(checks.values()):
+                  raise RuntimeError("Fresh assigned host qualification failed; nothing provisioned")
+
+              expected = source("qemus/qemu", os.environ["QEMU_SOURCE"])
+              windows = source("dockur/windows", os.environ["WINDOWS_SOURCE"])
+              expected.update(windows)
+              # Verify source bytes, not an OCI revision-label assertion.
+              selected = {"/run/" + key[4:]: value for key, value in expected.items()
+                          if key.startswith("src/") and key.endswith(".sh")}
+              assets = ("win11x64.xml", "win11x64-enterprise.xml",
+                        "win11x64.cmd", "win11x64-enterprise.cmd")
+              for name in assets:
+                  selected["/run/assets/" + name] = windows["assets/" + name]
+              run(docker + ["pull", os.environ["BASE_IMAGE"]], timeout=900)
+              actual = run(docker + ["run", "--rm", "--label", label + "=" + owner,
+                  "--network", "none", "--read-only", "--cap-drop", "ALL",
+                  "--security-opt", "no-new-privileges", "--memory", "256m", "--cpus", "1",
+                  "--entrypoint", "/usr/bin/sha256sum", os.environ["BASE_IMAGE"], *sorted(selected)], timeout=90)
+              actual_hashes = dict((line.split(maxsplit=1)[1].strip(), line.split()[0])
+                                   for line in actual.splitlines())
+              preimages = {path: hashlib.sha256(data).hexdigest() for path, data in selected.items()}
+              report["baseBinding"] = {"baseManifest": os.environ["BASE_IMAGE"],
+                  "windowsSource": os.environ["WINDOWS_SOURCE"], "qemuSource": os.environ["QEMU_SOURCE"],
+                  "expectedPreimages": preimages, "observedPreimages": actual_hashes,
+                  "matches": actual_hashes == preimages, "provenanceAttestationAssumed": False}
+              save()
+              if actual_hashes != preimages:
+                  raise RuntimeError("Pinned registry image/source preimage mismatch; no patch or guest permitted")
+              context = root / "context"
+              for path, data in selected.items():
+                  write(context / path.removeprefix("/run/"), data)
+              namespace = "urn:schemas-microsoft-com:unattend"
+              wcm = "http://schemas.microsoft.com/WMIConfig/2002/State"
+              ET.register_namespace("", namespace)
+              ET.register_namespace("wcm", wcm)
+              ns = {"u": namespace}
+              q = lambda name: "{" + namespace + "}" + name
+              for name in assets[:2]:
+                  target = context / "assets" / name
+                  tree = ET.fromstring(target.read_bytes())
+                  specialize = tree.findall("u:settings[@pass='specialize']", ns)
+                  offline = tree.findall("u:settings[@pass='offlineServicing']", ns)
+                  if len(specialize) != 1 or len(offline) != 1:
+                      raise RuntimeError("Unexpected answer passes")
+                  manager = specialize[0].findall("u:component[@name='Microsoft-Windows-TerminalServices-LocalSessionManager']", ns)
+                  auth = specialize[0].findall("u:component[@name='Microsoft-Windows-TerminalServices-RDP-WinStationExtensions']", ns)
+                  groups = [node for node in tree.findall(".//u:FirewallGroup", ns)
+                            if node.get("{" + wcm + "}keyValue") == "RemoteDesktop"]
+                  if len(manager) != 1 or len(auth) != 1 or len(groups) != 1:
+                      raise RuntimeError("Unexpected remote-desktop template preimage")
+                  deny = manager[0].find(q("fDenyTSConnections"))
+                  if deny is None or deny.text != "false":
+                      raise RuntimeError("Unknown deny preimage")
+                  deny.text = "true"
+                  if offline[0].findall("u:component[@name='Microsoft-Windows-TerminalServices-LocalSessionManager']", ns):
+                      raise RuntimeError("Unexpected offline servicing preimage")
+                  offline[0].append(copy.deepcopy(manager[0]))
+                  specialize[0].remove(auth[0])
+                  for parent in tree.iter():
+                      for node in list(parent):
+                          if node in groups:
+                              parent.remove(node)
+                  for token in ("BypassTPMCheck", "BypassSecureBootCheck", "BypassRAMCheck",
+                                "AllowUpgradesWithUnsupportedTPMOrCPU"):
+                      commands = [node for node in tree.findall(".//u:RunSynchronousCommand", ns)
+                                  if token in (node.findtext(q("Path")) or "")]
+                      if len(commands) != 1:
+                          raise RuntimeError("Unknown XML hardware-bypass preimage: " + token)
+                      for parent in tree.iter():
+                          for node in list(parent):
+                              if node in commands:
+                                  parent.remove(node)
+                  write(target, ET.tostring(tree, encoding="utf-8", xml_declaration=True))
+
+              # Preserve normal account/script preparation and OEM marker blocks.
+              # No hardware bypasses, third-party trust/driver installs or RemoteApp weakening.
+              for name in assets[2:]:
+                  target = context / "assets" / name
+                  lines = target.read_text().splitlines()
+                  forbidden = ("bypasstpmcheck", "bypasssecurebootcheck", "bypassramcheck",
+                      "allowupgradeswithunsupportedtpmorcpu", "certutil.exe", "pnputil.exe",
+                      "fallowunlistedremoteprograms", "fdisabledallowlist",
+                      "blnsvr.exe", "sc.exe query balloonservice", "unsupportedhardwarenotificationcache")
+                  removed = [line for line in lines if any(word in line.lower() for word in forbidden)]
+                  if not any("certutil.exe" in line for line in removed):
+                      raise RuntimeError("Unknown setup-script trust preimage")
+                  write(target, "\n".join(line for line in lines if line not in removed) + "\n")
+
+              gate = r'''
+          import hashlib, json, os, pathlib, runpy, shlex, sys, xml.etree.ElementTree as ET
+          n = {"u": "urn:schemas-microsoft-com:unattend"}
+          def require(value, message):
+              if not value:
+                  raise RuntimeError(message)
+          def sha(path):
+              return hashlib.sha256(path.read_bytes()).hexdigest()
+          mode = sys.argv[1]
+          if mode == "stage":
+              stage = pathlib.Path(sys.argv[2])
+              answer = stage / "Autounattend.xml"
+              tree = ET.parse(answer)
+              require(not any(token in answer.read_text().lower() for token in
+                  ("bypasstpmcheck", "bypasssecurebootcheck", "bypassramcheck", "allowupgradeswithunsupported")),
+                  "Hardware bypass in generated XML")
+              for phase in ("offlineServicing", "specialize"):
+                  nodes = tree.findall("u:settings[@pass='%s']/u:component[@name='Microsoft-Windows-TerminalServices-LocalSessionManager']/u:fDenyTSConnections" % phase, n)
+                  require(len(nodes) == 1 and nodes[0].text == "true", "Missing preboot RDP deny: " + phase)
+              require(not tree.findall(".//u:UserAuthentication", n), "RDP auth override")
+              for node in tree.findall(".//u:FirewallGroup", n):
+                  require(node.get("{http://schemas.microsoft.com/WMIConfig/2002/State}keyValue") != "RemoteDesktop", "RDP firewall enable")
+              require(len(tree.findall(".//u:AutoLogon/u:Enabled", n)) == 1, "Missing local autologon")
+              require(tree.find(".//u:AutoLogon/u:Enabled", n).text.lower() == "true", "Autologon disabled")
+              require(bool(tree.findall(".//u:UserAccounts/u:LocalAccounts/u:LocalAccount", n)), "No local account")
+              commands = [node.text or "" for node in tree.findall(".//u:FirstLogonCommands/u:SynchronousCommand/u:CommandLine", n)]
+              require(any("Unattend.vbs logon" in value for value in commands), "Missing local logon callback")
+              scripts = stage / "$OEM$" / "$$" / "Setup" / "Scripts"
+              setup = scripts / "Unattend.cmd"
+              text = setup.read_text().lower()
+              require('c:\\oem\\install.bat' in text and "rem begin oem_script" in text, "Missing OEM path")
+              require((scripts / "Unattend.vbs").is_file(), "Missing normal setup launcher")
+              require(not any(value in text for value in ("certutil", "pnputil", "bypasstpmcheck", "bypasssecurebootcheck",
+                  "bypassramcheck", "allowupgradeswithunsupported", "fallowunlistedremoteprograms", "fdisabledallowlist")), "Disallowed setup mutation")
+              receipt = {"status": "PREBOOT_STAGE_OBSERVED", "answerSha256": sha(answer),
+                         "setupSha256": sha(setup), "launcherSha256": sha(scripts / "Unattend.vbs"),
+                         "offlineAndSpecializeDeny": True, "localLogonOemRetained": True}
+              pathlib.Path("/shared/answer.json").write_text(json.dumps(receipt))
+          elif mode == "network":
+              policy = runpy.run_path("/run/network-policy.py")
+              observations = policy["observe_network"]()
+              pathlib.Path("/shared/network-preexec.json").write_text(json.dumps(observations))
+              policy["validate_network"](observations)
+          elif mode == "final":
+              args = shlex.split(sys.argv[2])
+              joined = " ".join(args)
+              require(pathlib.Path("/shared/answer.json").is_file(), "No staged-answer receipt")
+              require(os.environ["WEB"] == "N" and os.environ["DISPLAY"] == "disabled", "Frontend override")
+              require("-display" in args and args[args.index("-display") + 1] == "none", "Display server")
+              require("-vnc" not in args and "-spice" not in args and "vnc=" not in joined and "spice" not in joined, "Remote display argument")
+              require("-vga" not in args and "VGA" in args, "Missing software GPU")
+              require("hda-duplex,bus=accept_hda.0,audiodev=acceptaudio" in args, "Missing duplex codec")
+              require("intel-hda,id=accept_hda" in args and "alsa,id=acceptaudio,in.dev=accept_capture,out.dev=accept_render" in args, "Audio route mismatch")
+              require("hda-output" not in joined and "hostfwd=" not in joined and "3389" not in joined, "Output-only audio or forwarding")
+              require("-enable-kvm" in args or "accel=kvm" in joined, "KVM not effective")
+              require("-tpmdev" in args and "property=secure,value=on" in joined, "Missing TPM/secure-boot arguments")
+              require(not any(value.startswith(("tcp:", "telnet:")) for value in args), "Network monitor/serial listener")
+              pathlib.Path("/shared/qemu.json").write_text(json.dumps({"status": "PREEXEC_ARGV_OBSERVED", "arguments": args}))
+          else:
+              raise RuntimeError("Unknown gate")
+          '''
+              write(context / "accept-gate.py", gate.lstrip())
+              write(context / "network-policy.py", network_policy.lstrip())
+              answer = context / "answer.sh"
+              text = answer.read_text()
+              before = '  CUSTOM_XML=""\n'
+              after = before + '''
+            case "$DETECTED" in win11x64|win11x64-enterprise|win11x64-enterprise-eval) ;; *) return 1;; esac
+            for candidate in "${custom_files[@]}"; do
+              [ ! -e "$candidate" ] || { echo "Custom XML is forbidden"; return 1; }
+            done
+          '''
+              text = replace_once(text, before, after)
+              begin = text.index("addAnswerFile() {")
+              end = text.index("\ngenerateAnswerFile() {", begin)
+              section = replace_once(text[begin:end], "  return 0\n}",
+                  '  python3 /run/accept-gate.py stage "$stage" || return 1\n  return 0\n}')
+              write(answer, text[:begin] + section + text[end:])
+              entry = context / "entry.sh"
+              write(entry, replace_once(entry.read_text(), "cmd=(qemu-system-x86_64)",
+                  'python3 /run/accept-gate.py network\npython3 /run/accept-gate.py final "$ARGS"\ncmd=(qemu-system-x86_64)'))
+              network = context / "network.sh"
+              text = replace_once(network.read_text(), 'local defaults="22"', 'local defaults=""')
+              text = replace_once(text, '[[ "${BOOT_MODE:-}" == "windows"* ]] && defaults="3389/tcp,3389/udp"',
+                  ': # No default guest service forwards in this infrastructure mode.')
+              # This derived image is exclusively the owned feasibility mode. Preserve
+              # outbound MASQUERADE, bridge/DHCP/DNS/SMB and callbacks, not incoming DNAT.
+              begin = text.index("  # Use a dedicated chain so protected TCP ports")
+              end = text.index("  # Hack for guest VMs", begin)
+              forwarding = text[begin:end]
+              if hashlib.sha256(forwarding.encode()).hexdigest() != "5a4903f9761bef29cd0bfc97e0dedd18013b53fea934b2b0189ae586a251dece":
+                  raise RuntimeError("Unknown incoming-forwarding preimage")
+              text = replace_once(text, forwarding, "  # Owned feasibility mode: no incoming destination translation.\n\n")
+              begin = text.index("addUpstream() {")
+              end = text.index("\nconfigureNAT() {", begin)
+              upstream_alias = text[begin:end]
+              if hashlib.sha256(upstream_alias.encode()).hexdigest() != "12b7d4821a776d8fcff34165158e857aaa07d951ff30e013c5365686908eacec":
+                  raise RuntimeError("Unknown optional gateway-alias preimage")
+              # Disable optional system.lan DNAT too. configureNAT then omits
+              # that alias; ordinary guest outbound NAT and OEM host.lan stay intact.
+              text = replace_once(text, upstream_alias,
+                  "addUpstream() {\n  return 1 # No optional system.lan translation in this owned mode.\n}\n")
+              write(network, text)
+              install = context / "install.sh"
+              write(install, replace_once(install.read_text(), 'addDrivers() {\n',
+                  'addDrivers() {\n  return 0 # SATA/e1000/standard VGA/HDA use Windows inbox drivers only.\n'))
+              hook = r'''
+          #!/usr/bin/env bash
+          set -Eeuo pipefail
+          export WEB=N DISPLAY=disabled GPU=N AUDIO=N AUTOLOGIN=Y MANUAL=N
+          export VGA=std DISK_TYPE=sata ADAPTER=e1000 BOOT_MODE=windows_secure TPM=Y
+          export HOST_PORTS="" USER_PORTS="" DEBUG=N LOG=N
+          export ARGUMENTS="-audiodev alsa,id=acceptaudio,in.dev=accept_capture,out.dev=accept_render -device intel-hda,id=accept_hda -device hda-duplex,bus=accept_hda.0,audiodev=acceptaudio"
+          export ALSA_CONFIG_PATH=/run/acceptaudio/asound.conf PULSE_COOKIE=/run/acceptpulse/cookie
+          for file in /custom.xml /storage/custom.xml /run/assets/custom.xml; do
+            [ ! -e "$file" ] || exit 91
+          done
+          [ -z "$(find /storage -mindepth 1 -maxdepth 1 -print -quit)" ] || exit 92
+          install -d -m 700 -o acceptpulse -g acceptpulse /run/acceptpulse /run/acceptpulse/runtime
+          head -c 256 /dev/urandom > /run/acceptpulse/cookie
+          chown acceptpulse:acceptpulse /run/acceptpulse/cookie
+          chmod 600 /run/acceptpulse/cookie
+          runuser -u acceptpulse -- env HOME=/run/acceptpulse XDG_RUNTIME_DIR=/run/acceptpulse/runtime \
+            /usr/bin/pulseaudio -n --daemonize=no --exit-idle-time=-1 \
+            --use-pid-file=no --disable-shm=yes \
+            --load="module-native-protocol-unix socket=/run/acceptpulse/native auth-cookie=/run/acceptpulse/cookie" \
+            --load="module-null-sink sink_name=stimulus rate=48000 channels=2" \
+            --load="module-null-sink sink_name=render rate=48000 channels=2" \
+            > /shared/pulse.log 2>&1 &
+          ready=N
+          for ((attempt=0; attempt<30; attempt++)); do
+            if /usr/bin/pactl --server=unix:/run/acceptpulse/native info > /shared/pulse-info.log 2>&1; then
+              ready=Y; break
+            fi
+            sleep 1
+          done
+          [ "$ready" = Y ] || exit 93
+          /usr/bin/pactl --server=unix:/run/acceptpulse/native list short sinks > /shared/pulse-sinks.log
+          /usr/bin/pactl --server=unix:/run/acceptpulse/native list short sources > /shared/pulse-sources.log
+          return 0
+          '''
+              write(context / "start.sh", hook.lstrip())
+              write(context / "asound.conf", '''pcm.accept_capture {
+              type pulse
+              server "unix:/run/acceptpulse/native"
+              device "stimulus.monitor"
+          }
+          pcm.accept_render {
+              type pulse
+              server "unix:/run/acceptpulse/native"
+              device "render"
+          }
+          ''')
+              dockerfile = """FROM """ + os.environ["BASE_IMAGE"] + """
+          RUN test "$(. /etc/os-release; echo "$ID:$VERSION_CODENAME")" = debian:trixie \\
+            && test -f /etc/apt/sources.list.d/debian.sources \\
+            && rm /etc/apt/sources.list.d/debian.sources \\
+            && test -z "$(find /etc/apt/sources.list.d -type f -print -quit)" \\
+            && printf '%s\\n' 'deb [check-valid-until=no] https://snapshot.debian.org/archive/debian/20261005T000000Z/ trixie main' > /etc/apt/sources.list \\
+            && apt-get update \\
+            && apt-get install -y --no-install-recommends libasound2-plugins pulseaudio pulseaudio-utils nftables \\
+            && test -f /usr/lib/x86_64-linux-gnu/alsa-lib/libasound_module_pcm_pulse.so \\
+            && test -x /usr/bin/pulseaudio && test -x /usr/bin/pactl \\
+            && useradd --system --uid 1900 --home-dir /nonexistent acceptpulse \\
+            && dpkg-query -W > /run/accept-package-inventory.txt
+          COPY . /run/
+          RUN mkdir -p /run/acceptaudio \\
+            && cp /run/asound.conf /run/acceptaudio/asound.conf \\
+            && chmod 755 /run/*.sh \\
+            && find /run/assets -maxdepth 1 -type f \\( -name '*.xml' -o -name '*.cmd' \\) \\
+               ! -name 'win11x64.xml' ! -name 'win11x64-enterprise.xml' \\
+               ! -name 'win11x64.cmd' ! -name 'win11x64-enterprise.cmd' -delete \\
+            && bash -n /run/start.sh /run/entry.sh /run/answer.sh /run/network.sh /run/install.sh
+          """
+              write(context / "Dockerfile", dockerfile)
+              report["patches"] = {str(path.relative_to(context)): hashlib.sha256(path.read_bytes()).hexdigest()
+                                   for path in sorted(context.rglob("*")) if path.is_file()}
+              save()
+              run(docker + ["build", "--force-rm", "--label", label + "=" + owner, "--tag", image, str(context)], timeout=1200)
+              report["derivedImage"] = json.loads(run(docker + ["image", "inspect", image, "--format",
+                  '{"id":{{json .Id}},"repoDigests":{{json .RepoDigests}},"labels":{{json .Config.Labels}}}']))
+              postimages = {"/run/" + path: digest for path, digest in report["patches"].items()}
+              postimages["/run/acceptaudio/asound.conf"] = report["patches"]["asound.conf"]
+              output = run(docker + ["run", "--rm", "--label", label + "=" + owner,
+                  "--network", "none", "--read-only", "--cap-drop", "ALL",
+                  "--security-opt", "no-new-privileges", "--memory", "256m", "--cpus", "1",
+                  "--entrypoint", "/usr/bin/sha256sum", image, *sorted(postimages)])
+              observed_postimages = dict((line.split(maxsplit=1)[1].strip(), line.split()[0])
+                                         for line in output.splitlines())
+              report["derivedPostimages"] = {"expected": postimages, "observed": observed_postimages,
+                                            "matches": postimages == observed_postimages}
+              save()
+              if postimages != observed_postimages:
+                  raise RuntimeError("Derived-image postimage mismatch; no guest permitted")
+              for arguments in (["--version"], ["-audiodev", "help"], ["-device", "help"], ["-device", "hda-duplex,help"]):
+                  output = run(docker + ["run", "--rm", "--label", label + "=" + owner,
+                      "--network", "none", "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+                      "--memory", "512m", "--cpus", "1", "--entrypoint", "/usr/bin/qemu-system-x86_64",
+                      image, *arguments])
+                  if arguments == ["-audiodev", "help"] and "alsa" not in output:
+                      raise RuntimeError("Pinned QEMU has no ALSA backend")
+                  if arguments == ["-device", "help"] and "hda-duplex" not in output:
+                      raise RuntimeError("Pinned QEMU has no duplex codec")
+              report["binaryInventory"] = run(docker + ["run", "--rm", "--label", label + "=" + owner,
+                  "--network", "none", "--read-only", "--cap-drop", "ALL", "--entrypoint", "/bin/sh", image, "-ec",
+                  "sha256sum /usr/bin/qemu-system-x86_64 /usr/lib/x86_64-linux-gnu/alsa-lib/libasound_module_pcm_pulse.so; cat /etc/os-release; cat /run/accept-package-inventory.txt"])
+              fetch("https://cdn-dynmedia-1.microsoft.com/is/content/microsoftcorp/microsoft/bade/documents/products-and-services/en-us/owned-and-operated/Verify-Download-Win11-Enterprise.pdf",
+                  root / "microsoft-win11-eval-hashes.pdf", 84272, 84272,
+                  "0d44bc561af90844c0a0da5ddc420f5fa84459872c02a1def6240fcfe1aac2c7")
+              iso = fetch("https://software-static.download.prss.microsoft.com/dbazure/888969d5-f34g-4e03-ac9d-1f9786c66749/26200.6584.250915-1905.25h2_ge_release_svc_refresh_CLIENTENTERPRISEEVAL_OEMRET_x64FRE_en-us.iso",
+                  root / "windows25h2.iso", 7092807680, 7092807680,
+                  "a61adeab895ef5a4db436e0a7011c92a2ff17bb0357f58b13bbc4062e535e7b9")
+              report["isoExpectedIdentitySource"] = {
+                  "url": "https://cdn-dynmedia-1.microsoft.com/is/content/microsoftcorp/microsoft/bade/documents/products-and-services/en-us/owned-and-operated/Verify-Download-Win11-Enterprise.pdf",
+                  "entry": "Windows 11 Enterprise Evaluation 25H2 x64 Eval EN-US DVD9",
+                  "pdfSha256": "0d44bc561af90844c0a0da5ddc420f5fa84459872c02a1def6240fcfe1aac2c7",
+                  "expectedIdentity": "Independently read by coordinator from official PDF before this workflow; not from the image/download",
+                  "license": "90-day Enterprise evaluation, application development/testing only; no activation bypass",
+              }
+              report["beforeBoot"] = {"observedAt": now(), "freeBytes": shutil.disk_usage(root).free,
+                  "memoryAvailableBytes": int(next(line.split()[1] for line in pathlib.Path("/proc/meminfo").read_text().splitlines()
+                                                   if line.startswith("MemAvailable:"))) * 1024}
+              save()
+              if report["beforeBoot"]["freeBytes"] < 60 * 1024**3 or report["beforeBoot"]["memoryAvailableBytes"] < 10 * 1024**3:
+                  raise RuntimeError("Post-download headroom insufficient for sparse guest and setup media")
+              for folder in ("storage", "shared", "oem"):
+                  preflight(root / folder).mkdir()
+              token = secrets.token_hex(24)
+              binding = {"repository": report["repository"], "sourceCommit": report["sourceCommit"],
+                         "runId": report["runId"], "runAttempt": report["runAttempt"], "token": token}
+              write(root / "oem" / "binding.json", json.dumps(binding))
+              write(root / "shared" / "binding.json", json.dumps(binding))
+              guest = r'''
+          $ErrorActionPreference = 'Stop'
+          $ProgressPreference = 'SilentlyContinue'
+          $binding = Get-Content -Raw -LiteralPath 'C:\OEM\binding.json' | ConvertFrom-Json
+          $result = [ordered]@{
+            schemaVersion = 1; kind = 'windows-initial-console-hda-observation'; binding = $binding
+            environment = 'Docker/QEMU Windows guest supervised by Linux GitHub runner; NOT native Windows Actions runner'
+            observedAt = [DateTime]::UtcNow.ToString('o'); status = 'BLOCKED'; checks = @{}; errors = @()
+            notRun = @('Nonzero capture/render monitor frames','SAPI/media encodings','Windows privacy deny/allow/restore',
+              'Chromium getUserMedia','whisper-small_timestamped q8 CPU','Real htdemucs worker','EXE/MSIX acceptance')
+          }
+          try {
+            $shareBinding = $null
+            for($attempt=0;$attempt -lt 60;$attempt++) {
+              try {
+                $shareBinding = Get-Content -Raw -LiteralPath '\\host.lan\Data\binding.json' | ConvertFrom-Json
+                break
+              } catch { Start-Sleep -Seconds 2 }
+            }
+            if ($null -eq $shareBinding) { throw 'Owned share not ready within 120 seconds' }
+            $result.checks.shareReadBinding = ($binding | ConvertTo-Json -Compress) -ceq ($shareBinding | ConvertTo-Json -Compress)
+            if (!$result.checks.shareReadBinding) { throw 'Share/OEM binding mismatch' }
+            $native = @'
+          using System;
+          using System.Runtime.InteropServices;
+          using System.Text;
+          public static class ConsoleAudioProbe {
+            [DllImport("kernel32.dll")] public static extern uint WTSGetActiveConsoleSessionId();
+            [DllImport("user32.dll")] public static extern int GetSystemMetrics(int index);
+            [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+            [DllImport("user32.dll")] static extern IntPtr GetThreadDesktop(uint thread);
+            [DllImport("user32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
+            static extern bool GetUserObjectInformation(IntPtr h, int index, StringBuilder value, uint size, out uint needed);
+            public static string Desktop() {
+              uint needed; var name = new StringBuilder(256);
+              if (!GetUserObjectInformation(GetThreadDesktop(GetCurrentThreadId()), 2, name, 512, out needed))
+                throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+              return name.ToString();
+            }
+            [DllImport("winmm.dll")] public static extern uint waveInGetNumDevs();
+            [DllImport("winmm.dll")] public static extern uint waveOutGetNumDevs();
+            [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)]
+            public struct WaveInCaps {
+              public ushort manufacturer, product; public uint version;
+              [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string name;
+              public uint formats; public ushort channels, reserved;
+            }
+            [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)]
+            public struct WaveOutCaps {
+              public ushort manufacturer, product; public uint version;
+              [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string name;
+              public uint formats; public ushort channels, reserved; public uint support;
+            }
+            [DllImport("winmm.dll", CharSet=CharSet.Unicode, EntryPoint="waveInGetDevCapsW")]
+            static extern uint InCaps(UIntPtr id, out WaveInCaps caps, uint size);
+            [DllImport("winmm.dll", CharSet=CharSet.Unicode, EntryPoint="waveOutGetDevCapsW")]
+            static extern uint OutCaps(UIntPtr id, out WaveOutCaps caps, uint size);
+            public static WaveInCaps Input(uint id) {
+              WaveInCaps caps; uint rc=InCaps((UIntPtr)id,out caps,(uint)Marshal.SizeOf(typeof(WaveInCaps)));
+              if(rc!=0) throw new Exception("waveInGetDevCaps MMRESULT="+rc); return caps;
+            }
+            public static WaveOutCaps Output(uint id) {
+              WaveOutCaps caps; uint rc=OutCaps((UIntPtr)id,out caps,(uint)Marshal.SizeOf(typeof(WaveOutCaps)));
+              if(rc!=0) throw new Exception("waveOutGetDevCaps MMRESULT="+rc); return caps;
+            }
+            // Read-only COM slots/GUIDs: Windows SDK mmdeviceapi.h,
+            // devicetopology.h, propsys.h and functiondiscoverykeys_devpkey.h.
+            [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+            interface IMMDeviceEnumerator {
+              void EnumAudioEndpoints(int flow, uint mask, out IMMDeviceCollection devices);
+              void GetDefaultAudioEndpoint(int flow, int role, out IMMDevice device);
+              void GetDevice([MarshalAs(UnmanagedType.LPWStr)] string id, out IMMDevice device);
+              void RegisterEndpointNotificationCallback(IntPtr callback);
+              void UnregisterEndpointNotificationCallback(IntPtr callback);
+            }
+            [ComImport, Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+            interface IMMDeviceCollection {
+              void GetCount(out uint count);
+              void Item(uint index, out IMMDevice device);
+            }
+            [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+            interface IMMDevice {
+              void Activate(ref Guid iid, uint context, IntPtr parameters, [MarshalAs(UnmanagedType.IUnknown)] out object value);
+              void OpenPropertyStore(uint access, out IPropertyStore properties);
+              void GetId([MarshalAs(UnmanagedType.LPWStr)] out string id);
+              void GetState(out uint state);
+            }
+            [ComImport, Guid("886d8eeb-8cf2-4446-8d02-cdba1dbdcf99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+            interface IPropertyStore {
+              void GetCount(out uint count);
+              void GetAt(uint index, out PropertyKey key);
+              void GetValue(ref PropertyKey key, out PropVariant value);
+              void SetValue(ref PropertyKey key, ref PropVariant value);
+              void Commit();
+            }
+            [ComImport, Guid("2A07407E-6497-4A18-9787-32F79BD0D98F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+            interface IDeviceTopology {
+              void GetConnectorCount(out uint count);
+              void GetConnector(uint index, out IConnector connector);
+              void GetSubunitCount(out uint count);
+              void GetSubunit(uint index, out IntPtr subunit);
+              void GetPartById(uint id, out IntPtr part);
+              void GetDeviceId([MarshalAs(UnmanagedType.LPWStr)] out string id);
+              void GetSignalPath(IntPtr from, IntPtr to, [MarshalAs(UnmanagedType.Bool)] bool rejectMixed, out IntPtr parts);
+            }
+            [ComImport, Guid("9c2c4058-23f5-41de-877a-df3af236a09e"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+            interface IConnector {
+              void GetType(out int type);
+              void GetDataFlow(out int flow);
+              void ConnectTo(IConnector other);
+              void Disconnect();
+              void IsConnected([MarshalAs(UnmanagedType.Bool)] out bool connected);
+              void GetConnectedTo(out IConnector other);
+              void GetConnectorIdConnectedTo([MarshalAs(UnmanagedType.LPWStr)] out string id);
+              void GetDeviceIdConnectedTo([MarshalAs(UnmanagedType.LPWStr)] out string id);
+            }
+            [StructLayout(LayoutKind.Sequential)]
+            struct PropertyKey { public Guid format; public uint id; }
+            // Only VT_LPWSTR is read. PROPVARIANT is 24 bytes on the required x64 guest.
+            [StructLayout(LayoutKind.Explicit, Size=24)]
+            struct PropVariant {
+              [FieldOffset(0)] public ushort type;
+              [FieldOffset(8)] public IntPtr text;
+            }
+            [DllImport("ole32.dll", ExactSpelling=true)]
+            static extern int PropVariantClear(ref PropVariant value);
+            static void Release(object value) { if(value!=null && Marshal.IsComObject(value)) Marshal.ReleaseComObject(value); }
+            static string InstanceId(IMMDevice device) {
+              IPropertyStore store=null;
+              try {
+                device.OpenPropertyStore(0,out store);
+                var key=new PropertyKey {format=new Guid("78c34fc8-104a-4aca-9ea4-524d52996e57"),id=256};
+                PropVariant value;
+                store.GetValue(ref key,out value);
+                try {
+                  if(value.type!=31 || value.text==IntPtr.Zero) throw new Exception("Device InstanceId is not VT_LPWSTR");
+                  return Marshal.PtrToStringUni(value.text);
+                } finally { Marshal.ThrowExceptionForHR(PropVariantClear(ref value)); }
+              } finally { Release(store); }
+            }
+            public class Endpoint {
+              public string endpointId, endpointInstanceId, flow, topologyDeviceId, adapterId, adapterObservedId, functionInstanceId;
+              public uint state, connectorCount;
+            }
+            public static Endpoint[] Endpoints(int flow) {
+              if(IntPtr.Size!=8 || (flow!=0 && flow!=1)) throw new Exception("Requires x64 render/capture flow");
+              IMMDeviceEnumerator enumerator=null; IMMDeviceCollection devices=null;
+              var rows=new System.Collections.Generic.List<Endpoint>();
+              try {
+                enumerator=(IMMDeviceEnumerator)Activator.CreateInstance(Type.GetTypeFromCLSID(
+                  new Guid("BCDE0395-E52F-467C-8E3D-C4579291692E"),true));
+                enumerator.EnumAudioEndpoints(flow,1,out devices);
+                uint count; devices.GetCount(out count);
+                if(count==0 || count>16) throw new Exception("Missing or excessive active audio endpoints");
+                for(uint index=0;index<count;index++) {
+                  IMMDevice endpoint=null,adapter=null; object activated=null; IConnector connector=null;
+                  try {
+                    devices.Item(index,out endpoint);
+                    var row=new Endpoint {flow=flow==0 ? "render" : "capture"};
+                    endpoint.GetId(out row.endpointId); endpoint.GetState(out row.state);
+                    row.endpointInstanceId=InstanceId(endpoint);
+                    var iid=new Guid("2A07407E-6497-4A18-9787-32F79BD0D98F");
+                    endpoint.Activate(ref iid,23,IntPtr.Zero,out activated);
+                    var topology=(IDeviceTopology)activated;
+                    topology.GetDeviceId(out row.topologyDeviceId);
+                    topology.GetConnectorCount(out row.connectorCount);
+                    if(row.connectorCount!=1) throw new Exception("Unknown endpoint topology");
+                    topology.GetConnector(0,out connector);
+                    connector.GetDeviceIdConnectedTo(out row.adapterId);
+                    enumerator.GetDevice(row.adapterId,out adapter);
+                    adapter.GetId(out row.adapterObservedId);
+                    row.functionInstanceId=InstanceId(adapter);
+                    rows.Add(row);
+                  } finally { Release(adapter); Release(connector); Release(activated); Release(endpoint); }
+                }
+                return rows.ToArray();
+              } finally { Release(devices); Release(enumerator); }
+            }
+            [StructLayout(LayoutKind.Sequential)]
+            struct TrustData {
+              public uint size; public IntPtr policy, sip; public uint ui, revocation, choice;
+              public IntPtr catalog; public uint action; public IntPtr state, url; public uint flags, context;
+              public IntPtr signatureSettings;
+            }
+            [StructLayout(LayoutKind.Sequential)]
+            struct CatalogInfo {
+              public uint size, version; public IntPtr catalogPath, memberTag, memberPath, memberHandle, hash;
+              public uint hashSize; public IntPtr catalogContext, admin;
+            }
+            [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)]
+            struct CatalogPath {
+              public uint size;
+              [MarshalAs(UnmanagedType.ByValTStr, SizeConst=260)] public string path;
+            }
+            [StructLayout(LayoutKind.Sequential)]
+            struct FileTime { public uint low, high; }
+            [StructLayout(LayoutKind.Sequential)]
+            struct ProviderSigner {
+              public uint size; public FileTime verifyAsOf; public uint certCount; public IntPtr certChain;
+              public uint signerType; public IntPtr signer; public uint error, counterCount;
+              public IntPtr counters, chainContext;
+            }
+            // Documented CRYPT_PROVIDER_CERT prefix, through dwError.
+            [StructLayout(LayoutKind.Sequential)]
+            struct ProviderCertPrefix {
+              public uint size; public IntPtr cert; public int commercial, trustedRoot, selfSigned, testCert;
+              public uint revokedReason, confidence, error;
+            }
+            [StructLayout(LayoutKind.Sequential)]
+            struct Blob { public uint size; public IntPtr data; }
+            [StructLayout(LayoutKind.Sequential)]
+            struct Algorithm { public IntPtr oid; public Blob parameters; }
+            [StructLayout(LayoutKind.Sequential)]
+            struct SignerInfo {
+              public uint version; public Blob issuer, serial; public Algorithm hashAlgorithm, encryptionAlgorithm;
+              public Blob encryptedHash, authAttrs, unauthAttrs;
+            }
+            // Documented CRYPT_PROVIDER_DATA prefix, through dwFinalError.
+            [StructLayout(LayoutKind.Sequential)]
+            struct ProviderDataPrefix {
+              public uint size; public IntPtr trust; public int openedFile; public IntPtr window, action, cryptoProvider;
+              public uint error, registrySecurity, registryPolicy; public IntPtr functions;
+              public uint stepCount; public IntPtr stepErrors; public uint storeCount; public IntPtr stores;
+              public uint encoding; public IntPtr message; public uint signerCount; public IntPtr signers;
+              public uint privateCount; public IntPtr privateData; public uint subjectChoice; public IntPtr sip, usage;
+              public int recall; public FileTime systemTime; public IntPtr ctlUsage; public uint flags, finalError;
+            }
+            [DllImport("wintrust.dll", ExactSpelling=true, PreserveSig=true)]
+            static extern int WinVerifyTrust(IntPtr hwnd, ref Guid action, ref TrustData data);
+            [DllImport("wintrust.dll", ExactSpelling=true)]
+            static extern IntPtr WTHelperProvDataFromStateData(IntPtr state);
+            [DllImport("wintrust.dll", ExactSpelling=true)]
+            static extern IntPtr WTHelperGetProvSignerFromChain(IntPtr data, uint signer,
+              [MarshalAs(UnmanagedType.Bool)] bool counterSigner, uint counterIndex);
+            [DllImport("wintrust.dll", ExactSpelling=true, CharSet=CharSet.Unicode, SetLastError=true)]
+            [return: MarshalAs(UnmanagedType.Bool)]
+            static extern bool CryptCATAdminAcquireContext2(out IntPtr admin, IntPtr subsystem, string algorithm, IntPtr policy, uint flags);
+            [DllImport("wintrust.dll", ExactSpelling=true, SetLastError=true)]
+            [return: MarshalAs(UnmanagedType.Bool)]
+            static extern bool CryptCATAdminCalcHashFromFileHandle2(IntPtr admin, IntPtr file, ref uint size, [Out] byte[] hash, uint flags);
+            [DllImport("wintrust.dll", ExactSpelling=true, SetLastError=true)]
+            static extern IntPtr CryptCATAdminEnumCatalogFromHash(IntPtr admin, byte[] hash, uint size, uint flags, IntPtr previous);
+            [DllImport("wintrust.dll", ExactSpelling=true, CharSet=CharSet.Unicode, SetLastError=true)]
+            [return: MarshalAs(UnmanagedType.Bool)]
+            static extern bool CryptCATCatalogInfoFromContext(IntPtr catalog, ref CatalogPath info, uint flags);
+            [DllImport("wintrust.dll", ExactSpelling=true)]
+            [return: MarshalAs(UnmanagedType.Bool)]
+            static extern bool CryptCATAdminReleaseCatalogContext(IntPtr admin, IntPtr catalog, uint flags);
+            [DllImport("wintrust.dll", ExactSpelling=true)]
+            [return: MarshalAs(UnmanagedType.Bool)]
+            static extern bool CryptCATAdminReleaseContext(IntPtr admin, uint flags);
+            static T Read<T>(IntPtr pointer) {
+              if(pointer==IntPtr.Zero) throw new Exception("Missing native provider pointer: "+typeof(T).Name);
+              return (T)Marshal.PtrToStructure(pointer,typeof(T));
+            }
+            static byte[] Bytes(Blob blob) {
+              if(blob.size==0 || blob.size>1024*1024 || blob.data==IntPtr.Zero) throw new Exception("Invalid native blob");
+              var bytes=new byte[blob.size]; Marshal.Copy(blob.data,bytes,0,bytes.Length); return bytes;
+            }
+            static string Hex(byte[] bytes) { return BitConverter.ToString(bytes).Replace("-",""); }
+            static string Hash(byte[] bytes) {
+              using(var sha=System.Security.Cryptography.SHA256.Create()) return Hex(sha.ComputeHash(bytes));
+            }
+            static string Hash(System.IO.Stream stream) {
+              stream.Position=0;
+              using(var sha=System.Security.Cryptography.SHA256.Create()) return Hex(sha.ComputeHash(stream));
+            }
+            static string Time(FileTime time) {
+              return DateTime.FromFileTimeUtc(((long)time.high<<32)|time.low).ToString("o");
+            }
+            public class SelectedSigner {
+              public string certificateBase64, certificateSha256, subject, issuer, thumbprint, serialLittleEndian, issuerDerBase64;
+              public string notBeforeUtc, notAfterUtc, verifyAsOfUtc, signatureBase64, signatureSha256, hashOid, encryptionOid;
+              public string signatureIssuerDerBase64, signatureSerialLittleEndian;
+              public uint providerError, certificateError, signerType;
+              public bool certificateMatchesSignature;
+            }
+            static SelectedSigner Signer(IntPtr provider, bool counter) {
+              var signer=Read<ProviderSigner>(WTHelperGetProvSignerFromChain(provider,0,counter,0));
+              if(signer.size<Marshal.SizeOf(typeof(ProviderSigner)) || signer.certCount==0) throw new Exception("Incomplete provider signer");
+              var pc=Read<ProviderCertPrefix>(signer.certChain);
+              if(pc.size<Marshal.SizeOf(typeof(ProviderCertPrefix))) throw new Exception("Incomplete provider certificate");
+              var info=Read<SignerInfo>(signer.signer);
+              var encrypted=Bytes(info.encryptedHash);
+              using(var cert=new System.Security.Cryptography.X509Certificates.X509Certificate2(pc.cert)) {
+                var signatureIssuer=Convert.ToBase64String(Bytes(info.issuer));
+                var signatureSerial=Hex(Bytes(info.serial));
+                var row=new SelectedSigner {
+                  certificateBase64=Convert.ToBase64String(cert.RawData),certificateSha256=Hash(cert.RawData),
+                  subject=cert.Subject,issuer=cert.Issuer,thumbprint=cert.Thumbprint,
+                  serialLittleEndian=Hex(cert.GetSerialNumber()),issuerDerBase64=Convert.ToBase64String(cert.IssuerName.RawData),
+                  notBeforeUtc=cert.NotBefore.ToUniversalTime().ToString("o"),notAfterUtc=cert.NotAfter.ToUniversalTime().ToString("o"),
+                  verifyAsOfUtc=Time(signer.verifyAsOf),signatureBase64=Convert.ToBase64String(encrypted),signatureSha256=Hash(encrypted),
+                  hashOid=Marshal.PtrToStringAnsi(info.hashAlgorithm.oid),encryptionOid=Marshal.PtrToStringAnsi(info.encryptionAlgorithm.oid),
+                  signatureIssuerDerBase64=signatureIssuer,signatureSerialLittleEndian=signatureSerial,
+                  providerError=signer.error,certificateError=pc.error,signerType=signer.signerType
+                };
+                row.certificateMatchesSignature=row.issuerDerBase64==signatureIssuer && row.serialLittleEndian==signatureSerial;
+                return row;
+              }
+            }
+            public class MemberTrust {
+              public string memberPath, fullFileSha256, memberHashAlgorithm, memberHash, memberTag;
+              public long fileBytes, catalogBytes;
+              public string selectedCatalogPath, selectedCatalogSha256, providerCatalogPath, providerMemberPath, providerMemberTag, providerMemberHash;
+              public string startedAtUtc, observedAtUtc, providerSystemTimeUtc, actionGuid, revocationPolicy;
+              public int winVerifyTrustLong, closeLong;
+              public uint submittedFlags, submittedRevocation, providerFlags, providerError, providerFinalError, providerChoice, providerTrustFlags;
+              public bool sameMemberHandle, sameAdminHandle, catalogContextReleased, catalogAdminReleased;
+              public SelectedSigner selectedSigner, counterSigner;
+            }
+            public static MemberTrust CatalogMemberTrust(string path) {
+              if(IntPtr.Size!=8) throw new Exception("x64 native layouts required");
+              var row=new MemberTrust {memberPath=System.IO.Path.GetFullPath(path),memberHashAlgorithm="SHA256",
+                startedAtUtc=DateTime.UtcNow.ToString("o"),actionGuid="00AAC56B-CD44-11d0-8CC2-00C04FC295EE",
+                revocationPolicy="Entire chain excluding root; cache only; unknown/offline revocation fails closed"};
+              IntPtr admin=IntPtr.Zero,cat=IntPtr.Zero,cp=IntPtr.Zero;
+              var allocations=new System.Collections.Generic.List<IntPtr>();
+              var action=new Guid(row.actionGuid);
+              var trust=new TrustData {size=(uint)Marshal.SizeOf(typeof(TrustData)),ui=2,choice=2,action=1,flags=0x3080};
+              try {
+                using(var file=new System.IO.FileStream(row.memberPath,System.IO.FileMode.Open,System.IO.FileAccess.Read,System.IO.FileShare.Read)) {
+                  row.fileBytes=file.Length; row.fullFileSha256=Hash(file); file.Position=0;
+                  var handle=file.SafeFileHandle.DangerousGetHandle();
+                  if(!CryptCATAdminAcquireContext2(out admin,IntPtr.Zero,"SHA256",IntPtr.Zero,0))
+                    throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(),"Acquire catalog context");
+                  uint length=0;
+                  if(!CryptCATAdminCalcHashFromFileHandle2(admin,handle,ref length,null,0) || length!=32)
+                    throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(),"Catalog member hash length");
+                  var hash=new byte[length]; file.Position=0;
+                  if(!CryptCATAdminCalcHashFromFileHandle2(admin,handle,ref length,hash,0) || length!=32)
+                    throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(),"Catalog member hash");
+                  row.memberHash=Hex(hash); row.memberTag=row.memberHash;
+                  // First exact native hash match only; no filename/wildcard catalog selection.
+                  cat=CryptCATAdminEnumCatalogFromHash(admin,hash,length,0,IntPtr.Zero);
+                  if(cat==IntPtr.Zero) throw new Exception("No installed catalog contains this exact driver member");
+                  var catPath=new CatalogPath {size=(uint)Marshal.SizeOf(typeof(CatalogPath))};
+                  if(!CryptCATCatalogInfoFromContext(cat,ref catPath,0))
+                    throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(),"Selected catalog path");
+                  row.selectedCatalogPath=System.IO.Path.GetFullPath(catPath.path);
+                  using(var catalog=new System.IO.FileStream(row.selectedCatalogPath,System.IO.FileMode.Open,System.IO.FileAccess.Read,System.IO.FileShare.Read)) {
+                    row.catalogBytes=catalog.Length; row.selectedCatalogSha256=Hash(catalog);
+                    var ci=new CatalogInfo {size=(uint)Marshal.SizeOf(typeof(CatalogInfo)),memberHandle=handle,hashSize=length,admin=admin};
+                    ci.catalogPath=Marshal.StringToCoTaskMemUni(row.selectedCatalogPath); allocations.Add(ci.catalogPath);
+                    ci.memberPath=Marshal.StringToCoTaskMemUni(row.memberPath); allocations.Add(ci.memberPath);
+                    ci.memberTag=Marshal.StringToCoTaskMemUni(row.memberTag); allocations.Add(ci.memberTag);
+                    ci.hash=Marshal.AllocCoTaskMem(hash.Length); allocations.Add(ci.hash); Marshal.Copy(hash,0,ci.hash,hash.Length);
+                    cp=Marshal.AllocCoTaskMem(Marshal.SizeOf(typeof(CatalogInfo)));
+                    Marshal.StructureToPtr(ci,cp,false); trust.catalog=cp;
+                    row.submittedFlags=trust.flags; row.submittedRevocation=trust.revocation;
+                    try {
+                      row.winVerifyTrustLong=WinVerifyTrust(new IntPtr(-1),ref action,ref trust);
+                      var pointer=WTHelperProvDataFromStateData(trust.state);
+                      if(row.winVerifyTrustLong==0) {
+                        var provider=Read<ProviderDataPrefix>(pointer);
+                        if(provider.size<Marshal.SizeOf(typeof(ProviderDataPrefix)) || provider.signerCount==0)
+                          throw new Exception("Incomplete native trust provider");
+                        row.providerFlags=provider.flags; row.providerError=provider.error; row.providerFinalError=provider.finalError;
+                        row.providerSystemTimeUtc=Time(provider.systemTime);
+                        var effectiveTrust=Read<TrustData>(provider.trust);
+                        row.providerChoice=effectiveTrust.choice; row.providerTrustFlags=effectiveTrust.flags;
+                        if(effectiveTrust.choice!=2) throw new Exception("Provider did not verify a catalog member");
+                        var effective=Read<CatalogInfo>(effectiveTrust.catalog);
+                        row.providerCatalogPath=Marshal.PtrToStringUni(effective.catalogPath);
+                        row.providerMemberPath=Marshal.PtrToStringUni(effective.memberPath);
+                        row.providerMemberTag=Marshal.PtrToStringUni(effective.memberTag);
+                        row.providerMemberHash=Hex(Bytes(new Blob {size=effective.hashSize,data=effective.hash}));
+                        row.sameMemberHandle=effective.memberHandle==handle; row.sameAdminHandle=effective.admin==admin;
+                        row.selectedSigner=Signer(pointer,false);
+                        var primary=Read<ProviderSigner>(WTHelperGetProvSignerFromChain(pointer,0,false,0));
+                        if(primary.counterCount>0) row.counterSigner=Signer(pointer,true);
+                      }
+                    } finally { trust.action=2; row.closeLong=WinVerifyTrust(new IntPtr(-1),ref action,ref trust); }
+                  }
+                }
+                row.observedAtUtc=DateTime.UtcNow.ToString("o");
+                return row;
+              } finally {
+                if(cp!=IntPtr.Zero) Marshal.FreeCoTaskMem(cp);
+                foreach(var pointer in allocations) Marshal.FreeCoTaskMem(pointer);
+                if(cat!=IntPtr.Zero) row.catalogContextReleased=CryptCATAdminReleaseCatalogContext(admin,cat,0);
+                if(admin!=IntPtr.Zero) row.catalogAdminReleased=CryptCATAdminReleaseContext(admin,0);
+              }
+            }
+          }
+          '@
+            Add-Type -TypeDefinition $native
+            $session = [Diagnostics.Process]::GetCurrentProcess().SessionId
+            for($attempt=0;$attempt -lt 60;$attempt++) {
+              if (@(Get-Process explorer -ErrorAction SilentlyContinue | Where-Object SessionId -eq $session).Count -gt 0) { break }
+              Start-Sleep -Seconds 2
+            }
+            $result.console = [ordered]@{
+              processSessionId = $session; activeConsoleSessionId = [ConsoleAudioProbe]::WTSGetActiveConsoleSessionId()
+              remoteSessionMetric = [ConsoleAudioProbe]::GetSystemMetrics(0x1000)
+              sessionName = $env:SESSIONNAME; desktop = [ConsoleAudioProbe]::Desktop()
+              explorerProcessIds = @(Get-Process explorer -ErrorAction SilentlyContinue | Where-Object SessionId -eq $session | ForEach-Object Id)
+            }
+            $result.checks.localConsole = $session -gt 0 -and $session -eq $result.console.activeConsoleSessionId -and
+              $result.console.remoteSessionMetric -eq 0 -and $result.console.desktop -eq 'Default' -and
+              $result.console.explorerProcessIds.Count -gt 0
+            $os = Get-CimInstance Win32_OperatingSystem
+            $edition = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+            $result.os = [ordered]@{ caption=$os.Caption; version=$os.Version; build=$os.BuildNumber;
+              architecture=$os.OSArchitecture; edition=$edition.EditionID; displayVersion=$edition.DisplayVersion }
+            $result.checks.expectedOs = $edition.EditionID -eq 'EnterpriseEval' -and $os.BuildNumber -eq '26200' -and $os.OSArchitecture -eq '64-bit'
+            $result.secureBoot = Confirm-SecureBootUEFI
+            $result.tpm = Get-Tpm | Select-Object TpmPresent,TpmReady,TpmEnabled,TpmActivated
+            $result.checks.hardware = $result.secureBoot -eq $true -and $result.tpm.TpmPresent -and $result.tpm.TpmEnabled
+            $result.remoteDesktop = [ordered]@{
+              fDenyTSConnections = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server').fDenyTSConnections
+              service = Get-Service TermService | Select-Object Name,Status,StartType
+              listeners = @(Get-NetTCPConnection -State Listen | Where-Object LocalPort -in @(3389,5900,8006) |
+                Select-Object LocalAddress,LocalPort,OwningProcess)
+              enabledRules = @(Get-NetFirewallRule -PolicyStore ActiveStore | Where-Object {
+                $_.Enabled -eq 'True' -and ($_.Name -like 'RemoteDesktop*' -or $_.Group -eq '@FirewallAPI.dll,-28752')
+              } | Select-Object Name,Enabled,Direction,Action)
+            }
+            $result.checks.noRemoteDesktop = $result.remoteDesktop.fDenyTSConnections -eq 1 -and
+              $result.remoteDesktop.listeners.Count -eq 0 -and $result.remoteDesktop.enabledRules.Count -eq 0
+            Add-Type -AssemblyName System.Windows.Forms,System.Drawing,UIAutomationClient,UIAutomationTypes
+            $form = New-Object Windows.Forms.Form
+            try {
+              $form.Text = 'Karaoke local console ' + $binding.runId
+              $form.Width=640; $form.Height=320; $form.TopMost=$true
+              $label = New-Object Windows.Forms.Label
+              $label.Text = 'Owned application-development console probe. No remote desktop.'
+              $label.Dock='Fill'; $label.BackColor=[Drawing.Color]::LightSkyBlue; $label.ForeColor=[Drawing.Color]::DarkBlue
+              $form.Controls.Add($label); $form.Show(); $form.Activate()
+              for($i=0;$i -lt 20;$i++) { [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 100 }
+              $automation = [Windows.Automation.AutomationElement]::RootElement.FindAll(
+                [Windows.Automation.TreeScope]::Children,[Windows.Automation.Condition]::TrueCondition)
+              $names = @($automation | ForEach-Object { $_.Current.Name })
+              $bounds = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+              $bitmap = New-Object Drawing.Bitmap($bounds.Width,$bounds.Height)
+              $graphics = [Drawing.Graphics]::FromImage($bitmap)
+              try {
+                $graphics.CopyFromScreen($bounds.Location,[Drawing.Point]::Empty,$bounds.Size)
+                $colors = New-Object 'System.Collections.Generic.HashSet[int]'
+                for($y=0;$y -lt $bounds.Height;$y+=17) {
+                  for($x=0;$x -lt $bounds.Width;$x+=17) { [void]$colors.Add($bitmap.GetPixel($x,$y).ToArgb()) }
+                }
+                $bitmap.Save('\\host.lan\Data\console.png',[Drawing.Imaging.ImageFormat]::Png)
+                $result.gui = [ordered]@{width=$bounds.Width;height=$bounds.Height;sampledUniqueColors=$colors.Count;
+                  topLevelWindowNames=$names;pngSha256=(Get-FileHash '\\host.lan\Data\console.png' -Algorithm SHA256).Hash}
+                $result.checks.realGui = $names -contains $form.Text -and $colors.Count -ge 4 -and $bounds.Width -ge 640
+              } finally { $graphics.Dispose(); $bitmap.Dispose() }
+            } finally { $form.Close(); $form.Dispose() }
+            $inputs = @(); $outputs = @()
+            for($attempt=0;$attempt -lt 60;$attempt++) {
+              if ([ConsoleAudioProbe]::waveInGetNumDevs() -gt 0 -and [ConsoleAudioProbe]::waveOutGetNumDevs() -gt 0) { break }
+              Start-Sleep -Seconds 2
+            }
+            for([uint32]$i=0;$i -lt [ConsoleAudioProbe]::waveInGetNumDevs();$i++) { $inputs += [ConsoleAudioProbe]::Input($i) }
+            for([uint32]$i=0;$i -lt [ConsoleAudioProbe]::waveOutGetNumDevs();$i++) { $outputs += [ConsoleAudioProbe]::Output($i) }
+            $endpoints = @()
+            for($attempt=0;$attempt -lt 60;$attempt++) {
+              try {
+                $endpoints = @([ConsoleAudioProbe]::Endpoints(0)) + @([ConsoleAudioProbe]::Endpoints(1))
+                break
+              } catch { if($attempt -eq 59) { throw }; Start-Sleep -Seconds 2 }
+            }
+            $result.audio = [ordered]@{windowsDirectory=$env:windir;waveInDiagnostic=$inputs;waveOutDiagnostic=$outputs;endpoints=$endpoints;bindings=@();
+              limitation='CoreAudio topology-bound endpoints and installed driver/catalog members only. No frames/privacy/app acceptance.'}
+            $allDrivers = @(Get-CimInstance Win32_PnPSignedDriver)
+            foreach($endpoint in $endpoints) {
+              $id = $endpoint.functionInstanceId
+              if (!$id.StartsWith('HDAUDIO\', [StringComparison]::OrdinalIgnoreCase)) { throw "Non-HDA function devnode: $id" }
+              $pnp = @(Get-PnpDevice -PresentOnly -InstanceId $id | Where-Object InstanceId -eq $id)
+              $driver = @($allDrivers | Where-Object DeviceID -eq $id)
+              if ($pnp.Count -ne 1 -or $pnp[0].Status -ne 'OK' -or $driver.Count -ne 1) { throw "Missing exact function devnode/driver: $id" }
+              $driver = $driver[0]
+              if ($driver.InfName -ne 'hdaudio.inf' -or $driver.DriverProviderName -ne 'Microsoft' -or !$driver.IsSigned) {
+                throw "Not the Microsoft inbox HDA function driver: $id"
+              }
+              $serviceName = (Get-PnpDeviceProperty -InstanceId $id -KeyName 'DEVPKEY_Device_Service').Data
+              if ([string]::IsNullOrWhiteSpace($serviceName)) { throw 'Function devnode has no installed service' }
+              $service = @(Get-CimInstance Win32_SystemDriver | Where-Object Name -eq $serviceName)
+              if ($service.Count -ne 1 -or $service[0].State -ne 'Running') { throw 'Exact function driver service not running' }
+              $service = $service[0]
+              $servicePath = [Environment]::ExpandEnvironmentVariables($service.PathName).Trim('"')
+              if ($servicePath.StartsWith('\SystemRoot\', [StringComparison]::OrdinalIgnoreCase)) {
+                $servicePath = Join-Path $env:windir $servicePath.Substring(12)
+              }
+              if ($servicePath.StartsWith('\??\')) { $servicePath = $servicePath.Substring(4) }
+              if ($servicePath -notmatch '^[A-Za-z]:\\.+\.sys$') { throw 'Unknown installed service image syntax' }
+              $servicePath = (Get-Item -LiteralPath $servicePath).FullName
+              # WMI association is queried on this exact driver instance, not a
+              # friendly-name/provider search or a DriverStore filename wildcard.
+              $associated = @(Get-CimAssociatedInstance -InputObject $driver -Association Win32_PnPSignedDriverCIMDataFile -ResultClassName CIM_DataFile)
+              $associationPaths = @($associated | ForEach-Object { (Get-Item -LiteralPath $_.Name).FullName } | Sort-Object -Unique)
+              if ($associationPaths.Count -eq 0 -or $associationPaths.Count -gt 64 -or $associationPaths -notcontains $servicePath) {
+                throw 'Installed service image is not in this exact driver file association'
+              }
+              $row = [ordered]@{endpointId=$endpoint.endpointId;functionInstanceId=$id;
+                pnpInstanceId=$pnp[0].InstanceId;pnpStatus=$pnp[0].Status;
+                driver=$driver | Select-Object DeviceID,DeviceName,DriverProviderName,DriverVersion,DriverDate,InfName,IsSigned,Signer;
+                deviceService=$serviceName;service=$service | Select-Object Name,State,PathName;
+                serviceImagePath=$servicePath;associationDeviceId=$driver.DeviceID;associationFilePaths=$associationPaths;files=@()}
+              $result.audio.bindings += $row
+              foreach($path in $associationPaths) {
+                $file = Get-Item -LiteralPath $path
+                $trust = [ConsoleAudioProbe]::CatalogMemberTrust($file.FullName)
+                $row.files += [ordered]@{associationDeviceId=$driver.DeviceID;path=$file.FullName;bytes=$file.Length;
+                  sha256=(Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash;
+                  fileVersion=$file.VersionInfo.FileVersion;trust=$trust}
+                if ($trust.winVerifyTrustLong -ne 0 -or !$trust.selectedSigner.certificateMatchesSignature -or
+                    $trust.selectedSigner.subject -notmatch 'O=Microsoft Corporation' -or
+                    !$trust.sameMemberHandle -or !$trust.sameAdminHandle -or
+                    !$trust.catalogContextReleased -or !$trust.catalogAdminReleased -or $trust.closeLong -ne 0) {
+                  throw 'Exact installed driver member/provider trust did not succeed'
+                }
+              }
+            }
+            $result.checks.duplexEndpoints = @($endpoints | Where-Object flow -eq 'capture').Count -gt 0 -and
+              @($endpoints | Where-Object flow -eq 'render').Count -gt 0
+            # The supervisor additionally validates every recorded cross-reference,
+            # member hash, provider-selected certificate/signature/time and policy.
+            $result.checks.microsoftInboxHda = $result.checks.duplexEndpoints -and
+              $result.audio.bindings.Count -eq $endpoints.Count -and $endpoints.Count -gt 0
+            $proof = $binding.token + ':' + $binding.runId + ':' + $binding.runAttempt
+            [IO.File]::WriteAllText('\\host.lan\Data\share-write.txt',$proof)
+            $result.checks.shareWriteReadback = [IO.File]::ReadAllText('\\host.lan\Data\share-write.txt') -ceq $proof
+            if (@($result.checks.Values | Where-Object { $_ -ne $true }).Count -eq 0) { $result.status='INITIAL_OBSERVATIONS_COMPLETE_NOT_ACCEPTANCE' }
+          } catch { $result.errors += $_.ToString(); $result.status='BLOCKED' }
+          finally {
+            $result.completedAt=[DateTime]::UtcNow.ToString('o')
+            try {
+              $json = $result | ConvertTo-Json -Depth 20
+              [IO.File]::WriteAllText('\\host.lan\Data\guest.pending.json',$json)
+              Move-Item -LiteralPath '\\host.lan\Data\guest.pending.json' -Destination '\\host.lan\Data\guest.json' -Force
+              [IO.File]::WriteAllText('COM1',('KARAOKE_INITIAL_RECEIPT ' + $binding.runId + ' ' + $binding.runAttempt + "`r`n"))
+            } catch {
+              try { [IO.File]::WriteAllText('COM1',('KARAOKE_INITIAL_CALLBACK_FAILED ' + $_.Exception.Message + "`r`n")) } catch {}
+            }
+          }
+          '''
+              write(root / "oem" / "probe.ps1", guest.lstrip())
+              write(root / "oem" / "install.bat",
+                    '@echo off\r\npowershell.exe -STA -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File C:\\OEM\\probe.ps1\r\n'
+                    'if errorlevel 1 echo KARAOKE_INITIAL_SCRIPT_FAILED>COM1\r\nexit /b\r\n')
+              for name in ("guest.pending.json", "guest.json", "share-write.txt", "console.png", "answer.json", "qemu.json",
+                           "pulse.log", "pulse-info.log", "pulse-sinks.log", "pulse-sources.log", "network-preexec.json"):
+                  preflight(root / "shared" / name)
+              run(docker + ["run", "--detach", "--name", owner, "--label", label + "=" + owner,
+                  "--device", "/dev/kvm", "--device", "/dev/net/tun", "--cap-add", "NET_ADMIN",
+                  "--memory", "9g", "--cpus", "4", "--pids-limit", "512", "--stop-timeout", "45",
+                  "--log-driver", "local", "--log-opt", "max-size=2m", "--log-opt", "max-file=1",
+                  "-e", "PASSWORD", "-e", "USERNAME=Feasibility", "-e", "RAM_SIZE=6G", "-e", "CPU_CORES=4",
+                  "-e", "DISK_SIZE=64G", "-e", "VERSION=11e", "-e", "SERIAL=stdio",
+                  "--mount", "type=bind,src=" + str((root / "storage").resolve()) + ",dst=/storage",
+                  "--mount", "type=bind,src=" + str((root / "shared").resolve()) + ",dst=/shared",
+                  "--mount", "type=bind,src=" + str((root / "oem").resolve()) + ",dst=/oem,readonly",
+                  "--mount", "type=bind,src=" + str(iso.resolve()) + ",dst=/custom.iso,readonly", image], timeout=60)
+              boot_deadline = min(deadline - 120, time.monotonic() + 110 * 60)
+              while time.monotonic() < boot_deadline:
+                  if (root / "shared" / "guest.json").exists():
+                      break
+                  state = run(docker + ["inspect", owner, "--format", "{{.State.Status}}"], retain=False).strip()
+                  if state != "running":
+                      raise RuntimeError("Windows container stopped before a guest receipt: " + state)
+                  if shutil.disk_usage(root).free < 3 * 1024**3:
+                      raise RuntimeError("Finite backing-space guard reached")
+                  time.sleep(20)
+              guest_path = root / "shared" / "guest.json"
+              if not guest_path.is_file() or guest_path.stat().st_size > 256 * 1024:
+                  raise RuntimeError("Missing or oversized bounded guest receipt")
+              observed = json.loads(guest_path.read_text(encoding="utf-8-sig"))
+              report["guest"] = observed
+              report["guestIdentity"] = {"bytes": guest_path.stat().st_size,
+                  "sha256": hashlib.sha256(guest_path.read_bytes()).hexdigest()}
+              if observed.get("binding") != binding:
+                  raise RuntimeError("Guest source/run/attempt/token binding mismatch")
+              runtime_probe = r'''
+          import hashlib, json, pathlib, runpy, subprocess
+          qemu = []
+          forbidden = []
+          for directory in pathlib.Path("/proc").iterdir():
+              if not directory.name.isdigit():
+                  continue
+              try:
+                  argv = [value.decode() for value in (directory / "cmdline").read_bytes().split(b"\0") if value]
+                  if not argv:
+                      continue
+                  name = pathlib.Path(argv[0]).name
+                  if name == "qemu-system-x86_64":
+                      qemu.append({"pid": int(directory.name), "arguments": argv[1:],
+                                   "binarySha256": hashlib.sha256((directory / "exe").read_bytes()).hexdigest()})
+                  if name in ("nginx", "websockify", "Xvnc", "x11vnc", "Xtigervnc", "spice-server"):
+                      forbidden.append({"pid": int(directory.name), "executable": name})
+              except (FileNotFoundError, ProcessLookupError, PermissionError):
+                  continue
+          listeners = []
+          for table in ("tcp", "tcp6", "udp", "udp6"):
+              for line in pathlib.Path("/proc/net", table).read_text().splitlines()[1:]:
+                  fields = line.split()
+                  port = int(fields[1].split(":")[1], 16)
+                  if (table.startswith("tcp") and fields[3] == "0A") or table.startswith("udp"):
+                      listeners.append({"table": table, "local": fields[1], "port": port, "state": fields[3]})
+          network = runpy.run_path("/run/network-policy.py")["observe_network"]()
+          print(json.dumps({"qemu": qemu, "forbiddenProcesses": forbidden, "listeners": listeners,
+                            "network": network}))
+          '''
+              report["containerRuntime"] = json.loads(run(docker + ["exec", owner, "python3", "-c", runtime_probe]))
+              report["containerIsolation"] = json.loads(run(docker + ["inspect", owner, "--format",
+                  '{"imageId":{{json .Image}},"networkMode":{{json .HostConfig.NetworkMode}},"portBindings":{{json .HostConfig.PortBindings}},"privileged":{{json .HostConfig.Privileged}}}']))
+              if (root / "shared" / "share-write.txt").read_text() != token + ":" + report["runId"] + ":" + report["runAttempt"]:
+                  raise RuntimeError("Host could not read actual guest-written share proof")
+              for name in ("answer", "qemu"):
+                  report[name] = json.loads((root / "shared" / (name + ".json")).read_text())
+              runtime = report["containerRuntime"]
+              isolation = report["containerIsolation"]
+              report["networkPreexec"] = json.loads((root / "shared" / "network-preexec.json").read_text())
+              report["networkPolicy"] = {"preexec": validate_network(report["networkPreexec"]),
+                                         "effective": validate_network(runtime["network"])}
+              if report["networkPreexec"]["namespaceId"] != runtime["network"]["namespaceId"]:
+                  raise RuntimeError("Preexec/effective container network namespace mismatch")
+              validate_audio_evidence(observed["audio"])
+              save()
+              if (len(runtime["qemu"]) != 1 or runtime["qemu"][0]["arguments"] != report["qemu"]["arguments"]
+                  or runtime["forbiddenProcesses"]
+                  or any(item["port"] in (3389, 5900, 6080, 8006) for item in runtime["listeners"])
+                  or isolation["imageId"] != report["derivedImage"]["id"]
+                  or isolation["networkMode"] == "host" or isolation["portBindings"] or isolation["privileged"]):
+                  raise RuntimeError("Actual QEMU argv, process/socket/NAT or isolation observations failed")
+              expected_checks = {"shareReadBinding", "localConsole", "expectedOs", "hardware", "noRemoteDesktop",
+                                 "realGui", "duplexEndpoints", "microsoftInboxHda", "shareWriteReadback"}
+              if (observed.get("status") != "INITIAL_OBSERVATIONS_COMPLETE_NOT_ACCEPTANCE"
+                  or set(observed.get("checks", {})) != expected_checks
+                  or any(value is not True for value in observed["checks"].values()) or observed.get("errors") != []):
+                  raise RuntimeError("Initial guest observations incomplete or failed")
+              report["status"] = "INITIAL_OBSERVATIONS_COMPLETE_NOT_ACCEPTANCE"
+          except Exception as error:
+              report["status"] = "BLOCKED"
+              report["failures"].append({"observedAt": now(), "error": str(error).replace(password, "[REDACTED]")[-16000:]})
+          finally:
+              report["collectionCompletedAt"] = now()
+              if initialized:
+                  save()
+              else:
+                  print("KARAOKE_WINDOWS_INITIAL_SETUP_FAILURE " + json.dumps(report))
+          # A separate always() step owns diagnostics and cleanup even on step timeout.
+          if report["status"] != "INITIAL_OBSERVATIONS_COMPLETE_NOT_ACCEPTANCE":
+              raise SystemExit(1)
+          ORCHESTRATOR
+
+      - name: Always collect bounded diagnostics, stop owned VM and emit cleanup receipt
+        if: always()
+        timeout-minutes: 8
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'FINALIZER'
+          import datetime
+          import hashlib
+          import json
+          import os
+          import pathlib
+          import subprocess
+          import time
+
+          root = pathlib.Path(os.environ["EVIDENCE_ROOT"])
+          owner = os.environ["OWNERSHIP"]
+          label = "org.karaoke.feasibility"
+          docker = ["docker", "--host", "unix:///var/run/docker.sock",
+                    "--config", str((root / "docker-config").resolve())]
+          def gate(path):
+              if path.parts[0] != "qa" or ".." in path.parts or any(p.is_symlink() for p in [path, *path.parents]):
+                  raise RuntimeError("Unsafe finalizer path")
+              ignored = subprocess.run(["git", "check-ignore", "-v", "--", str(path)],
+                                       capture_output=True, text=True, timeout=15, check=True).stdout
+              tracked = subprocess.run(["git", "ls-files", "--", str(path)],
+                                       capture_output=True, text=True, timeout=15, check=True).stdout
+              if not ignored or ":!" in ignored or tracked:
+                  raise RuntimeError("QA finalizer gate refused " + str(path))
+          for path in (root, root / "docker-config", root / "report.json", root / "cleanup.json", root / "ownership.json"):
+              gate(path)
+          for parent in reversed(root.parents):
+              if parent != pathlib.Path("."):
+                  gate(parent)
+          root.mkdir(parents=True, exist_ok=True)
+          cleanup = {"owner": owner, "sourceCommit": os.environ["GITHUB_SHA"], "runId": os.environ["GITHUB_RUN_ID"],
+                     "runAttempt": os.environ["GITHUB_RUN_ATTEMPT"], "commands": [], "errors": []}
+          cleanup["scope"] = "Owned labeled containers/derived image and owned disk/ISO/source paths. Base image/build cache left for ephemeral runner disposal; no shared Docker prune."
+          cleanup_deadline = time.monotonic() + 6 * 60
+          try:
+              ownership = json.loads((root / "ownership.json").read_text())
+              root_owned = ownership == {key: cleanup[key] for key in ("owner", "sourceCommit", "runId", "runAttempt")}
+          except Exception:
+              root_owned = False
+          cleanup["rootOwnershipVerified"] = root_owned
+          redactions = []
+          def command(args):
+              try:
+                  timeout = min(65 if args[0] == "stop" else 25, max(1, cleanup_deadline - time.monotonic()))
+                  result = subprocess.run(docker + args, capture_output=True, text=True, timeout=timeout)
+                  stdout, stderr = result.stdout, result.stderr
+                  for value in redactions:
+                      stdout, stderr = stdout.replace(value, "[REDACTED]"), stderr.replace(value, "[REDACTED]")
+                  record = {"arguments": args, "exitCode": result.returncode,
+                            "stdout": stdout[-24000:], "stderr": stderr[-12000:]}
+              except Exception as error:
+                  record = {"arguments": args, "exitCode": None, "error": str(error)}
+              cleanup["commands"].append(record)
+              return record
+          try:
+              report = json.loads((root / "report.json").read_text())
+              if any(report.get(key) != cleanup[key] for key in ("owner", "sourceCommit", "runId", "runAttempt")):
+                  raise RuntimeError("Report identity mismatch")
+          except Exception as error:
+              report = {"schemaVersion": 1, "status": "BLOCKED", "fullAcceptanceStatus": "BLOCKED",
+                        "sourceCommit": os.environ["GITHUB_SHA"], "runId": os.environ["GITHUB_RUN_ID"],
+                        "runAttempt": os.environ["GITHUB_RUN_ATTEMPT"], "failures": [{"error": "Missing report: " + str(error)}]}
+          # Select this attempt's labeled objects only; never prune or touch another VM.
+          found = command(["ps", "-aq", "--filter", "label=" + label + "=" + owner])
+          container_ids = found.get("stdout", "").split()
+          if found["exitCode"] != 0:
+              cleanup["errors"].append("Cannot enumerate owned containers")
+          for container in container_ids:
+              # This newly generated throwaway password is used only for redaction,
+              # never written to evidence, and is not an external credential.
+              try:
+                  private = subprocess.run(docker + ["inspect", container, "--format", "{{json .Config.Env}}"],
+                                           capture_output=True, text=True, timeout=15, check=True)
+                  redactions.extend(value.split("=", 1)[1] for value in json.loads(private.stdout)
+                                    if value.startswith("PASSWORD=") and value != "PASSWORD=")
+              except Exception:
+                  cleanup["errors"].append("Cannot establish own-container log redaction; raw logs withheld")
+              if redactions:
+                  for args in (["logs", "--tail", "140", container],
+                               ["top", container, "-eo", "pid,comm,args"],
+                               ["exec", container, "sh", "-c",
+                                "ss -lntup; ps -eo comm; iptables-save; for f in /proc/[0-9]*/cmdline; do case \"$(cat \"$f\" 2>/dev/null)\" in *qemu-system-x86_64*) tr '\\000' '\\n' < \"$f\";; esac; done"]):
+                      command(args)
+              stopped = command(["stop", "--time", "45", container])
+              if stopped["exitCode"] != 0:
+                  command(["kill", container])
+              if command(["rm", "-v", container])["exitCode"] != 0:
+                  cleanup["errors"].append("Owned container removal failed: " + container)
+          remaining = command(["ps", "-aq", "--filter", "label=" + label + "=" + owner])
+          cleanup["noOwnedContainersRemain"] = remaining["exitCode"] == 0 and not remaining.get("stdout", "").strip()
+          images = command(["image", "ls", "-q", "--filter", "label=" + label + "=" + owner])
+          if images["exitCode"] != 0:
+              cleanup["errors"].append("Cannot enumerate derived image")
+          for image in set(images.get("stdout", "").split()):
+              if command(["image", "rm", image])["exitCode"] != 0:
+                  cleanup["errors"].append("Owned derived image removal failed")
+          cleanup["removedPaths"] = []
+          if root_owned:
+              report["pulseDiagnostics"] = {}
+              for name in ("pulse.log", "pulse-info.log", "pulse-sinks.log", "pulse-sources.log"):
+                  path = root / "shared" / name
+                  gate(path)
+                  if path.is_file():
+                      with path.open("rb") as stream:
+                          stream.seek(max(0, path.stat().st_size - 8000))
+                          report["pulseDiagnostics"][name] = stream.read().decode("utf-8", errors="replace")
+              network_path = root / "shared" / "network-preexec.json"
+              gate(network_path)
+              if network_path.is_file():
+                  if network_path.stat().st_size <= 256 * 1024:
+                      report["networkPreexecRaw"] = network_path.read_text()
+                  else:
+                      cleanup["errors"].append("Oversized preexec network observation; not accepted")
+          if cleanup["noOwnedContainersRemain"] and root_owned:
+              for name in ("storage", "windows25h2.iso", "context", "qemus-qemu.tar.gz", "dockur-windows.tar.gz"):
+                  path = root / name
+                  gate(path)
+                  try:
+                      if path.is_dir():
+                          removed = subprocess.run(["sudo", "-n", "rm", "-rf", "--", str(path.resolve())],
+                                                   capture_output=True, text=True,
+                                                   timeout=min(60, max(1, cleanup_deadline - time.monotonic())))
+                          if removed.returncode != 0:
+                              raise RuntimeError("Owned path removal failed: " + removed.stderr)
+                      elif path.exists():
+                          path.unlink()
+                      absent = not path.exists()
+                      cleanup["removedPaths"].append({"path": str(path), "absent": absent})
+                      if not absent:
+                          cleanup["errors"].append("Owned path still present: " + str(path))
+                  except Exception as error:
+                      cleanup["errors"].append(str(error))
+          else:
+              cleanup["errors"].append("Owned VM remains or root ownership unavailable: disk deletion refused")
+          cleanup["observedAt"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
+          cleanup["status"] = "CLEANUP_OBSERVED" if cleanup["noOwnedContainersRemain"] and not cleanup["errors"] else "BLOCKED"
+          data = (json.dumps(cleanup, indent=2) + "\n").encode()
+          if root_owned:
+              (root / "cleanup.json").write_bytes(data)
+          report["cleanup"] = {"status": cleanup["status"], "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+          report["cleanup"]["persistedToOwnedRoot"] = root_owned
+          report["cleanupReceipt"] = cleanup
+          report["fullAcceptanceStatus"] = "BLOCKED"
+          if root_owned:
+              (root / "report.json").write_text(json.dumps(report, indent=2) + "\n")
+          print("KARAOKE_WINDOWS_INITIAL_FEASIBILITY_JSON_BEGIN")
+          print(json.dumps(report, indent=2))
+          print("KARAOKE_WINDOWS_INITIAL_FEASIBILITY_JSON_END")
+          if report["status"] != "INITIAL_OBSERVATIONS_COMPLETE_NOT_ACCEPTANCE" or cleanup["status"] != "CLEANUP_OBSERVED":
+              raise SystemExit(1)
+          FINALIZER
