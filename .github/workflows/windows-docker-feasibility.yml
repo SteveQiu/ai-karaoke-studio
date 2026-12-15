@@ -302,6 +302,79 @@ jobs:
                   or identity["returnedBytes"] != len(instance_id.encode("utf-16-le")) + 2):
                   raise RuntimeError("Bound HDA interface identity: failed/unbound native property")
 
+          def validate_driver_association(inventory, proof, function, file_paths):
+              import ntpath
+              def need(value, reason):
+                  if not value:
+                      raise RuntimeError("Bound WMI association: " + reason)
+              def text(value):
+                  return isinstance(value, str) and 0 < len(value) <= 65536 and bool(value.strip()) and "\0" not in value
+              def path(value):
+                  need(text(value) and ntpath.isabs(value) and bool(ntpath.splitdrive(value)[0]), "invalid file path")
+                  return ntpath.normcase(ntpath.normpath(value))
+              need(isinstance(inventory, dict) and inventory["phase"] == "COMPLETE_NATIVE_WMI_ASSOCIATION_INVENTORY"
+                   and inventory["method"] == "Get-WmiObject" and inventory["computer"] == "."
+                   and inventory["className"] == "Win32_PnPSignedDriverCIMDataFile"
+                   and inventory["namespace"].casefold() == "root\\cimv2", "incomplete/nonlocal inventory")
+              machine = inventory["machineName"]
+              need(text(machine) and re.fullmatch(r"[A-Za-z0-9_.-]{1,63}", machine) is not None, "missing local machine identity")
+              relative = r'(?P<class>[A-Za-z_][A-Za-z_0-9]*)\.(?P<key>[A-Za-z_][A-Za-z_0-9]*)="(?P<value>(?:[^"\\]|\\[\\"])*)"'
+              absolute = r'\\\\(?P<server>[A-Za-z0-9_.-]+)\\(?P<namespace>root[\\/]cimv2):' + relative
+              def reference(observation, class_name, key_name):
+                  need(isinstance(observation, dict) and observation["phase"] == "COMPLETE_NATIVE_WMI_REFERENCE"
+                       and observation["error"] is None and observation["releaseErrors"] == [], "partial/failed reference")
+                  need(all(type(observation[key]) is int and observation[key] == 0
+                           for key in ("releaseKey", "releaseKeys", "releaseParser")), "reference COM release failure")
+                  need(observation["isClass"] is False and observation["isSingleton"] is False
+                       and type(observation["keyCount"]) is int and observation["keyCount"] == 1
+                       and observation["keyValueType"] == "System.String"
+                       and observation["authority"] in (None, ""), "unknown reference shape")
+                  need(text(observation["keyValue"]), "empty reference key")
+                  for field, pattern in (("rawReference", absolute), ("canonicalPath", absolute), ("relativePath", relative)):
+                      need(text(observation[field]), "missing native reference text")
+                      match = re.fullmatch(pattern, observation[field], re.I)
+                      need(match is not None, "unsupported reference syntax")
+                      value = re.sub(r'\\([\\"])', lambda item: item[1], match["value"])
+                      need(match["class"].casefold() == observation["className"].casefold() == class_name.casefold()
+                           and match["key"].casefold() == observation["keyName"].casefold() == key_name.casefold()
+                           and value == observation["keyValue"], "raw/native reference mismatch")
+                      if field != "relativePath":
+                          need(match["server"].casefold() == observation["server"].casefold()
+                               and match["server"].casefold() in {".", "localhost", machine.casefold()}
+                               and match["namespace"].replace("/", "\\").casefold()
+                               == observation["namespace"].replace("/", "\\").casefold() == "root\\cimv2",
+                               "remote/unbound namespace")
+                  return observation["keyValue"]
+              count, groups = inventory["rowCount"], inventory["antecedents"]
+              need(type(count) is int and 0 < count <= 32768 and isinstance(groups, list)
+                   and 0 < len(groups) <= 4096, "empty/excessive reference inventory")
+              all_indices, target_indices, raw_references = [], {}, []
+              for group_index, group in enumerate(groups):
+                  value = reference(group["reference"], "Win32_PnPSignedDriver", "DeviceID")
+                  indices = group["rowIndices"]
+                  need(isinstance(indices, list) and bool(indices)
+                       and all(type(index) is int and 0 <= index < count for index in indices)
+                       and indices == sorted(set(indices)), "invalid source row indices")
+                  all_indices.extend(indices)
+                  raw_references.append(group["reference"]["rawReference"])
+                  if value.casefold() == function.casefold():
+                      target_indices.update((index, group_index) for index in indices)
+              need(sorted(all_indices) == list(range(count)) and len(raw_references) == len(set(raw_references)),
+                   "missing/duplicated source rows or reference groups")
+              need(isinstance(proof, dict) and proof["phase"] == "COMPLETE_NATIVE_DRIVER_FILE_ASSOCIATIONS"
+                   and proof["functionInstanceId"].casefold() == function.casefold(), "unbound association proof")
+              matches = proof["matches"]
+              need(isinstance(matches, list) and 0 < len(matches) <= 1024
+                   and sorted(item["sourceIndex"] for item in matches) == sorted(target_indices), "missing/extra driver references")
+              observed_paths = []
+              for item in matches:
+                  need(type(item["sourceIndex"]) is int and type(item["antecedentIndex"]) is int
+                       and target_indices[item["sourceIndex"]] == item["antecedentIndex"], "unrelated antecedent")
+                  value = reference(item["dependent"], "CIM_DataFile", "Name")
+                  need(path(value) == path(item["filePath"]), "unrelated dependent file")
+                  observed_paths.append(path(value))
+              need(set(observed_paths) == {path(value) for value in file_paths}, "unbound associated file set")
+
           def validate_audio_evidence(audio):
               """Receipt consistency gate, not independent native/device acceptance."""
               import base64
@@ -364,6 +437,8 @@ jobs:
                   files = row["files"]
                   need(0 < len(associated) <= 64 and len(set(associated)) == len(associated)
                        and image in associated, "missing service image association")
+                  validate_driver_association(audio["associationInventory"], row["associationProof"], function,
+                                              row["associationFilePaths"])
                   need(isinstance(files, list) and sorted(path(item["path"]) for item in files) == sorted(associated),
                        "missing/extra/unrelated associated file")
                   for file in files:
@@ -1045,6 +1120,56 @@ jobs:
             $details.exceptionChainTruncated=$null -ne $exception
             $details
           }
+          function Read-LocalWmiReference {
+            param([string]$RawReference,[string]$ClassName,[string]$KeyName,[string]$MachineName,
+              [System.Collections.IDictionary]$Observation)
+            $parser=$null;$keys=$null;$key=$null;$primary=$null
+            $Observation.rawReference=$RawReference;$Observation.phase='PARSING_NATIVE_WMI_REFERENCE'
+            $Observation.error=$null;$Observation.releaseErrors=@()
+            $Observation.releaseKey=$null;$Observation.releaseKeys=$null;$Observation.releaseParser=$null
+            try {
+              if ([string]::IsNullOrWhiteSpace($RawReference) -or $RawReference.Length -gt 65536 -or $RawReference.Contains([string][char]0)) {
+                throw 'Invalid raw WMI association reference'
+              }
+              $parser=New-Object -ComObject WbemScripting.SWbemObjectPath
+              $parser.Path=$RawReference
+              $Observation.canonicalPath=$parser.Path;$Observation.relativePath=$parser.Relpath
+              $Observation.className=$parser.Class;$Observation.namespace=$parser.Namespace;$Observation.server=$parser.Server
+              $Observation.authority=$parser.Authority;$Observation.isClass=$parser.IsClass;$Observation.isSingleton=$parser.IsSingleton
+              $keys=$parser.Keys
+              $Observation.keyCount=$keys.Count
+              if ($Observation.isClass -or $Observation.isSingleton -or $keys.Count -ne 1 -or
+                  $Observation.className -ine $ClassName -or $Observation.namespace.Replace('/','\') -ine 'root\cimv2' -or
+                  $Observation.server -notin @('.','localhost',$MachineName) -or $Observation.authority) {
+                throw 'WMI association reference is not an exact local instance'
+              }
+              $key=$keys.Item($KeyName,0)
+              $Observation.keyName=$key.Name;$Observation.keyValue=$key.Value;$Observation.keyValueType=$null
+              if ($null -ne $Observation.keyValue) { $Observation.keyValueType=$Observation.keyValue.GetType().FullName }
+              if ($Observation.keyName -ine $KeyName -or $Observation.keyValueType -ne 'System.String' -or
+                  [string]::IsNullOrWhiteSpace($Observation.keyValue)) { throw 'WMI association reference key is missing or not a string' }
+            } catch {
+              $primary=$_
+              $Observation.error=ConvertTo-ObservedFailure -Failure $primary
+            } finally {
+              if ($null -ne $key) {
+                try { $Observation.releaseKey=[Runtime.InteropServices.Marshal]::FinalReleaseComObject($key) }
+                catch { $Observation.releaseErrors += $_.ToString() }
+              }
+              if ($null -ne $keys) {
+                try { $Observation.releaseKeys=[Runtime.InteropServices.Marshal]::FinalReleaseComObject($keys) }
+                catch { $Observation.releaseErrors += $_.ToString() }
+              }
+              if ($null -ne $parser) {
+                try { $Observation.releaseParser=[Runtime.InteropServices.Marshal]::FinalReleaseComObject($parser) }
+                catch { $Observation.releaseErrors += $_.ToString() }
+              }
+            }
+            if ($null -ne $primary) { throw $primary }
+            if ($Observation.releaseErrors.Count -or $Observation.releaseKey -ne 0 -or
+                $Observation.releaseKeys -ne 0 -or $Observation.releaseParser -ne 0) { throw 'Owned WMI reference parser release failed' }
+            $Observation.phase='COMPLETE_NATIVE_WMI_REFERENCE'
+          }
           try {
             $shareBinding = $null
             for($attempt=0;$attempt -lt 60;$attempt++) {
@@ -1694,7 +1819,7 @@ jobs:
             for([uint32]$i=0;$i -lt [ConsoleAudioProbe]::waveInGetNumDevs();$i++) { $inputs += [ConsoleAudioProbe]::Input($i) }
             for([uint32]$i=0;$i -lt [ConsoleAudioProbe]::waveOutGetNumDevs();$i++) { $outputs += [ConsoleAudioProbe]::Output($i) }
             $result.audio = [ordered]@{windowsDirectory=$env:windir;waveInDiagnostic=$inputs;waveOutDiagnostic=$outputs;endpoints=@();bindings=@();
-              endpointDiagnostics=@();lastEndpointAttempt=$null;driverQueries=@();signedDriverInventoryCount=$null;
+              endpointDiagnostics=@();lastEndpointAttempt=$null;driverQueries=@();signedDriverInventoryCount=$null;associationInventory=$null;
               limitation='Opaque CoreAudio/WinMM identity joins and observed PnP ancestry/driver/catalog members only. No frames/privacy/app acceptance.'}
             $result.stage='ENDPOINT_NATIVE_BINDING'
             $endpoints = @()
@@ -1752,16 +1877,56 @@ jobs:
               $query.serviceImagePath=$servicePath
               $result.stage='DRIVER_CIM_IDENTITY_DIAGNOSTICS';$query.stage=$result.stage
               $query.driverCimIdentity=[ordered]@{className=$driver.CimSystemProperties.ClassName;
-                namespace=$driver.CimSystemProperties.Namespace;path=[string]$driver.CimSystemProperties.Path;
+                namespace=$driver.CimSystemProperties.Namespace;
+                pathPropertyAvailable=($null -ne $driver.CimSystemProperties.PSObject.Properties['Path']);
                 possibleKeys=@($driver.CimInstanceProperties | Where-Object Name -in @('Name','SystemName','SystemCreationClassName','DeviceID') |
                   ForEach-Object { [ordered]@{name=$_.Name;flags=[string]$_.Flags;value=$_.Value} })}
-              # WMI association is queried on this exact driver instance, not a
-              # friendly-name/provider search or a DriverStore filename wildcard.
-              $result.stage='DRIVER_FILE_ASSOCIATIONS';$query.stage=$result.stage
-              $associated = @(Get-CimAssociatedInstance -InputObject $driver -Association Win32_PnPSignedDriverCIMDataFile -ResultClassName CIM_DataFile)
-              $query.associatedFileNames=@($associated | Select-Object -ExpandProperty Name)
+              # WHQL CIM instances can expose a null Name key. Use actual association
+              # references, never a constructed driver path or filename wildcard.
+              if ($null -eq $result.audio.associationInventory) {
+                $result.stage='WMI_ASSOCIATION_REFERENCE_INVENTORY';$query.stage=$result.stage
+                $inventory=[ordered]@{phase='ENUMERATING';method='Get-WmiObject';className='Win32_PnPSignedDriverCIMDataFile';
+                  namespace='root\cimv2';computer='.';machineName=[Environment]::MachineName;rowCount=$null;antecedents=@()}
+                $result.audio.associationInventory=$inventory
+                $associationRows=@(Get-WmiObject -Class Win32_PnPSignedDriverCIMDataFile -Namespace 'root\cimv2' -ComputerName '.')
+                $inventory.rowCount=$associationRows.Count
+                if ($associationRows.Count -eq 0 -or $associationRows.Count -gt 32768) { throw 'Empty/excessive WMI association inventory' }
+                $referenceGroups=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+                $result.stage='WMI_ANTECEDENT_REFERENCE_PARSE';$query.stage=$result.stage
+                for($sourceIndex=0;$sourceIndex -lt $associationRows.Count;$sourceIndex++) {
+                  $raw=$associationRows[$sourceIndex].Antecedent
+                  if ($raw -isnot [string] -or [string]::IsNullOrWhiteSpace($raw)) { throw 'Missing raw WMI antecedent reference' }
+                  if (!$referenceGroups.ContainsKey($raw)) {
+                    if ($referenceGroups.Count -ge 4096) { throw 'Excessive unique WMI antecedents' }
+                    $group=[ordered]@{reference=[ordered]@{};rowIndices=@();index=$inventory.antecedents.Count}
+                    $inventory.antecedents += $group
+                    $referenceGroups.Add($raw,$group)
+                    Read-LocalWmiReference -RawReference $raw -ClassName Win32_PnPSignedDriver -KeyName DeviceID -MachineName $inventory.machineName -Observation $group.reference
+                  }
+                  $referenceGroups[$raw].rowIndices += $sourceIndex
+                }
+                $inventory.phase='COMPLETE_NATIVE_WMI_ASSOCIATION_INVENTORY'
+              }
+              $inventory=$result.audio.associationInventory
+              $result.stage='WMI_EXACT_DRIVER_DEPENDENT_REFERENCES';$query.stage=$result.stage
+              $proof=[ordered]@{phase='MATCHING';functionInstanceId=$id;matches=@()}
+              $query.associationProof=$proof
+              foreach($group in $inventory.antecedents) {
+                if ($group.reference.keyValue -ine $id) { continue }
+                foreach($sourceIndex in $group.rowIndices) {
+                  if ($proof.matches.Count -ge 1024) { throw 'Excessive exact-driver WMI associations' }
+                  $raw=$associationRows[$sourceIndex].Dependent
+                  if ($raw -isnot [string]) { throw 'Missing raw WMI dependent reference' }
+                  $match=[ordered]@{sourceIndex=$sourceIndex;antecedentIndex=$group.index;dependent=[ordered]@{};filePath=$null}
+                  $proof.matches += $match
+                  Read-LocalWmiReference -RawReference $raw -ClassName CIM_DataFile -KeyName Name -MachineName $inventory.machineName -Observation $match.dependent
+                  $match.filePath=(Get-Item -LiteralPath $match.dependent.keyValue).FullName
+                }
+              }
+              $proof.phase='COMPLETE_NATIVE_DRIVER_FILE_ASSOCIATIONS'
+              $query.associatedFileNames=@($proof.matches | ForEach-Object { $_.dependent.keyValue })
               $result.stage='RESOLVE_ASSOCIATED_FILE_PATHS';$query.stage=$result.stage
-              $associationPaths = @($associated | ForEach-Object { (Get-Item -LiteralPath $_.Name).FullName } | Sort-Object -Unique)
+              $associationPaths = @($proof.matches | ForEach-Object { $_.filePath } | Sort-Object -Unique)
               $query.associationFilePaths=$associationPaths
               if ($associationPaths.Count -eq 0 -or $associationPaths.Count -gt 64 -or $associationPaths -notcontains $servicePath) {
                 throw 'Installed service image is not in this exact driver file association'
@@ -1770,7 +1935,8 @@ jobs:
                 pnpInstanceId=$pnp[0].InstanceId;pnpStatus=$pnp[0].Status;
                 driver=$driver | Select-Object DeviceID,DeviceName,DriverProviderName,DriverVersion,DriverDate,InfName,IsSigned,Signer;
                 deviceService=$serviceName;service=$service | Select-Object Name,State,PathName;
-                serviceImagePath=$servicePath;associationDeviceId=$driver.DeviceID;associationFilePaths=$associationPaths;files=@()}
+                serviceImagePath=$servicePath;associationDeviceId=$driver.DeviceID;associationFilePaths=$associationPaths;
+                associationProof=$proof;files=@()}
               $result.audio.bindings += $row
               foreach($path in $associationPaths) {
                 $result.stage='CATALOG_MEMBER_TRUST';$query.stage=$result.stage;$query.currentMemberPath=$path
