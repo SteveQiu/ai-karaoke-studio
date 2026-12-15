@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 1,
+  "kind": "user-authorized-acceptance-contract-decision",
+  "decisionId": "store-functional-acceptance-contract-v1",
+  "recordedDate": "2026-12-14",
+  "status": "IMPLEMENTATION_AUTHORIZED",
+  "authority": "Explicit user decision after genuine Tank proposal and independent proposal review.",
+  "userDecision": "Approve implementing this exact proposal; retain all remaining release gates",
+  "proposal": {
+    "authorRole": "Tank",
+    "nativeSessionId": "43d1ba80-6a5d-4106-9d34-673b583bbf97",
+    "finalMessageId": "f721d952-f6a5-4167-85c3-1384f4c82ca7",
+    "bytes": 18340,
+    "sha256": "8972cace9acfd0efaf0351cfc19079bd14707a1c632273ffa7d3ea8629e30578",
+    "independentReview": {
+      "role": "Evidence Reviewer",
+      "agentId": "97b05eb2-ace8-49ed-b480-a60b97635e02",
+      "claims": ["P1", "P2", "P3", "P4"],
+      "verdict": "APPROVED",
+      "scope": "Proposal authenticity, explicit retained invariants, fail-closed design and user-decision sufficiency only."
+    }
+  },
+  "scope": {
+    "branch": "main",
+    "packageVersion": "1.0.0",
+    "msixVersion": "1.0.0.0",
+    "storeDisplayName": "Karaoke Studio from mp3",
+    "desktopProductName": "Karaoke Studio",
+    "target": "full",
+    "newProfile": "store-functional-v1",
+    "legacyProfile": "strict-native-v1"
+  },
+  "strictNativeContract": {
+    "controllingDecision": ".squad\\agents\\tank\\owned-temp-baseline-contract-decision-20261209.json",
+    "changed": false,
+    "unresolvedClassificationMayPass": false,
+    "historicalMissingProfile": "Strict legacy interpretation only; never opt into the new profile."
+  },
+  "storeFunctionalContract": {
+    "selectionAuthority": "Fresh canonical registered Tank source approval explicitly binding the new profile and exact reviewed source.",
+    "onlyRelaxation": "Exhaustive positive classification of otherwise well-bound, successfully collected UNKNOWN FILE_OBJECT observations is not mandatory for this separate profile.",
+    "classificationVerdictWhenUnresolved": "NOT VERIFIED",
+    "classificationRowsAndCounters": "Preserve actual raw queries, failures, rows, resolved/unresolved counts and subtype accounting. Do not zero, omit or reinterpret them.",
+    "forbiddenSubstitutions": [
+      "A device name, object equality, preexistence, failed query, zero value or missing field is not positive file-kind classification.",
+      "The report, environment or free CLI input cannot choose a weaker acceptance profile.",
+      "A failed strict-native check cannot fall back to store-functional acceptance.",
+      "A successful empty visible-file census does not prove that every unknown or unlinked native object is classified or leak-free.",
+      "wholeTreeExitVerified=false is not exhaustive process-tree or compiler closure."
+    ],
+    "retainedMandatoryEvidence": [
+      "Exact raw transport/DTO equality, lossless types, nonce, collector identity/lifetime, EOF, byte caps, deadlines and confirmed collector exit.",
+      "Positive complete native filesystem census and full file identities, required metadata, held process/parent identity, effective TEMP/TMP, scan accounting and successful rechecks.",
+      "Unchanged baseline identities and metadata across all held phases; no baseline subtraction or deletion.",
+      "Fresh stream identity and request window, positive package-process user and matching handle, actual content and EOF, backing-file byte/hash match, matching successful close and stream disappearance.",
+      "Exact-owner failure retention and refusal of unsafe subsequent probes or cleanup.",
+      "Actual exact-root and witnessed-child exit, followed by a real bound post-stop native files=[] census.",
+      "Existing package, actual manifest/display-name/version, offline/denial/restart, rendered UI, coexistence, isolated data, uninstall and restoration checks.",
+      "Package-specific functional/model/audio/microphone evidence bound through safe raw checkEvidence receipts, not unchecked passed strings.",
+      "Unchanged reviewer authority/independence, canonical source approval, source/run/artifact identity, freshness, immutable staging, one-use capabilities and exact-byte final promotion."
+    ],
+    "unsafeCollectionStillRefuses": [
+      "Duplication failure or unreadable known disk handle.",
+      "Malformed/omitted rows or inconsistent accounting.",
+      "Incomplete scan, pending/unsafe query, transport failure or failed recheck.",
+      "Missing positive required stream ownership, incomplete exit or nonempty final file census."
+    ]
+  },
+  "approvedSchemaDesign": {
+    "sourceApproval": 4,
+    "provenance": 3,
+    "capability": 3,
+    "nativeCollector": 2,
+    "outerRuntime": 2,
+    "msixRuntime": 2,
+    "installedAcceptanceReport": 2,
+    "installedAcceptanceAttestation": 2,
+    "compatibility": "Preserve historical generations unchanged; reject unknown or mixed schemas/profiles. No historical acceptance authorizes the new route."
+  },
+  "requiredNewFunctionalChecks": [
+    "exeOffline",
+    "exeRestartPersistence",
+    "exeProductFunctional",
+    "msixProductFunctional",
+    "exeMicrophoneMonitor",
+    "msixMicrophoneMonitor"
+  ],
+  "thisDecisionDoesNotGrant": [
+    "A source-approval envelope or installed-acceptance attestation.",
+    "Permission to run packaging, dispatch, installations, native measurements or paid replays solely by possessing this record.",
+    "Final delivery, publication, deployment, Store submission or certification.",
+    "EXE Microsoft Store trusted-signing readiness.",
+    "A waiver of applicable WACK, actual Partner Center identity/package-group validation, policy/listing or real model/audio/microphone evidence."
+  ],
+  "evidenceBoundary": "This is shared process policy recording the authorized forward design. It is not a QA result, runtime receipt, reviewer approval envelope or proof of implementation."
+}

@@ -146,15 +146,16 @@ jobs:
           $approval = Get-Content -LiteralPath $env:APPROVAL_PATH -Raw | ConvertFrom-ReleaseJson
           $expectedCount = if ($env:RELEASE_TARGET -ceq 'full') { 2 } else { 1 }
           $expectedFormat = if ($env:RELEASE_TARGET -ceq 'full') { 'msix' } else { $null }
+          $expectedSchema = if ($approval.schemaVersion -ceq 4) { 3 } else { 2 }
           if ($report.verdict -cne 'CANDIDATE' -or $report.publishable -cne $false -or
-              $report.target -cne $env:RELEASE_TARGET -or $report.schemaVersion -ne 2 -or
+              $report.target -cne $env:RELEASE_TARGET -or $report.schemaVersion -ne $expectedSchema -or
               $report.storePackageFormat -cne $expectedFormat -or $report.installerAcceptance.status -cne 'unexecuted' -or
               $report.source.approvalCommit -cne $env:APPROVAL_COMMIT -or
               $report.source.head -cne $approval.targetCommit -or @($report.artifacts).Count -ne $expectedCount) {
             throw 'Candidate provenance does not match the explicitly approved source and package format.'
           }
           $env:CANDIDATE_VERIFY_PATH = $relativeStage
-          node --input-type=module -e "import { verifyCandidateRelease } from './scripts/release-artifact-verification.mjs'; const r = await verifyCandidateRelease({ root: process.cwd(), releaseDir: process.env.CANDIDATE_VERIFY_PATH }); console.log(JSON.stringify({ verdict: 'CANDIDATE', target: r.provenance.target, artifacts: r.artifacts }));"
+          node --input-type=module -e "import { verifyCandidateRelease } from './scripts/release-artifact-verification.mjs'; import { acceptanceProfile } from './scripts/release-target-policy.mjs'; const r = await verifyCandidateRelease({ root: process.cwd(), releaseDir: process.env.CANDIDATE_VERIFY_PATH }); console.log(JSON.stringify({ verdict: 'CANDIDATE', target: r.provenance.target, acceptanceProfile: acceptanceProfile(r.approval.approval, 'approval'), artifacts: r.artifacts }));"
           if ($LASTEXITCODE -ne 0) { throw 'Read-back verification of exact candidate bytes/ASAR/MSIX failed.' }
           $changes = @(git status --porcelain=v1 --untracked-files=all)
           if ($LASTEXITCODE -ne 0 -or $changes.Count) { throw 'Build changed the approval checkout.' }
@@ -184,8 +185,13 @@ jobs:
           $root = Join-Path $pwd "qa\runtime-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
           $install = Join-Path $root 'install'; $profile = Join-Path $root 'profile'
           $result = Join-Path $root 'observations.json'; $capture = Join-Path $root 'rendered.png'
+          $restartCapture = Join-Path $root 'restart-rendered.png'
           $helper = Join-Path $root 'capture.cjs'; $sentinel = Join-Path $profile 'retention-sentinel.txt'
           $paths = @($root, $install, $profile, $result, $capture, $helper, $sentinel,
+            $restartCapture, "$root\settings-before.json", "$root\settings-after.json",
+            "$root\restart-stdout.log", "$root\restart-stderr.log", "$root\restart-capture-stderr.log",
+            "$root\restart-command-stdout.json", "$root\restart-command-stderr.json",
+            "$root\exeRestartPersistence.json", "$root\exeRestartPersistence-restartPersistence.json",
             "$root\tmp", "$root\appdata", "$root\localappdata", "$root\stdout.log", "$root\stderr.log", "$root\capture-stderr.log",
             "$profile\DevToolsActivePort", "$profile\settings.json", "$profile\logs", "$profile\logs\karaoke-studio.log")
           foreach ($path in $paths) { Assert-QaPath $path }
@@ -201,7 +207,7 @@ jobs:
             createdAt = [DateTime]::UtcNow.ToString('o'); independentApproval = $false
             scope = 'selected-target-runtime'; target = $env:RELEASE_TARGET
             msixInstalledAcceptance = 'unexecuted'
-            environment = @{ kind = 'disposable-windows'; runner = $env:RUNNER_ENVIRONMENT; image = $env:ImageVersion
+            environment = @{ kind = 'disposable-windows'; isolatedFromLiveAccount = $true; runner = $env:RUNNER_ENVIRONMENT; image = $env:ImageVersion
               runId = $env:GITHUB_RUN_ID; runAttempt = $env:GITHUB_RUN_ATTEMPT; workflowSha = $env:GITHUB_WORKFLOW_SHA }
             limitations = @('Process/visible-window polling is bounded (~500ms plus enumeration); transient activity can escape sampling.',
               'Bundleware measurement covers HKCU/HKLM ARP changes in both physical registry views, not arbitrary filesystem/network activity.',
@@ -209,6 +215,7 @@ jobs:
               'Retention covers the actual isolated Electron userData profile, not a live-account upgrade or default-profile migration.')
             checks = [ordered]@{}; observations = [ordered]@{}; events = @(); errors = @()
           }
+          $measurement = @{ app = $null; lifetime = $null }
           function Measure-Case($Name, [scriptblock]$Body) {
             $evidence.checks[$Name] = 'failed'
             & $Body
@@ -340,12 +347,40 @@ jobs:
             $provenance = Get-Content "$env:CANDIDATE_PATH\provenance.json" -Raw | ConvertFrom-ReleaseJson
             $package = Get-Content package.json -Raw | ConvertFrom-ReleaseJson
             $approval = Get-Content $env:APPROVAL_PATH -Raw | ConvertFrom-ReleaseJson
+            $contractScript = @'
+          import { validateApproval } from './scripts/release-artifact-verification.mjs';
+          import { assertAcceptanceProfileBinding } from './scripts/release-target-policy.mjs';
+          import { readFile } from 'node:fs/promises';
+          const p = JSON.parse(await readFile(process.env.CANDIDATE_PATH + '\\provenance.json', 'utf8'));
+          const a = await validateApproval(process.cwd(), process.env.APPROVAL_PATH, { expectedHead: process.env.APPROVAL_COMMIT, expectedTarget: process.env.RELEASE_TARGET });
+          if (a.sha256 !== p.approval.sha256 || a.targetCommit !== p.source.head) throw Error('Runtime canonical approval differs.');
+          console.log(assertAcceptanceProfileBinding(a.approval, p, 'provenance'));
+          '@
+            $selectedProfile = @(& node --input-type=module -e $contractScript)
+            if ($LASTEXITCODE -ne 0 -or $selectedProfile.Count -ne 1 -or
+                $selectedProfile[0] -cnotin @('strict-native-v1','store-functional-v1')) { throw 'Runtime approval contract invalid.' }
+            $storeFunctional = $selectedProfile[0] -ceq 'store-functional-v1'
+            function Add-StoreContract($Value) {
+              if ($storeFunctional) {
+                $Value.schemaVersion = 2; $Value.acceptanceProfile = $selectedProfile[0]
+                $Value.runId = $env:GITHUB_RUN_ID; $Value.runAttempt = $env:GITHUB_RUN_ATTEMPT
+              }
+            }
+            Add-StoreContract $evidence
+            if ($storeFunctional) {
+              $evidence.checkEvidence = @{}
+              $evidence.functionalEvidenceStatus = 'incomplete'
+              foreach ($name in @('exeOffline','exeRestartPersistence','exeProductFunctional',
+                  'msixProductFunctional','exeMicrophoneMonitor','msixMicrophoneMonitor')) { $evidence.checks[$name] = 'unexecuted' }
+              $evidence.limitations += 'EXE installation precedes MSIX isolation: NOT silent-offline EXE proof. Product/model/audio/microphone cases remain unexecuted pending separately authorized real receipts. observations-complete covers supported automated measurements only.'
+            }
             $exe = Join-Path $env:CANDIDATE_PATH "Karaoke Studio-Setup-$($package.version).exe"
             Measure-Case 'binding' {
               $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant(); $bytes = (Get-Item $exe).Length
               $evidence.binding = @{ installerSha256 = $hash; installerBytes = $bytes; packageVersion = $package.version
                 sourceCommit = $provenance.source.head; sourceApprovalCommit = $env:APPROVAL_COMMIT
                 sourceApprovalSha256 = $provenance.approval.sha256; provenanceSha256 = (Get-FileHash "$env:CANDIDATE_PATH\provenance.json").Hash.ToLowerInvariant() }
+              Add-StoreContract $evidence.binding
               if ($provenance.verdict -cne 'CANDIDATE' -or $provenance.publishable -cne $false -or
                   $provenance.packageVersion -cne $package.version -or $approval.packageVersion -cne $package.version -or
                   $provenance.source.approvalCommit -cne $env:APPROVAL_COMMIT -or
@@ -389,10 +424,24 @@ jobs:
                 if ($actual -cne $expected) { throw "Installed payload differs: $relative" }
                 @{ path = $relative; bytes = $_.Length; sha256 = $actual.ToLowerInvariant() }
               })
+              if ($storeFunctional) {
+                $image = Get-Item -LiteralPath "$install\Karaoke Studio.exe"
+                $expectedImage = $provenance.verification.installedImages.exe
+                $imageHash = (Get-FileHash -LiteralPath $image.FullName).Hash.ToLowerInvariant()
+                if ($expectedImage.relativePath -cne 'Karaoke Studio.exe' -or
+                    $image.Length -ne $expectedImage.bytes -or $imageHash -cne $expectedImage.sha256) {
+                  throw 'Installed image differs from independent packaged-image provenance.'
+                }
+                $evidence.observations.installedImage = @{ installRoot = $install; program = $image.FullName
+                  bytes = $image.Length; programSha256 = $imageHash; verifiedAt = [DateTime]::UtcNow.ToString('o') }
+                $evidence.observations.processLifetimes = @()
+              }
             }
             Measure-Case 'renderedUi' {
               Set-Content $sentinel $token -NoNewline
               $app = Start-Process "$install\Karaoke Studio.exe" -ArgumentList "--user-data-dir=`"$profile`" --enable-private-automation --remote-debugging-address=127.0.0.1 --remote-debugging-port=0" -PassThru -RedirectStandardOutput "$root\stdout.log" -RedirectStandardError "$root\stderr.log"
+              $measurement.app = $app
+              $measurement.lifetime = @{ pid = $app.Id; startTicks = $app.StartTime.ToUniversalTime().Ticks.ToString() }
               Register-Owned $app
               $deadline = [DateTime]::UtcNow.AddSeconds(60)
               do {
@@ -403,7 +452,7 @@ jobs:
               @'
           const fs = require('node:fs');
           (async () => {
-            const [profile, output] = process.argv.slice(2);
+            const [profile, output, settingsMode] = process.argv.slice(2);
             const port = Number(fs.readFileSync(require('node:path').join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0]);
             if (!Number.isInteger(port) || port < 1 || port > 65535) throw Error('Invalid local CDP port');
             const pages = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
@@ -413,11 +462,37 @@ jobs:
             ws.onmessage = ({ data }) => { const r = JSON.parse(data); const p = pending.get(r.id); if(p) { pending.delete(r.id); r.error ? p.reject(Error(JSON.stringify(r.error))) : p.resolve(r.result); } };
             await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
             const call = (method, params = {}) => new Promise((resolve, reject) => { const id = ++seq; pending.set(id, {resolve,reject}); ws.send(JSON.stringify({id,method,params})); });
+            const evaluate = async expression => {
+              const r = await call('Runtime.evaluate', {expression, returnByValue:true, awaitPromise:true});
+              if (r.exceptionDetails) throw Error(JSON.stringify(r.exceptionDetails));
+              return r.result.value;
+            };
+            const click = async selector => evaluate(`(() => { const e=document.querySelector(${JSON.stringify(selector)}); if(!e || e.disabled) throw Error('Unavailable settings menu'); e.click(); return true; })()`);
+            let setting;
+            if (settingsMode) {
+              if (!['set-locale','observe-locale'].includes(settingsMode)) throw Error('Unknown settings observation');
+              const startedAt = new Date().toISOString();
+              if (settingsMode === 'set-locale') {
+                if (await evaluate('(async () => (await window.karaoke.getSettings()).uiLocale)()') !== 'en') throw Error('Fresh profile is not default English');
+                await click('#app-menu-view');
+                await click('#app-menu-view-interface-language');
+                await click('#app-menu-view-interface-language-fr');
+              }
+              const deadline = Date.now()+10000;
+              do {
+                setting = await evaluate('(async () => ({ effectiveValue:(await window.karaoke.getSettings()).uiLocale, renderedValue:document.documentElement.lang }))()');
+                if (setting.effectiveValue === 'fr' && setting.renderedValue === 'fr') break;
+                await new Promise(resolve=>setTimeout(resolve,100));
+              } while(Date.now()<deadline);
+              if(setting.effectiveValue !== 'fr' || setting.renderedValue !== 'fr') throw Error('Application did not restore/render nondefault French');
+              setting = { ...setting, key:'uiLocale', defaultValue:'en', expectedValue:'fr', method:'rendered-menu+preload',
+                changedThroughApplication:settingsMode === 'set-locale', startedAt, observedAt:new Date().toISOString() };
+            }
             const dom = await call('Runtime.evaluate', {expression: '({ready:document.readyState,children:document.querySelector("#root")?.childElementCount,text:document.body.innerText,width:innerWidth,height:innerHeight})', returnByValue:true});
             const state = dom.result.value;
             if (state?.ready !== 'complete' || !state.children || !state.text?.includes('Karaoke Studio') || state.width < 100 || state.height < 100) throw Error('Rendered DOM not ready');
             fs.writeFileSync(output, Buffer.from((await call('Page.captureScreenshot', {format:'png',fromSurface:true})).data, 'base64'));
-            console.log(JSON.stringify({dom:state})); ws.close();
+            console.log(JSON.stringify({dom:state, setting})); ws.close();
           })().catch(e => { console.error(e); process.exitCode = 1; });
           setTimeout(() => process.exit(2), 20000).unref();
           '@ | Set-Content $helper
@@ -437,6 +512,90 @@ jobs:
                   (Select-String "$profile\logs\karaoke-studio.log" -Pattern ' ERROR ' -Quiet)) { throw 'Startup error or userData isolation not proven.' }
               $evidence.observations.appStatus = $state
             }
+            if ($storeFunctional) {
+              Measure-Case 'exeRestartPersistence' {
+                $restartStarted = [DateTime]::UtcNow.ToString('o')
+                $app = $measurement.app
+                if (!$app -or $app.HasExited -or $app.Id -ne $measurement.lifetime.pid -or
+                    $app.StartTime.ToUniversalTime().Ticks.ToString() -cne $measurement.lifetime.startTicks) {
+                  throw 'Retained rendered process handle/lifetime differs.'
+                }
+                $beforeProcess = @{ pid = $app.Id; startTicks = $app.StartTime.ToUniversalTime().Ticks.ToString() }
+                $beforeSetting = @(node $helper $profile "$root\restart-setting-before.png" 'set-locale')
+                if ($LASTEXITCODE -ne 0 -or $beforeSetting.Count -ne 1 -or $app.HasExited -or
+                    $app.StartTime.ToUniversalTime().Ticks.ToString() -cne $beforeProcess.startTicks) { throw 'Application setting write/readback failed.' }
+                $beforeSetting = ($beforeSetting[0] | ConvertFrom-ReleaseJson).setting
+                $beforeSetting | Add-Member -NotePropertyName process -NotePropertyValue $beforeProcess
+                Copy-Item -LiteralPath "$profile\settings.json" -Destination "$root\settings-before.json"
+                $beforeSentinel = Get-Content -LiteralPath $sentinel -Raw
+                $null = Snapshot-Owned
+                foreach ($id in @($owned.Keys)) { Stop-Owned $id }
+                if (!$app.WaitForExit(10000) -or !$app.HasExited) { throw 'Exact EXE root restart exit unconfirmed.' }
+                $firstExit = $app.ExitCode
+                $beforeExitedAt = [DateTime]::UtcNow.ToString('o')
+                $app.Dispose()
+                $app = Start-Process "$install\Karaoke Studio.exe" -ArgumentList "--user-data-dir=`"$profile`" --enable-private-automation --remote-debugging-address=127.0.0.1 --remote-debugging-port=0" -PassThru -RedirectStandardOutput "$root\restart-stdout.log" -RedirectStandardError "$root\restart-stderr.log"
+                $measurement.app = $app
+                $measurement.lifetime = @{ pid = $app.Id; startTicks = $app.StartTime.ToUniversalTime().Ticks.ToString() }
+                $restartedAt = [DateTime]::UtcNow.ToString('o')
+                Register-Owned $app
+                $deadline = [DateTime]::UtcNow.AddSeconds(60)
+                do {
+                  Start-Sleep -Milliseconds 500; $null = Snapshot-Owned
+                  try { $state = Automation 'status' } catch { $state = $null }
+                } until ($state -or [DateTime]::UtcNow -gt $deadline)
+                if (!$state -or $state.version -cne $package.version -or !$state.window.visible -or $state.window.url -cne 'karaoke://app/index.html') { throw 'Restarted EXE not rendered/ready.' }
+                $restartDom = @(node $helper $profile $restartCapture 'observe-locale' 2> "$root\restart-capture-stderr.log")
+                if ($LASTEXITCODE -ne 0 -or $restartDom.Count -ne 1 -or $app.HasExited -or
+                    $app.StartTime.ToUniversalTime().Ticks.ToString() -cne $measurement.lifetime.startTicks) { throw 'Restart rendered DOM/settings/screenshot failed.' }
+                $afterSetting = ($restartDom[0] | ConvertFrom-ReleaseJson).setting
+                $afterSetting | Add-Member -NotePropertyName process -NotePropertyValue $measurement.lifetime
+                Copy-Item -LiteralPath "$profile\settings.json" -Destination "$root\settings-after.json"
+                function Evidence-Ref([string]$Path) {
+                  Assert-QaPath $Path
+                  return @{ path = [IO.Path]::GetRelativePath($pwd.Path, $Path).Replace('\','/')
+                    bytes = (Get-Item -LiteralPath $Path).Length; sha256 = (Get-FileHash -LiteralPath $Path).Hash.ToLowerInvariant() }
+                }
+                $resources = @()
+                foreach ($pair in @(@('settings-before','settings-before.json'), @('settings-after','settings-after.json'),
+                    @('screenshot-before','restart-setting-before.png'), @('screenshot-after','restart-rendered.png'))) {
+                  $ref = Evidence-Ref (Join-Path $root $pair[1]); $ref.role = $pair[0]; $resources += $ref
+                }
+                $beforeSettings = Evidence-Ref "$root\settings-before.json"; $afterSettings = Evidence-Ref "$root\settings-after.json"
+                foreach ($channel in @('stdout','stderr')) {
+                  @{ channel = $channel; text = [string](Get-Content -LiteralPath "$root\$channel.log" -Raw)
+                    eof = $true; truncated = $false; error = $null } |
+                    ConvertTo-Json -Compress | Set-Content -LiteralPath "$root\restart-command-$channel.json"
+                }
+                $case = @{ caseId = 'restartPersistence'; status = 'measured'; method = 'automated'; errors = @()
+                  startedAt = $restartStarted; completedAt = [DateTime]::UtcNow.ToString('o'); resources = $resources
+                  command = @{ executable = "$install\Karaoke Studio.exe"; executableSha256 = (Get-FileHash "$install\Karaoke Studio.exe").Hash.ToLowerInvariant()
+                    arguments = @("--user-data-dir=$profile",'--enable-private-automation','--remote-debugging-address=127.0.0.1','--remote-debugging-port=0')
+                    exitCode = $firstExit; stdout = (Evidence-Ref "$root\restart-command-stdout.json"); stderr = (Evidence-Ref "$root\restart-command-stderr.json") }
+                  actual = @{ beforeProcess = $beforeProcess; afterProcess = @{ pid = $app.Id; startTicks = $app.StartTime.ToUniversalTime().Ticks.ToString() }
+                    beforeExited = $true; renderedBefore = $true; renderedAfter = $true; profile = $profile
+                    settingBefore = $beforeSetting; settingAfter = $afterSetting; restartedAt = $restartedAt; beforeExitedAt = $beforeExitedAt
+                    sentinelBefore = $beforeSentinel; sentinelAfter = (Get-Content -LiteralPath $sentinel -Raw)
+                    beforeSettings = @{ sha256 = $beforeSettings.sha256; bytes = $beforeSettings.bytes }
+                    afterSettings = @{ sha256 = $afterSettings.sha256; bytes = $afterSettings.bytes } } }
+                $binding = @{ acceptanceProfile = $selectedProfile[0]; target = 'full'; package = 'exe'; execution = 'installed-real-package'
+                  packageVersion = $package.version; sourceCommit = $provenance.source.head; sourceApprovalCommit = $provenance.source.approvalCommit
+                  sourceApprovalSha256 = $provenance.approval.sha256; runId = $env:GITHUB_RUN_ID; runAttempt = $env:GITHUB_RUN_ATTEMPT
+                  environment = $evidence.environment
+                  artifact = @{ name = [IO.Path]::GetFileName($exe); bytes = $evidence.binding.installerBytes; sha256 = $evidence.binding.installerSha256 } }
+                $writer = @'
+          import { writeFunctionalMeasurement } from './scripts/release-functional-evidence.mjs';
+          const chunks = []; for await (const chunk of process.stdin) chunks.push(chunk);
+          const p = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+          console.log(JSON.stringify(await writeFunctionalMeasurement(process.cwd(), p.directory, p.binding, 'exeRestartPersistence', [p.row])));
+          '@
+                $reference = @(@{ directory = $root; binding = $binding; row = $case } | ConvertTo-Json -Depth 20 -Compress |
+                  node --input-type=module -e $writer)
+                if ($LASTEXITCODE -ne 0 -or $reference.Count -ne 1) { throw 'Restart raw case validation/persistence failed.' }
+                $evidence.checkEvidence.exeRestartPersistence = $reference[0] | ConvertFrom-ReleaseJson
+                $evidence.observations.restartDom = $restartDom
+              }
+            }
             if ($env:RELEASE_TARGET -ceq 'full') {
               Measure-Case 'msixInstalledRuntime' {
                 $msixRoot = Join-Path $root 'msix'
@@ -445,6 +604,11 @@ jobs:
                 if ($msixReport.status -cne 'observations-complete' -or
                     $msixReport.binding.msixSha256 -cne $evidence.binding.msixSha256 -or
                     $msixReport.binding.msixBytes -ne $evidence.binding.msixBytes) { throw 'Full MSIX runtime observation binding failed.' }
+                if ($storeFunctional -and ($msixReport.schemaVersion -cne 2 -or
+                    $msixReport.acceptanceProfile -cne $selectedProfile[0] -or
+                    $msixReport.runId -cne $env:GITHUB_RUN_ID -or $msixReport.runAttempt -cne $env:GITHUB_RUN_ATTEMPT)) {
+                  throw 'MSIX runtime profile/run differs from canonical source approval.'
+                }
                 $evidence.msixInstalledAcceptance = 'measured-not-independently-approved'
                 $evidence.observations.msix = $msixReport
                 foreach ($name in 'msixInstall', 'msixRenderedUi', 'msixOffline', 'msixRestartPersistence',

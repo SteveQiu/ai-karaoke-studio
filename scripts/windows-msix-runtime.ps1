@@ -11,6 +11,7 @@ if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hos
   throw 'MSIX runtime/signing cleanup requires the authorized disposable GitHub-hosted Windows image.'
 }
 . (Join-Path $PSScriptRoot 'release-json.ps1')
+. (Join-Path $PSScriptRoot 'store-lifecycle-validation.ps1')
 function Assert-QaPath([string]$Path) {
   $relative = [IO.Path]::GetRelativePath($pwd.Path, [IO.Path]::GetFullPath($Path))
   if (!$relative.StartsWith('qa\', [StringComparison]::Ordinal)) { throw "Outside root qa: $relative" }
@@ -201,6 +202,32 @@ if (Test-Path -LiteralPath $RuntimeRoot) { throw 'MSIX observation directory alr
 New-Item -ItemType Directory -Path $RuntimeRoot, $profile | Out-Null
 $pkg = Get-Content package.json -Raw | ConvertFrom-ReleaseJson
 $provenance = Get-Content (Join-Path $CandidatePath 'provenance.json') -Raw | ConvertFrom-ReleaseJson
+$script:acceptanceProfile = 'strict-native-v1'
+$script:storeFunctional = $false
+if (!$diagnosticOnly) {
+  $contractScript = @'
+import { readFile } from 'node:fs/promises';
+import { validateApproval } from './scripts/release-artifact-verification.mjs';
+import { assertAcceptanceProfileBinding } from './scripts/release-target-policy.mjs';
+const p = JSON.parse(await readFile(process.argv[1], 'utf8'));
+const a = await validateApproval(process.cwd(), p.approval.path, { expectedHead: p.source.approvalCommit, expectedTarget: p.target });
+if(a.sha256 !== p.approval.sha256 || a.targetCommit !== p.source.head) throw Error('Runtime approval identity differs.');
+console.log(assertAcceptanceProfileBinding(a.approval, p, 'provenance'));
+'@
+  $selectedProfile = @(& node --input-type=module -e $contractScript (Join-Path $CandidatePath 'provenance.json'))
+  if ($LASTEXITCODE -ne 0 -or $selectedProfile.Count -ne 1 -or
+      $selectedProfile[0] -cnotin @('strict-native-v1','store-functional-v1')) { throw 'Canonical runtime acceptance contract validation failed.' }
+  $script:acceptanceProfile = $selectedProfile[0]
+  $script:storeFunctional = $script:acceptanceProfile -ceq 'store-functional-v1'
+}
+function Add-StoreContract($Value) {
+  if ($script:storeFunctional) {
+    if ($env:GITHUB_RUN_ID -cnotmatch '\A[1-9][0-9]*\z' -or
+        $env:GITHUB_RUN_ATTEMPT -cnotmatch '\A[1-9][0-9]*\z') { throw 'Runtime run identity missing.' }
+    $Value.schemaVersion = 2; $Value.acceptanceProfile = $script:acceptanceProfile
+    $Value.runId = $env:GITHUB_RUN_ID; $Value.runAttempt = $env:GITHUB_RUN_ATTEMPT
+  }
+}
 $msix = Join-Path $CandidatePath "Karaoke Studio-Setup-$($pkg.version).msix"
 Assert-QaPath $msix
 $exePipe = $env:KARAOKE_AUTOMATION_PIPE
@@ -214,6 +241,7 @@ $evidence = [ordered]@{
     image = $env:ImageVersion; runId = $env:GITHUB_RUN_ID; runAttempt = $env:GITHUB_RUN_ATTEMPT }
   binding = @{ msixSha256 = (Get-FileHash $msix).Hash.ToLowerInvariant(); msixBytes = (Get-Item $msix).Length
     packageVersion = $pkg.version; sourceCommit = $provenance.source.head
+    sourceApprovalCommit = $provenance.source.approvalCommit
     sourceApprovalSha256 = $provenance.approval.sha256; provenanceSha256 = (Get-FileHash (Join-Path $CandidatePath 'provenance.json')).Hash.ToLowerInvariant() }
   checks = [ordered]@{}; observations = [ordered]@{}; errors = @()
   limitations = @('Isolated explicit QA profiles prove separation/retention, not default-profile migration.',
@@ -221,6 +249,14 @@ $evidence = [ordered]@{
     'Development certificate is trusted only on this disposable VM; no public trusted-signature or Store-certification claim.')
 }
 $evidence.observations.ownedOutputQaRoot = Join-Path $pwd 'qa'
+Add-StoreContract $evidence
+if ($script:storeFunctional) { Add-StoreContract $evidence.binding }
+if ($script:storeFunctional) {
+  $evidence.functionalEvidenceStatus = 'unexecuted'
+  $evidence.checkEvidence = @{}
+  foreach ($name in @('msixProductFunctional','msixMicrophoneMonitor')) { $evidence.checks[$name] = 'unexecuted' }
+  $evidence.limitations += 'Real product/model/audio and hardware microphone cases require separately authorized independent raw case receipts; workflow startup/network controls do not pass them.'
+}
 if ($diagnosticOnly) {
   $evidence.kind = 'karaoke-owned-temp-diagnostic-only'
   $evidence.scope = 'unchanged-original-MSIX-and-fresh-approved-collector;NOT-installed-acceptance'
@@ -306,6 +342,7 @@ function Stop-App {
       $expected = @{ nonce = [guid]::NewGuid().ToString(); pid = $scope.pid; startTicks = $scope.startTicks; profile = $scope.profile
         outputRoot = $scope.outputRoot; qaRoot = $scope.qaRoot; program = $scope.program
         packageFullName = $scope.packageFullName; mode = 'post-stop-files'; rootExitConfirmed = $true }
+      Add-StoreContract $expected
       $stop.nativeFiles = Invoke-OwnedTempCensus $expected
       if ($stop.nativeFiles.exitConfirmed -cne $true) { throw 'Post-stop file collector exit unconfirmed; exact collector owner retained.' }
       if ($stop.nativeFiles.error -or !$stop.nativeFiles.diagnosticRequestBound -or
@@ -1025,6 +1062,7 @@ function Test-OwnedTempHandleClassification($Native) {
 
 function Read-OwnedTempObservation($Observation, $Expected) {
   $null = $Observation.Remove('result')
+  $null = $Observation.Remove('lifecycleResult')
   $null = $Observation.Remove('diagnosticResult')
   $Observation.diagnosticRequestBound = $false
   $Observation.diagnosticPurpose = 'diagnostic-only-not-ownership-acceptance'
@@ -1093,6 +1131,20 @@ function Read-OwnedTempObservation($Observation, $Expected) {
         @{pid=$row.pid; handleValue=$row.handleValue; error=$_.ToString()}
       }
     })
+    if ($script:storeFunctional -and !$postStop) {
+      $Observation.lifecycleResult = $native
+      $Observation.classificationStatus = if ($native.complete) { 'verified' } else { 'NOT VERIFIED' }
+      $null = Assert-StoreLifecycleObservation $Observation $Expected
+      $validation = ($Observation | ConvertTo-Json -Depth 40 -Compress) |
+        node scripts\capture-release-ui.mjs $Expected.profile --validate-native-observation ($Expected | ConvertTo-Json -Compress) $provenance.approval.path $provenance.source.approvalCommit 2>&1
+      if ($LASTEXITCODE -ne 0) {
+        $null = $Observation.Remove('lifecycleResult')
+        $Observation.lifecycleValidationMessages = @($validation | ForEach-Object { $_.ToString() })
+        throw 'Separately validated native lifecycle failed; original diagnostic retained.'
+      }
+      if ($native.complete -ceq $true -and (Test-OwnedTempHandleClassification $native)) { $Observation.result = $native }
+      return
+    }
     if ($native.complete -ceq $true) {
       if ($native.fileCensusRechecked -cne $true -or ($postStop -and
           $native.coverage -cne 'file-census-only-no-handle-or-tree-proof')) { throw 'Native file recheck/coverage incomplete.' }
@@ -1168,6 +1220,7 @@ function Invoke-OwnedTempCensus($Expected) {
   if ($script:ownedTempCollector) { throw 'Unresolved exact collector owner; further collection refused.' }
   $observation = @{ expected = $Expected; startedAt = [DateTime]::UtcNow.ToString('o')
     acceptedOwnership = $false; exitConfirmed = $false }
+  Add-StoreContract $observation
   $scratch = Join-Path $Expected.outputRoot 'native-collector'
   Assert-QaPath $scratch
   if (!(Test-Path -LiteralPath $scratch)) { $null = New-Item -ItemType Directory -Path $scratch }
@@ -1250,11 +1303,15 @@ function Probe-PackagedApp {
     program = $app.Path; profile = $scope.profile; packageFullName = $scope.packageFullName
     qaRoot = $scope.qaRoot; outputRoot = $scope.outputRoot
     programSha256 = (Get-FileHash $app.Path).Hash.ToLowerInvariant() }
+  Add-StoreContract $expected
   $attempt = @{ expected = $expected; startedAt = [DateTime]::UtcNow.ToString('o'); nativeCheckpoints = @() }
   if (!$evidence.observations.offline.ContainsKey('packagedProbeAttempts')) { $evidence.observations.offline.packagedProbeAttempts = @() }
   $evidence.observations.offline.packagedProbeAttempts += @($attempt)
   $attempt.nativeBefore = Invoke-OwnedTempCensus $expected
   if ($attempt.nativeBefore.exitConfirmed -cne $true) { throw 'Pre-probe collector exit unconfirmed; private RPC and further census blocked.' }
+  if (!$diagnosticOnly -and ($attempt.nativeBefore.error -or
+      ($script:storeFunctional -and !$attempt.nativeBefore.lifecycleResult) -or
+      (!$script:storeFunctional -and !$attempt.nativeBefore.result))) { throw 'Unsafe/incomplete pre-probe census; private RPC refused.' }
   # Keep the private RPC pending while collecting each explicitly held resource boundary.
   # Neither release of a checkpoint nor this producer is an independent acceptance.
   $pipe = [IO.Pipes.NamedPipeClientStream]::new('.', ($msixPipe -split '\\')[-1],
@@ -1289,6 +1346,9 @@ function Probe-PackagedApp {
         $attempt.nativeCheckpoints += @($measurement)
         $measurement.native = Invoke-OwnedTempCensus $expected
         if (!$measurement.native.exitConfirmed) { throw 'Held-boundary collector exit unresolved; no checkpoint release.' }
+        if (!$diagnosticOnly -and ($measurement.native.error -or
+            ($script:storeFunctional -and !$measurement.native.lifecycleResult) -or
+            (!$script:storeFunctional -and !$measurement.native.result))) { throw 'Unsafe/incomplete held-boundary census; checkpoint release refused.' }
         $query.release = $state.phase
         $measurement.release = Automation $msixPipe 'owned-network-checkpoint' $query
         $measurement.completedAt = [DateTime]::UtcNow.ToString('o')
@@ -1309,7 +1369,7 @@ function Probe-PackagedApp {
     if ($diagnosticOnly) {
       $validation = $validationInput | node scripts\windows-owned-temp-diagnostic.mjs --validate-diagnostic-probe ($expected | ConvertTo-Json -Compress) 2>&1
     } else {
-      $validation = $validationInput | node scripts\capture-release-ui.mjs $expected.profile --validate-network-probe ($expected | ConvertTo-Json -Compress) 2>&1
+      $validation = $validationInput | node scripts\capture-release-ui.mjs $expected.profile --validate-network-probe ($expected | ConvertTo-Json -Compress) $provenance.approval.path $provenance.source.approvalCommit 2>&1
     }
     $probeExit = $LASTEXITCODE
     $attempt.validationMessages = @($validation | ForEach-Object { $_.ToString() })
@@ -1331,6 +1391,9 @@ function Probe-PackagedApp {
   $attempt.exitCode = $probeExit
   $attempt.nativeAfter = Invoke-OwnedTempCensus $expected
   if ($attempt.nativeAfter.exitConfirmed -cne $true) { throw 'Post-probe collector exit unconfirmed; further probes blocked.' }
+  if (!$diagnosticOnly -and ($attempt.nativeAfter.error -or
+      ($script:storeFunctional -and !$attempt.nativeAfter.lifecycleResult) -or
+      (!$script:storeFunctional -and !$attempt.nativeAfter.result))) { throw 'Unsafe/incomplete post-probe census; raw evidence retained.' }
   if ($diagnosticOnly -and ($attempt.nativeBefore.diagnosticRequestBound -cne $true -or
       $attempt.nativeAfter.diagnosticRequestBound -cne $true -or
       $attempt.nativeBefore.diagnosticResult.complete -cne $false -or

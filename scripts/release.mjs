@@ -13,7 +13,7 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { verifyWindowsInstallerPolicy } from './windows-installer-policy.mjs'
 import {
-  assertFreshPackagingApproval, assertQaPath, PENDING_INSTALLER_ACCEPTANCE, releaseTarget, releaseTargets,
+  acceptanceProfile, STORE_ACCEPTANCE_PROFILE, assertFreshPackagingApproval, assertQaPath, PENDING_INSTALLER_ACCEPTANCE, releaseTarget, releaseTargets,
 } from './release-target-policy.mjs'
 import { msixProducer, storeBuilderArguments, verifyActualMsix } from './windows-store-package.mjs'
 import { DEVELOPMENT_MSIX_SIGNING, developmentSigningProducer, signDevelopmentMsix } from './windows-msix-signing.mjs'
@@ -263,6 +263,12 @@ async function main() {
   const { stdout: headOutput } = await runCaptured('git', ['rev-parse', 'HEAD'])
   const branch = branchOutput.trim()
   const head = headOutput.trim()
+  const approvalResult = await validateApproval(root, relativeApprovalPath, {
+    expectedSource: before, expectedBranch: branch, expectedHead: head, expectedTarget: target,
+  })
+  const approval = approvalResult.approval
+  assertFreshPackagingApproval(approval, target)
+  const profile = acceptanceProfile(approval, 'approval')
   let capability
   for (let attempt = 0; attempt < 200; attempt += 1) {
     try {
@@ -271,6 +277,7 @@ async function main() {
         nonce: capabilityNonce,
         operation: 'package-candidate',
         expectedTarget: target,
+        expectedAcceptanceProfile: profile,
         expectedHead: head,
         expectedSourceSha256: before.sha256,
         expectedVersion: packageJson.version,
@@ -302,14 +309,6 @@ async function main() {
       'KARAOKE_RELEASE_SOURCE_DIR must be an owned staging directory directly under root qa.',
     )
   }
-  const approvalResult = await validateApproval(root, relativeApprovalPath, {
-    expectedSource: before,
-    expectedBranch: branch,
-    expectedHead: head,
-    expectedTarget: target,
-  })
-  const approval = approvalResult.approval
-  assertFreshPackagingApproval(approval, target)
   let canonicalStage
   let isolatedDependencies
   let asar
@@ -424,6 +423,11 @@ async function main() {
   const nsisVerification = await verifyAsar(asar, unpackedAsar, expected, 'NSIS staging app.asar')
   const nsisSecretScans = await scanStagingTree(asar, unpackedApp, 'NSIS staging')
   const nsisStagingDemucsRuntime = await verifyPackagedDemucs(unpackedApp, 'nsis-staging', isolatedDependencies.env)
+  const installedImages = profile === STORE_ACCEPTANCE_PROFILE ? { exe: {
+    relativePath: 'Karaoke Studio.exe',
+    bytes: (await stat(path.join(unpackedApp, 'Karaoke Studio.exe'))).size,
+    sha256: await hashFile(path.join(unpackedApp, 'Karaoke Studio.exe')),
+  } } : undefined
   const exePath = path.join(releaseDir, `Karaoke Studio-Setup-${packageJson.version}.exe`)
   let msixStagingDemucsRuntime
   let msixStagingSecretScans = []
@@ -500,6 +504,11 @@ async function main() {
     const extractionDir = extracted.extractionDir
     msixEntries = extracted.entries
     try {
+      if (installedImages) installedImages.msix = {
+        relativePath: 'Karaoke Studio.exe',
+        bytes: (await stat(path.join(extractionDir, 'app', 'Karaoke Studio.exe'))).size,
+        sha256: await hashFile(path.join(extractionDir, 'app', 'Karaoke Studio.exe')),
+      }
       const msixAsarPath = path.join(extractionDir, 'app', 'resources', 'app.asar')
       msixVerification = await verifyAsar(asar, msixAsarPath, expected, 'MSIX app.asar')
       msixPayloadSecretScans = await scanStagingTree(
@@ -539,7 +548,8 @@ async function main() {
   await writeFile(hashPath, `${artifacts.map((item) => `${item.sha256}  ${path.basename(item.path)}`).join('\n')}\n`)
 
   const report = {
-    schemaVersion: 2,
+    schemaVersion: profile === STORE_ACCEPTANCE_PROFILE ? 3 : 2,
+    ...(profile === STORE_ACCEPTANCE_PROFILE ? { acceptanceProfile: profile } : {}),
     storePackageFormat: target === 'full' ? 'msix' : null,
     verdict: 'CANDIDATE',
     target,
@@ -567,6 +577,7 @@ async function main() {
     },
     buildOutputs: expected,
     verification: {
+      ...(installedImages ? { installedImages } : {}),
       oneBuildForBothTargets: target === 'full',
       targetsBuiltSequentially: targets,
       sourceUnchangedDuringRelease: true,

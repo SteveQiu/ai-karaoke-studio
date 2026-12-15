@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { lstat, readFile } from 'node:fs/promises'
 import path from 'node:path'
+import { acceptanceProfile } from './release-target-policy.mjs'
 import { siteSize } from './prepare-pages.mjs'
 import { appendDownload, assertDownloadContinuity, downloadFiles, LATEST_INSTALLER, pagesBudget, publicInstallerPath, readDeployedDownloads, REGISTRY_PATH, validateDownloads } from './website-downloads.mjs'
 
@@ -188,7 +189,9 @@ export async function publishAcceptedWebsite(root, dependencies = {}) {
       }
       const installerUrl = new URL(publicInstallerPath(updated), site)
       await verifyHostedInstaller(installerUrl, entry, fetcher)
-      return { version: entry.version, url: installerUrl.href, sha256: entry.sha256, bytes: entry.size, catalog: updated }
+      return { version: entry.version, url: installerUrl.href, sha256: entry.sha256, bytes: entry.size, catalog: updated,
+        acceptanceProfile: acceptanceProfile(approved.provenance, 'provenance'),
+        scope: 'accepted-exe-website-bytes-only; independent Mouse verification still required; not Store readiness or certification' }
     } catch (error) {
       failure = error
       if (dependencies.wait) break

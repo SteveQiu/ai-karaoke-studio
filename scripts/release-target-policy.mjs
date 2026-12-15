@@ -3,6 +3,37 @@ import { lstat, realpath } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+export const STRICT_ACCEPTANCE_PROFILE = 'strict-native-v1'
+export const STORE_ACCEPTANCE_PROFILE = 'store-functional-v1'
+
+// Only canonical source approval selects a contract. Other records must agree;
+// none is an alternate selector, and historical absence means strict only.
+export function acceptanceProfile(record, kind) {
+  const generations = {
+    approval: [ [2, 3], 4 ], provenance: [ [undefined, 2], 3 ],
+    capability: [ [2], 3 ], report: [ [undefined, 1], 2 ],
+    attestation: [ [1], 2 ], observation: [ [undefined, 1], 2 ],
+  }
+  const pair = generations[kind]
+  if (!pair || !record || typeof record !== 'object') throw new Error('Missing acceptance contract record.')
+  if (Object.hasOwn(record, kind === 'capability' ? 'schemaVersion' : 'schema')) {
+    throw new Error('Mixed acceptance schema discriminators.')
+  }
+  const schema = kind === 'capability' ? record.schema : record.schemaVersion
+  if (pair[0].includes(schema) && !Object.hasOwn(record, 'acceptanceProfile')) return STRICT_ACCEPTANCE_PROFILE
+  if (schema === pair[1] && record.acceptanceProfile === STORE_ACCEPTANCE_PROFILE
+    && (!['approval', 'provenance', 'capability', 'report', 'attestation'].includes(kind) || record.target === 'full')) {
+    return STORE_ACCEPTANCE_PROFILE
+  }
+  throw new Error(`Unsupported or mixed ${kind} acceptance schema/profile.`)
+}
+
+export function assertAcceptanceProfileBinding(approval, record, kind) {
+  const selected = acceptanceProfile(approval, 'approval')
+  if (acceptanceProfile(record, kind) !== selected) throw new Error(`Approval/${kind} acceptance profiles differ.`)
+  return selected
+}
+
 export function releaseTarget(value = 'full') {
   if (!['full', 'exe'].includes(value)) throw new Error('--target requires full or exe.')
   return value
@@ -21,7 +52,8 @@ export function assertApprovalTarget(approval, target = 'full') {
 
 export function assertApprovalVersions(approval, version, target = 'full') {
   assertApprovalTarget(approval, target)
-  const storeVersion = approval.schemaVersion === 3 ? approval.msixVersion : approval.appxVersion
+  acceptanceProfile(approval, 'approval')
+  const storeVersion = [3, 4].includes(approval.schemaVersion) ? approval.msixVersion : approval.appxVersion
   if (approval.packageVersion !== version
     || (target === 'full' ? storeVersion !== `${version}.0` : storeVersion !== null)) {
     throw new Error('Approval version does not match package metadata and selected target.')
@@ -29,17 +61,18 @@ export function assertApprovalVersions(approval, version, target = 'full') {
 }
 
 export function approvalPackageFormat(approval) {
-  if (![2, 3].includes(approval.schemaVersion)) throw new Error('Unsupported release approval schema.')
-  return releaseTarget(approval.target) === 'exe' ? null : approval.schemaVersion === 3 ? 'msix' : 'appx'
+  acceptanceProfile(approval, 'approval')
+  return releaseTarget(approval.target) === 'exe' ? null : [3, 4].includes(approval.schemaVersion) ? 'msix' : 'appx'
 }
 
 export function provenancePackageFormat(provenance) {
+  acceptanceProfile(provenance, 'provenance')
   const expected = releaseTarget(provenance.target) === 'exe' ? null : 'msix'
   if (provenance.schemaVersion === undefined) {
     if (Object.hasOwn(provenance, 'storePackageFormat')) throw new Error('Legacy provenance cannot declare a new package format.')
     return expected === null ? null : 'appx'
   }
-  if (provenance.schemaVersion !== 2 || provenance.storePackageFormat !== expected) {
+  if (![2, 3].includes(provenance.schemaVersion) || provenance.storePackageFormat !== expected) {
     throw new Error('Unsupported release provenance schema or Store package format.')
   }
   return expected
@@ -48,7 +81,7 @@ export function provenancePackageFormat(provenance) {
 export function assertFreshPackagingApproval(approval, target) {
   assertApprovalTarget(approval, target)
   if (target === 'full' && approvalPackageFormat(approval) !== 'msix') {
-    throw new Error('Fresh full packaging requires schema-3 MSIX approval; historical APPX approval is not MSIX approval.')
+    throw new Error('Fresh full packaging requires schema-3 strict or schema-4 Store-functional MSIX approval; historical APPX approval is not MSIX approval.')
   }
 }
 

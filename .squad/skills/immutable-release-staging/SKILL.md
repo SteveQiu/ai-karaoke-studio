@@ -77,15 +77,15 @@ approval, packaging, QA, artifact promotion, ZIP, installation, and Store blocke
 11. Bind `--target=full|exe` through committed source approval, one-use
     `package-candidate` capability, and provenance. Full is NSIS EXE then MSIX,
     with builder-target order `nsis`, `appx`; EXE-only is NSIS without MSIX identity
-    prerequisites. Fresh full source approval requires schema 3 and
+    prerequisites. Strict-native fresh full source approval requires schema 3 and
     `msixVersion: "MAJOR.MINOR.PATCH.0"` instead of `appxVersion`. Explicit EXE-only
     accepts schema 3 with `msixVersion: null` or schema 2 with `appxVersion: null`.
-    Write new schema-2 candidate provenance with `storePackageFormat: "msix"` for
+    Write strict-native schema-2 candidate provenance with `storePackageFormat: "msix"` for
     full or `null` for EXE-only, `CANDIDATE`, `publishable: false`, and unexecuted installer/UI/ARP/uninstall
     acceptance; do not install into the current account. Final verification requires
     fresh independent committed exact-hash process attestation of ignored/untracked
     root-qa runtime acceptance in disposable Windows (full release skill, section 4).
-    Its committed process attestation stays schema 1 and binds every exact artifact,
+    Its strict-native committed process attestation stays schema 1 and binds every exact artifact,
     including `.msix` for full; the raw report additionally binds MSIX size/hash and
     separate install/UI/offline/restart/uninstall, coexistence, and data-location
     checks. EXE acceptance alone cannot approve MSIX or imply data migration.
@@ -132,6 +132,57 @@ not sideload readiness or certification evidence; EXE/MSI retains its own truste
 signing requirements.
 
 ## Required Attack Tests
+
+### Explicit forward Store-functional contract
+
+The user-authorized forward decision is
+`.squad\decisions\store-functional-acceptance-contract-v1.json`. It changes no
+historical evidence, approvals, failures or author lockouts. Historical absent
+profile means **strict-native-v1 only**; strict classification remains unchanged.
+New `store-functional-v1` requires fresh canonical registered Tank source approval
+schema **4**, mandatory `acceptanceProfile: "store-functional-v1"`,
+`target: "full"` and the same schema-3 `msixVersion` semantics. No MSIX-only target,
+environment/CLI profile selector, report-selected downgrade or strict-failure
+fallback exists. Preserve 1.0.0 / 1.0.0.0, desktop productName and reserved Store
+displayName `Karaoke Studio from mp3`.
+
+The validated approval binds provenance **3** and OS-process/lock-bound one-use
+capability **3**. Native DTO/outer observations/MSIX runtime, independent report
+and committed attestation use **2**, all with that explicit profile. Runtime
+observations/requests and report/attestation additionally bind `runId`/`runAttempt`.
+Unknown, missing or mixed new generations/profiles reject before promotion.
+Strict records retain approval 2/3, provenance 2 (or historical absent), capability
+2 and attestation 1; they cannot authorize the new route.
+
+The only new-profile relaxation is exhaustive positive FILE_OBJECT classification.
+Separately validated `lifecycleResult` must retain actual UNKNOWN rows/raw query
+failures, exact resolved/unresolved/subtype accounting and classification
+**NOT VERIFIED**. `result`, `complete` and strict classification helpers retain
+strict meaning. Positive file identity/census/metadata, held lifetime/TEMP/TMP,
+scan/rechecks, stream association/content/EOF/close/delta removal, exact-owner
+retention, known-child/root exit and actual final `files=[]` remain mandatory.
+Names, object equality and preexistence are not classification. Unsafe queries,
+duplication/unreadable disk failures, transport errors or failed rechecks refuse.
+`wholeTreeExitVerified:false` is never exhaustive closure.
+
+Schema-2 acceptance additionally requires all six functional `checkEvidence`
+receipts defined by `scripts\release-functional-evidence.mjs` and documented in
+the full release skill. Safe raw reads verify complete bytes/hashes, exact
+source/run/package identities and typed actual outcomes, not passed strings.
+The workflow records supported automated EXE restart measurements; real
+product/model/audio/microphone and EXE pre-install offline evidence must be
+separately collected when unavailable, and remain unexecuted/blocked until then.
+No packaging, installation, acceptance, publication, WACK, Partner Center,
+signing-readiness or certification permission/pass follows from this decision.
+
+Store provenance additionally records `verification.installedImages`: the NSIS
+staging image and the image from the extracted exact MSIX, each with fixed
+`relativePath: "Karaoke Studio.exe"`, complete bytes and SHA-256. These package-side
+identities are independent expectations for the runtime's installed-payload
+readback and exact held process lifetimes, not receipt-supplied offline targets.
+The restart gate observes a nondefault setting through the actual application
+and rendered state, not just unchanged settings-file bytes. Pure-data controls
+do not establish either installed behavior.
 
 - Modify and restore a live source file during the real staged renderer build; the
   sentinel must not enter output.

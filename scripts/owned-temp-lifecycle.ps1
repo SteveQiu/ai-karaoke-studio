@@ -10,6 +10,13 @@ if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hos
 # This collector is observational. An open handle establishes a contemporaneous
 # user of a file, not its creator or its association with a Chromium IO stream.
 $binding = $BindingJson | ConvertFrom-Json
+$storeFunctional = $false
+if ($binding.PSObject.Properties['acceptanceProfile']) {
+  if ($binding.acceptanceProfile -cne 'store-functional-v1' -or
+      $binding.schemaVersion -cne 2 -or $binding.runId -cnotmatch '\A[1-9][0-9]*\z' -or
+      $binding.runAttempt -cnotmatch '\A[1-9][0-9]*\z') { throw 'Native acceptance contract binding refused.' }
+  $storeFunctional = $true
+} elseif ($binding.PSObject.Properties['schemaVersion']) { throw 'Mixed native contract generation refused.' }
 if ([guid]::ParseExact($DiagnosticNonce, 'D').ToString('D') -cne $DiagnosticNonce) {
   throw 'Native file-query diagnostic nonce refused.'
 }
@@ -171,6 +178,8 @@ public static class OwnedTempCensus {
     public bool complete, handleTableScanComplete, fileCensusRechecked, processLifetimesRechecked;
     public string coverage = "incomplete", duplicateOperation = "same-access/options=2/desired-access=0/inherit=false";
     public uint stoppedPid; public string stoppedStartTicks;
+    public string lifecycleStatus = "failed";
+    public List<string> lifecycleErrors = new List<string>(), failureReasons = new List<string>();
   }
   static string Identity(IntPtr handle) {
     byte[] id = new byte[24];
@@ -765,6 +774,25 @@ public static class OwnedTempCensus {
       result.phase="lifetime-recheck";
       foreach (var p in result.processes) ValidateChain(p);
       result.processLifetimesRechecked=true;
+      if(result.duplicateFailures!=0) result.failureReasons.Add("duplicate-failure");
+      if(result.unreadableOwnedDiskHandles!=0) result.failureReasons.Add("unreadable-disk-handle");
+      bool safeRows=true;
+      foreach(var row in result.handles) {
+        if(row.error!=null || row.deviceRequestRetained || PendingFileQuery(row) ||
+          (row.fileType!=0 && row.fileType!=1) ||
+          (row.fileType==0 && row.outcome=="unknown-file-type" &&
+            row.getFileTypeWin32Error==0 && (row.identityQuerySucceeded!=false ||
+              (row.deviceType==0x22 && (row.objectName==null || row.objectName.Count==0)))))
+          safeRows=false;
+      }
+      if(!safeRows) result.failureReasons.Add("unsafe-handle-query");
+      if(result.unknownFileTypes!=result.resolvedUnknownFileTypes+result.unresolvedUnknownFileTypes ||
+          result.resolvedUnknownFileTypes!=result.unknownTypeIdentityMatches+result.unknownTypeOtherFiles+
+            result.unknownTypeNonFilesystemDevices+result.unknownTypeDirectories)
+        result.failureReasons.Add("invalid-handle-accounting");
+      if(result.failureReasons.Count==0) result.lifecycleStatus="measured";
+      else result.lifecycleErrors.Add("Mandatory native lifecycle collection or safe handle scan failed.");
+      if(result.unresolvedUnknownFileTypes!=0) result.failureReasons.Add("classification-unresolved");
       result.complete=result.duplicateFailures==0 && result.unreadableOwnedDiskHandles==0 &&
         result.unresolvedUnknownFileTypes==0 && result.unknownFileTypes==result.resolvedUnknownFileTypes &&
         result.resolvedUnknownFileTypes==result.unknownTypeIdentityMatches+result.unknownTypeOtherFiles+
@@ -776,6 +804,8 @@ public static class OwnedTempCensus {
       return result;
     } catch (Exception error) {
       result.complete=false; result.error=error.Message;
+      result.lifecycleStatus="failed"; result.lifecycleErrors.Add(error.Message);
+      result.failureReasons.Add("collection-failed");
       var nativeError=error as System.ComponentModel.Win32Exception;
       if(nativeError!=null) result.nativeErrorCode=nativeError.NativeErrorCode;
       result.completedAt=DateTime.UtcNow.ToString("o");
@@ -799,4 +829,15 @@ if ($mode -ceq 'post-stop-files') {
 }
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $result.requestNonce = [string]$binding.nonce
-[Console]::Out.WriteLine(($result | ConvertTo-Json -Depth 8 -Compress))
+$output = [ordered]@{}
+foreach ($property in $result.PSObject.Properties) {
+  if (($storeFunctional -and $mode -ceq 'live-owned-handles') -or
+      $property.Name -cnotin @('lifecycleStatus','lifecycleErrors','failureReasons')) {
+    $output[$property.Name] = $property.Value
+  }
+}
+if ($storeFunctional) {
+  $output.schemaVersion = 2; $output.acceptanceProfile = $binding.acceptanceProfile
+  $output.runId = $binding.runId; $output.runAttempt = $binding.runAttempt
+}
+[Console]::Out.WriteLine(($output | ConvertTo-Json -Depth 8 -Compress))

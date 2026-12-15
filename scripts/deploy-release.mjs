@@ -29,7 +29,7 @@ import {
   verifyApprovedRelease,
   verifyCandidateRelease,
 } from './release-artifact-verification.mjs'
-import { assertFreshPackagingApproval, assertQaPath, releaseTarget } from './release-target-policy.mjs'
+import { acceptanceProfile, STORE_ACCEPTANCE_PROFILE, assertFreshPackagingApproval, assertQaPath, releaseTarget } from './release-target-policy.mjs'
 import {
   acquireOperationLock,
   assertActiveReleaseLock,
@@ -769,12 +769,16 @@ export async function installApprovedRelease() {
 }
 
 async function buildRelease(context, approvalPath) {
+  const relativeApproval = path.relative(context.root, approvalPath)
+  const approved = await validateApproval(context.root, relativeApproval, {
+    expectedSource: context.sourceSnapshot, expectedHead: context.source.head, expectedTarget: context.target,
+  })
+  const profile = acceptanceProfile(approved.approval, 'approval')
   const qaRoot = path.join(context.root, 'qa')
   const staging = path.join(qaRoot, `.release-staging-${context.token}`)
   const sourceStaging = path.join(qaRoot, `.release-source-${context.token}`)
   const capabilityPath = path.join(context.root, '.release-capability')
   const capabilityNonce = randomBytes(32).toString('hex')
-  const relativeApproval = path.relative(context.root, approvalPath)
   const deployPath = path.join(context.root, 'scripts', 'deploy-release.mjs')
   const releasePath = path.join(context.root, 'scripts', 'release.mjs')
   let ownsStages = false
@@ -806,7 +810,8 @@ async function buildRelease(context, approvalPath) {
     })
     const createdAt = new Date()
     const record = {
-      schema: 2,
+      schema: profile === STORE_ACCEPTANCE_PROFILE ? 3 : 2,
+      ...(profile === STORE_ACCEPTANCE_PROFILE ? { acceptanceProfile: profile } : {}),
       nonce: capabilityNonce,
       operation: 'package-candidate',
       target: context.target,

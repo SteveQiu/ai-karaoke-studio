@@ -2,6 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { open, readFile, realpath, rename, rm } from 'node:fs/promises'
 import { spawn } from 'node:child_process'
 import path from 'node:path'
+import { acceptanceProfile, STRICT_ACCEPTANCE_PROFILE } from './release-target-policy.mjs'
 
 export class ReleaseLockError extends Error {
   constructor(message) {
@@ -178,6 +179,7 @@ export async function assertActiveReleaseLock({
 export async function consumeReleaseCapability({
   capabilityPath, nonce, operation, expectedHead, expectedSourceSha256, expectedVersion,
   expectedTarget = 'full',
+  expectedAcceptanceProfile = STRICT_ACCEPTANCE_PROFILE,
   pid = process.pid, parentPid = process.ppid, now = () => new Date(),
   processIdentity = currentProcessIdentity, lockPath, lockToken, root,
   canonicalDeployPath, canonicalReleasePath,
@@ -206,7 +208,8 @@ export async function consumeReleaseCapability({
     const actualChild = await processIdentity(pid)
     const actualParent = await processIdentity(parentPid)
     const nonceMatches = equalSecret(record.nonce, nonce)
-    if (record.schema !== 2 || !nonceMatches || record.operation !== operation
+    if (acceptanceProfile(record, 'capability') !== expectedAcceptanceProfile
+      || !nonceMatches || record.operation !== operation
       || record.head !== expectedHead || record.sourceSha256 !== expectedSourceSha256
       || record.version !== expectedVersion || record.target !== expectedTarget
       || !['full', 'exe'].includes(record.target) || record.child?.pid !== pid

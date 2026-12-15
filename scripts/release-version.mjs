@@ -6,13 +6,15 @@ import {
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { snapshotProtectedCommit, verifyApprovedRelease } from './release-artifact-verification.mjs'
-import { assertApprovalTarget, releaseTarget } from './release-target-policy.mjs'
+import { acceptanceProfile, assertFreshPackagingApproval, assertApprovalTarget, releaseTarget } from './release-target-policy.mjs'
 import { completeArtifactRelease, completeWebsiteRelease, discoverAcceptedCandidate, hasAcceptedRelease } from './finalize-release.mjs'
 import { assertGeneratedDownloadRetry } from './local-website-downloads.mjs'
 
 const moduleRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const BUMP_KINDS = new Set(['major', 'minor', 'patch'])
-export const RESTORED_LOCK_BLOB = 'ca9928a3c93f452d4096aceda03488eff42aca8e'
+// Repinned with the forward profile-bound capability consumer; legacy schema-2
+// consumption remains supported inside this exact reviewed implementation.
+export const RESTORED_LOCK_BLOB = 'c6f19a322a22b684f0d0102f35a9bd48ce3590c0'
 const CONFLICT_MARKER = /^[ \t]*(?:<{7}|={7}|>{7})(?:[ \t]|$)/m
 const REQUIRED_LOCK_EXPORTS = [
   'ReleaseLockError',
@@ -45,7 +47,7 @@ export function completionInstructions() {
     'npm run release publishes the accepted installer to the website downloads page, or builds a gated candidate.',
     'After the independent installed-acceptance commit, rerun npm run release to discover and finalize its exact candidate automatically.',
     '  npm run release -- --approval=.squad/approvals/<approval>.json',
-    'The committed approval selects EXE or full; --target=full requires fresh schema-3 NSIS + MSIX approval.',
+    'The committed approval selects EXE or full; full requires fresh schema-3 strict or explicit schema-4 Store-functional NSIS + MSIX approval.',
     'Candidates remain under root qa; exit 9 means built, pending isolated installer acceptance, not publishable.',
     'After independent installed acceptance is committed:',
     '  npm run release -- --finalize=qa/.release-staging-<token> --acceptance=.squad/agents/tank/<attestation>.json',
@@ -542,7 +544,7 @@ function bumpResultText(version) {
     'This command exits non-zero because version preparation is not release completion.',
     'Build the current Windows setup with:',
     '  npm run release',
-    'Store packaging still requires a fresh schema-2 approval:',
+    'Store packaging still requires fresh canonical target/profile-specific source approval:',
     '  npm run release -- --approval=.squad/approvals/<approval>.json',
   ].join('\n')
 }
@@ -654,12 +656,13 @@ export async function discoverCanonicalApproval(root, dependencies = {}) {
     && committed.lockfile === approval.packageVersion
     && committed.lockRoot === approval.packageVersion
     && (approval.target === 'exe'
-      ? (approval.schemaVersion === 3 ? approval.msixVersion : approval.appxVersion) === null
-      : approval.schemaVersion === 3 && approval.msixVersion === `${approval.packageVersion}.0`)
+      ? ([3, 4].includes(approval.schemaVersion) ? approval.msixVersion : approval.appxVersion) === null
+      : [3, 4].includes(approval.schemaVersion) && approval.msixVersion === `${approval.packageVersion}.0`)
   const fresh = Number.isFinite(createdAt) && Number.isFinite(expiresAt)
     && createdAt <= current + 60_000 && expiresAt > createdAt && current <= expiresAt
     && current - createdAt <= APPROVAL_MAX_AGE_MS
-  if (![2, 3].includes(approval?.schemaVersion) || approval?.kind !== 'karaoke-release-approval'
+  acceptanceProfile(approval, 'approval')
+  if (![2, 3, 4].includes(approval?.schemaVersion) || approval?.kind !== 'karaoke-release-approval'
     || approval?.verdict !== 'APPROVE' || !['exe', 'full', undefined].includes(approval.target)
     || !versionMatches || !branch
     || approval.branch !== branch || !fresh) {
@@ -725,6 +728,7 @@ async function runPackage(root, options, dependencies) {
   try {
     approvalResult = await validate(approvalPath, root)
     assertApprovalTarget(approvalResult.approval, options.target)
+    assertFreshPackagingApproval(approvalResult.approval, options.target)
   } catch (error) {
     if (error instanceof ReleaseVersionError) throw error
     throw new ReleaseVersionError(error.message, error.exitCode ?? 5)

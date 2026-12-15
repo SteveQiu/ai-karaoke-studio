@@ -29,8 +29,9 @@ independent Tank review before an implementation commit may be followed by appro
 
 ## 1. Approval and Safety Gates
 
-Do not package until Tank has issued a fresh `karaoke-release-approval` (schema 3
-for full EXE + MSIX; schema 2 or 3 for explicit EXE-only) in a
+Do not package until Tank has issued a fresh `karaoke-release-approval` (strict-native schema 3
+for full EXE + MSIX; schema 2 or 3 for explicit EXE-only; the explicitly approved
+Store-functional route uses schema 4 as described below) in a
 dedicated approval commit whose sole parent is the reviewed source target. The approval
 commit may change only `.squad/approvals/`, `.squad/agents/tank/`, and
 `.squad/decisions/inbox/`; packaged source must be content-identical to its parent.
@@ -325,7 +326,7 @@ the reviewed commit when that attacker model matters.
 
 Candidate provenance is at `qa\.release-staging-<token>\provenance.json`.
 Require `verdict: CANDIDATE`, `publishable: false`, selected `target`, and
-new provenance `schemaVersion: 2` with `storePackageFormat: "msix"` for full or
+strict-native provenance `schemaVersion: 2` (Store-functional uses 3) with `storePackageFormat: "msix"` for full or
 `null` for EXE-only. Unversioned provenance means historical APPX/full or EXE-only,
 never MSIX. Unknown schema/format combinations and approval/provenance/artifact-format
 mismatches fail closed. Require
@@ -374,7 +375,7 @@ Final verification/promotion requires `APPROVE`, `publishable: true`, and
 canonical committed Tank process attestation (never runtime QA) must be in a dedicated
 attestation-only child commit of the source-approval commit, with independent Tank
 author, allowed committer and unique
-exact reviewer trailers. Schema version 1, kind
+exact reviewer trailers. Strict-native schema version 1 (Store-functional 2), kind
 `karaoke-installer-acceptance-attestation`, binds reviewer/role, APPROVE/passed,
 packageVersion, target, sourceCommit, sourceApprovalCommit, sourceApprovalSha256,
 and fresh createdAt after packaging and not before the runtime report. Its `artifacts`
@@ -396,7 +397,7 @@ For MSIX full releases, the raw report additionally binds exact `msixSha256` and
 `checks.msixOffline`, `checks.msixRestartPersistence`, `checks.msixUninstall`,
 `checks.exeMsixCoexistence`, `checks.separateDataLocations`, and
 `checks.msixIsolationCleanup`. The committed
-attestation remains schema 1 with its exact artifact inventory; it is not the
+strict-native attestation remains schema 1 with its exact artifact inventory; it is not the
 schema-3 source-approval envelope. Historical APPX/EXE acceptance is not new MSIX
 acceptance. EXE and MSIX are separate installations/data locations, not an automatic
 upgrade or data migration; prove coexistence and separation on fresh disposable
@@ -466,6 +467,148 @@ developer credential directories, and high-confidence credential material. Safe
 environment examples may be admitted only through an explicit reviewed allowlist.
 Findings and release output may contain only the package-relative path and SHA-256,
 never matched values or surrounding content.
+
+### Forward Store-functional acceptance (not a historical waiver)
+
+Follow `.squad\decisions\store-functional-acceptance-contract-v1.json`, the user's
+explicit forward authorization. The old
+`.squad\agents\tank\owned-temp-baseline-contract-decision-20261209.json` still
+controls unchanged `strict-native-v1`; historical UNKNOWNs and failed evidence
+remain failures, not retroactively accepted. Preserve all author lockouts.
+Only a new canonical registered Tank source approval can select
+`store-functional-v1`. Schema 4 adds mandatory `acceptanceProfile` and explicit
+`target:"full"` to schema-3 source-approval semantics; package 1.0.0,
+MSIX 1.0.0.0, desktop productName and Store displayName `Karaoke Studio from mp3`
+remain unchanged. This design authorization itself is not that source approval.
+
+| Consumer | Strict historical interpretation | Explicit Store-functional |
+|---|---|---|
+| Source approval | 2/3, no profile | 4, profile, full |
+| Provenance / capability | 2 (historical provenance absent) / 2 | 3 / 3, profile |
+| Native DTO / outer and MSIX observations | Legacy / 1 | 2, profile, run ID/attempt |
+| Independent report / committed attestation | Legacy/1 / 1 | 2 / 2, profile, run ID/attempt |
+
+All records agree with canonical source approval. No CLI/environment override,
+report-selected weaker reader, strict-failure retry or mixed-generation promotion.
+Historical absence means strict only. Preserve every authority, canonical
+commit/tree, source/run, exact artifact/byte/hash, freshness, one-use capability,
+package/signature-integrity, cleanup and final verification gate.
+
+The new collector separately measures `lifecycleStatus`, `lifecycleErrors` and
+typed `failureReasons`. `complete` still means strict classification completion;
+incomplete classification never becomes strict `result`. Only separately
+validated new-profile `lifecycleResult` may proceed with truthful unresolved
+UNKNOWN rows and **classification NOT VERIFIED**. Exact accounting requires
+`unknownFileTypes = resolvedUnknownFileTypes + unresolvedUnknownFileTypes` and
+unchanged resolved-subtype totals. Retain every raw query failure; DeviceApi
+names, object equality, error codes, zeros and preexistence resolve nothing.
+Both routes reject malformed rows, omitted UNKNOWNs, duplication/unreadable
+known-disk failures, incomplete scans, unsafe/pending queries, transport errors
+and failed rechecks. The Store route must agree between the independent typed
+PowerShell reader in `scripts\store-lifecycle-validation.ps1` and the JavaScript
+reader in `scripts\release-native-evidence.mjs`; invoking JavaScript twice is not
+independence. The capture CLI is a separate entry, never a verifier dependency.
+Preserve positive file census/full native identities and
+metadata, held process/parent/TEMP/TMP, immutable baseline, fresh package-process
+matching stream handle/content/EOF/hash/close/delta removal and teardown.
+After actual exact-root/every witnessed-child exit require the bound real final
+native `files=[]`, without baseline subtraction/deletion.
+`wholeTreeExitVerified:false` stays false; no exhaustive compiler/tree proof.
+
+Schema-2 acceptance preserves all old checks and requires passed `exeOffline`,
+`exeRestartPersistence`, `exeProductFunctional`, `msixProductFunctional`,
+`exeMicrophoneMonitor` and `msixMicrophoneMonitor`. The exact `checkEvidence`
+map has those six keys, each a safe root-qa `{path,bytes,sha256}` reference.
+`scripts\release-functional-evidence.mjs` is the production case validator/writer:
+
+- Raw check receipts: schema 1, kind `karaoke-installed-functional-check`,
+  measured status, exact check/package/target/version/source/source-approval/run/
+  artifact/environment binding, `execution:"installed-real-package"`, interval
+  and the exact required `{id,raw}` cases.
+- Each referenced raw case: schema 1, kind
+  `karaoke-installed-case-observation`, same binding, `caseId`, measured status,
+  actual typed observations, empty errors, and complete raw resource references
+  with distinct roles. Resources/models/media are fully read and hashed using
+  the same safe ignored/untracked evidence boundary as the report.
+- Automated cases bind the actual executable/hash/arguments/exit and original
+  stdout/stderr transport receipts. Manual cases identify their observer and
+  raw observation resource, and must not invent a command/exit.
+- Product cases cover rendered import, playback, export, real model-bound
+  separation/transcription/timed lyrics, failure recovery and cancellation;
+  MSIX functional receipts additionally bind restart persistence.
+  Restart requires distinct exact lifetimes, actual exit, rendered before/after,
+  and `settingBefore` / `settingAfter` observations of nondefault French
+  `uiLocale` (default English). Before restart, select French through the actual
+  rendered View / Interface language menu. Observe the effective value through
+  the existing preload `getSettings()` interface **and** renderer
+  `document.documentElement.lang` before and after restart, without reapplying
+  the setting after restart. Bind each observation's process PID/creation ticks,
+  start/readback times, actual old-process exit time and new-process start time
+  to the case interval. Settings hashes and sentinel retention are supplemental,
+  never substitutes for application restoration.
+  EXE offline requires actual
+  pre-install denial, positive control, unchanged target filters, control-plane
+  reachability and restoration; online install followed by MSIX isolation fails.
+  Provenance `verification.installedImages.exe/msix` binds each packaged image's
+  relative path, complete bytes and SHA-256 independently of functional receipts.
+  The EXE runtime's `observations.installedImage` binds native installed-path/
+  bytes/hash readback to that identity and its separately verified `payload`
+  inventory. `observations.processLifetimes` records exact native PID/creation
+  ticks, image path/hash and `observedFrom` / `observedThrough` coverage.
+  Both positive and denied probes must bind that installed image and the same
+  retained exact lifetime, wholly inside the actual case and native lifetime
+  interval; preinstall probes instead bind the exact installer command/hash.
+  `targetProgramSha256`, `filtersBeforeAt` and `filtersAfterAt` bind effective
+  target-program filters around the denied probe. For `offlinePlayback` and
+  `offlineFailureRecovery`, these filters must also enclose the **entire actual
+  functional operation**, not merely an adjacent network test.
+  Both cases require `actual.operation` with exactly `startedAt`, `completedAt`
+  and `phases`, measured from the real operation rather than inferred from the
+  case wrapper or probes. Playback has exactly one `playback` phase; failure
+  recovery has ordered, nonoverlapping `failure` and `recovery` phases.
+  Each phase has exactly `phase`, `startedAt`, `completedAt`, `process`,
+  `denialProbe` and `outcome`. The process is exactly
+  `{pid,startTicks,program,programSha256}`, matching the independently verified
+  installed image and a native lifetime covering that phase and its denied probe.
+  Each denied probe binds that same process/image, reports
+  `connected:false`, `nativeErrorCode:10013`, `socketError:"AccessDenied"`,
+  and completes after effective-filter readback but before its phase starts.
+  The first phase uses the case's exact `isolation.negative` probe and the
+  positive control's lifetime; the positive control precedes intervention.
+  Subsequent phases may use a newly measured native process lifetime and fresh
+  denied probe after restart; never fabricate one lifetime spanning the case.
+  The operation boundaries equal the first/last phase boundaries. All phases
+  and the whole operation lie within the actual case and after effective denial,
+  ending before unchanged-filter readback and restoration. Playback `outcome`
+  exactly binds `rendered`, `started`, `ended`, `elapsedMs`, `framesRendered`,
+  `sampleRate` and `channels` to the corresponding actual measurements.
+  Failure `outcome` binds `invalidInputRejected` and `failedJobReported`;
+  recovery `outcome` binds `appResponsiveAfter`. Boolean/string operation
+  substitutes, absent phases, detached outcomes and missing native coverage
+  refuse in both the production reader and writer. No new Store receipt is
+  issued or approved by documenting this requirement.
+  Missing native image/lifetime observations refuse acceptance; a receipt
+  cannot choose an unrelated target.
+  Microphone cases require `deviceKind:"physical"`, at least 25 measured on/off
+  cycles with exact frame totals, real nonzero input/output levels, permission/
+  denial/disconnect recovery, reload/close cleanup and stopped tracks/closed
+  contexts/released devices.
+  Use only explicitly authorized nonprivate test signals; never capture user audio
+  or identify a user's device. Synthetic/virtual controls are not installed cases.
+
+The workflow collects supported automated EXE restart evidence, not the absent
+real model/audio/microphone or pre-install EXE offline cases. Those remain
+unexecuted and acceptance blocked until separately authorized independent raw
+receipts exist. Workflow `observations-complete` concerns its supported measured
+scope only, never full functional acceptance. Independent schema-2 reports bind
+the original EXE/MSIX runtime observations as `observations.exe` /
+`observations.msix`, plus all six receipts; committed attestation binds the raw
+report bytes/hash and same run. Missing evidence is not a passed string.
+
+WACK, actual current Partner Center identity/package-group/market inventory and
+validation, listing/privacy/policy, EXE and bundled-PE trusted signing, Mouse
+publication verification and Microsoft's certification remain separate
+unverified/blocked gates. No route auto-passes them or authorizes a build/run.
 
 ## 5. Provenance Completeness
 

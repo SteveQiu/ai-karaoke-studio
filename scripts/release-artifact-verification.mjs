@@ -9,10 +9,12 @@ import { verifyPinnedNsisPolicy } from './windows-installer-policy.mjs'
 import {
   approvalPackageFormat, assertApprovalTarget, assertApprovalVersions, assertQaPath, PENDING_INSTALLER_ACCEPTANCE,
   provenancePackageFormat, releaseArtifactNames, releaseTarget, releaseTargets,
+  acceptanceProfile, assertAcceptanceProfileBinding, STORE_ACCEPTANCE_PROFILE,
 } from './release-target-policy.mjs'
 import { assertMsixIdentity, MSIX_KITS_SHA256, MSIX_MAKEAPPX_PATH, MSIX_TOOLSET, verifyActualMsix } from './windows-store-package.mjs'
 import { assertDevelopmentMsixSigning, DEVELOPMENT_MSIX_SIGNING } from './windows-msix-signing.mjs'
-import { assertOwnedNetworkDiagnostic, assertOwnedTempNativeObservation, assertOwnedTempLifecycleMeasurements } from './capture-release-ui.mjs'
+import { assertOwnedNetworkDiagnostic, nativeReaderForProfile, assertStoreObservationBinding, assertOwnedTempLifecycleMeasurements } from './release-native-evidence.mjs'
+import { assertFunctionalEvidenceReferences, verifyFunctionalEvidence } from './release-functional-evidence.mjs'
 
 const require = createRequire(import.meta.url)
 const asar = require('@electron/asar')
@@ -672,13 +674,15 @@ export async function validateApproval(root, approvalPath, {
   } catch {
     throw new ArtifactVerificationError('Reviewer approval evidence is missing or invalid.')
   }
-  const approvalKeys = approval.schemaVersion === 3
+  const approvalKeys = [3, 4].includes(approval.schemaVersion)
     ? APPROVAL_KEYS.map(key => key === 'appxVersion' ? 'msixVersion' : key) : APPROVAL_KEYS
+  if (approval.schemaVersion === 4) approvalKeys.push('acceptanceProfile')
   exactKeys(approval, Object.hasOwn(approval, 'target') ? [...approvalKeys, 'target'] : approvalKeys, 'Approval')
   assertApprovalTarget(approval, expectedTarget)
   exactKeys(approval.reviewer, ['identity', 'role'], 'Approval reviewer')
   exactKeys(approval.source, ['sha256', 'fileCount'], 'Approval source')
-  if (![2, 3].includes(approval.schemaVersion) || approval.kind !== 'karaoke-release-approval'
+  acceptanceProfile(approval, 'approval')
+  if (![2, 3, 4].includes(approval.schemaVersion) || approval.kind !== 'karaoke-release-approval'
     || approval.verdict !== 'APPROVE') {
     throw new ArtifactVerificationError('Approval schema, kind, or verdict is invalid.')
   }
@@ -1003,6 +1007,16 @@ export function verifyProvenanceShape(provenance, version, { candidate = false }
     throw new ArtifactVerificationError('Release provenance source aggregate is invalid.')
   }
   const comparison = provenance.verification?.sourceComparison
+  if (acceptanceProfile(provenance, 'provenance') === STORE_ACCEPTANCE_PROFILE) {
+    const images = provenance.verification?.installedImages
+    if (!images || Object.keys(images).sort().join(',') !== 'exe,msix'
+      || Object.values(images).some(image => !image
+        || Object.keys(image).sort().join(',') !== 'bytes,relativePath,sha256'
+        || image.relativePath !== 'Karaoke Studio.exe' || !Number.isSafeInteger(image.bytes) || image.bytes <= 0
+        || !/^[0-9a-f]{64}$/.test(image.sha256 ?? ''))) {
+      throw new ArtifactVerificationError('Store provenance requires exact independently packaged EXE/MSIX image identities.')
+    }
+  }
   const liveComparison = provenance.verification?.liveSourceComparison
   const canonicalStaging = provenance.verification?.canonicalStaging
   if (!provenance.verification?.sourceUnchangedDuringRelease
@@ -1182,6 +1196,7 @@ async function verifyRelease({
     expectedHead: provenance.source.approvalCommit,
     expectedTarget: provenance.target,
   })
+  assertAcceptanceProfileBinding(approval.approval, provenance, 'provenance')
   if (approval.sha256 !== provenance.approval.sha256
     || approval.approval.branch !== provenance.source.branch
     || approval.approval.targetCommit !== provenance.source.head
@@ -1283,6 +1298,7 @@ async function readLocalInstallerEvidence(root, relative, commit) {
 }
 
 export async function verifyInstallerAcceptance(root, provenance, artifacts, approval) {
+  const profile = assertAcceptanceProfileBinding(approval.approval, provenance, 'provenance')
   const head = await captured('git', ['rev-parse', 'HEAD'], root)
   const parents = (await captured('git', ['rev-list', '--parents', '-n', '1', head], root)).split(/\s+/).slice(1)
   const changed = (await captured('git', ['diff-tree', '--no-commit-id', '--name-only', '-r', approval.approvalCommit, head], root))
@@ -1318,15 +1334,18 @@ export async function verifyInstallerAcceptance(root, provenance, artifacts, app
   try { attestation = JSON.parse(attestationFile.content.toString('utf8')) } catch {
     throw new ArtifactVerificationError('Installed acceptance attestation is invalid.')
   }
-  exactKeys(attestation, [
+  const attestationKeys = [
     'schemaVersion', 'kind', 'verdict', 'status', 'reviewer', 'createdAt',
     'packageVersion', 'target', 'sourceCommit', 'sourceApprovalCommit',
     'sourceApprovalSha256', 'artifacts', 'evidence',
-  ], 'Installed acceptance attestation')
+  ]
+  if (profile === STORE_ACCEPTANCE_PROFILE) attestationKeys.push('acceptanceProfile', 'runId', 'runAttempt')
+  exactKeys(attestation, attestationKeys, 'Installed acceptance attestation')
+  assertAcceptanceProfileBinding(approval.approval, attestation, 'attestation')
   exactKeys(attestation.reviewer, ['identity', 'role'], 'Attestation reviewer')
   exactKeys(attestation.evidence, ['path', 'sha256', 'bytes'], 'Attested runtime evidence')
   const timestamp = Date.parse(attestation.createdAt)
-  if (attestation.schemaVersion !== 1 || attestation.kind !== 'karaoke-installer-acceptance-attestation'
+  if (attestation.kind !== 'karaoke-installer-acceptance-attestation'
     || attestation.verdict !== 'APPROVE' || attestation.status !== 'passed'
     || attestation.reviewer.identity !== reviewer.identity || attestation.reviewer.role !== reviewer.role
     || attestation.packageVersion !== provenance.packageVersion || attestation.target !== provenance.target
@@ -1357,13 +1376,32 @@ export async function verifyInstallerAcceptance(root, provenance, artifacts, app
   try { report = JSON.parse(evidence.content.toString('utf8')) } catch {
     throw new ArtifactVerificationError('Installed acceptance report is invalid.')
   }
-  assertInstalledAcceptanceReport(report, { provenance, exe: artifacts.exe, msix: artifacts.msix, reviewer })
+  assertInstalledAcceptanceReport(report, { provenance, exe: artifacts.exe, msix: artifacts.msix, reviewer, approval })
+  if (profile === STORE_ACCEPTANCE_PROFILE) {
+    if (attestation.runId !== report.runId || attestation.runAttempt !== report.runAttempt) {
+      throw new ArtifactVerificationError('Attestation/runtime run identity differs.')
+    }
+    await verifyFunctionalEvidence(report, { provenance, artifacts,
+      readEvidence: relative => readLocalInstallerEvidence(root, relative, head) })
+  }
   if (Date.parse(report.createdAt) > timestamp) {
     throw new ArtifactVerificationError('Runtime evidence postdates its reviewer attestation.')
   }
 }
 
-export function assertInstalledAcceptanceReport(report, { provenance, exe, msix, reviewer, now = new Date() }) {
+export function assertInstalledAcceptanceReport(report, { provenance, exe, msix, reviewer, approval, now = new Date() }) {
+  const profile = acceptanceProfile(provenance, 'provenance')
+  if (profile === STORE_ACCEPTANCE_PROFILE || approval) {
+    assertAcceptanceProfileBinding(approval?.approval ?? approval, provenance, 'provenance')
+  }
+  if (acceptanceProfile(report, 'report') !== profile) throw new ArtifactVerificationError('Report/provenance acceptance profiles differ.')
+  if (profile === STORE_ACCEPTANCE_PROFILE) {
+    assertFunctionalEvidenceReferences(report)
+    if (report.sourceApprovalCommit !== provenance.source.approvalCommit) {
+      throw new ArtifactVerificationError('New-profile report source approval commit differs.')
+    }
+    assertRuntimeContract(report.observations?.exe, report, provenance, exe, 'exe')
+  }
   const timestamp = Date.parse(report.createdAt)
   const packagedAt = Date.parse(provenance.completedAt)
   if (report.kind !== 'karaoke-installer-acceptance' || report.verdict !== 'APPROVE'
@@ -1387,7 +1425,8 @@ export function assertInstalledAcceptanceReport(report, { provenance, exe, msix,
     throw new ArtifactVerificationError('MSIX requires separate exact-hash disposable Windows install/UI/offline/persistence/uninstall, isolation cleanup and EXE coexistence/data acceptance.')
   }
   if (provenancePackageFormat(provenance) === 'msix') {
-    assertFinalMsixDenial(report.observations?.msix, { provenance, msix })
+    if (profile === STORE_ACCEPTANCE_PROFILE) assertRuntimeContract(report.observations?.msix, report, provenance, msix, 'msix')
+    assertFinalMsixDenial(report.observations?.msix, { provenance, msix, profile })
   }
   if (provenance.verification?.msixSigning?.mode === DEVELOPMENT_MSIX_SIGNING
     && (report.msixSigningMode !== DEVELOPMENT_MSIX_SIGNING
@@ -1460,7 +1499,33 @@ function assertMsixPackageIntentContract(runtime, { group, packageSid, hostProgr
   }
 }
 
-function assertFinalMsixDenial(runtime, { provenance, msix }) {
+function assertRuntimeContract(runtime, report, provenance, artifact, format) {
+  const prefix = format === 'exe' ? 'installer' : 'msix'
+  if (acceptanceProfile(runtime, 'observation') !== STORE_ACCEPTANCE_PROFILE
+    || runtime.kind !== (format === 'exe' ? 'karaoke-installer-runtime-observations' : 'karaoke-msix-runtime-observations')
+    || runtime.status !== 'observations-complete' || runtime.independentApproval !== false
+    || runtime.environment?.kind !== 'disposable-windows' || runtime.environment.isolatedFromLiveAccount !== true
+    || !['runId', 'runAttempt'].every(key => typeof report[key] === 'string' && /^[1-9][0-9]*$/.test(report[key])
+      && runtime[key] === report[key] && runtime.environment?.[key] === report[key]
+      && runtime.binding?.[key] === report[key])
+    || runtime.binding.acceptanceProfile !== STORE_ACCEPTANCE_PROFILE || runtime.binding.schemaVersion !== 2
+    || runtime.binding[`${prefix}Sha256`] !== artifact.sha256 || runtime.binding[`${prefix}Bytes`] !== artifact.bytes
+    || runtime.binding.sourceCommit !== provenance.source.head
+    || runtime.binding.sourceApprovalCommit !== provenance.source.approvalCommit
+    || runtime.binding.sourceApprovalSha256 !== provenance.approval.sha256
+    || runtime.binding.packageVersion !== provenance.packageVersion
+    || !Array.isArray(runtime.errors) || runtime.errors.length
+    || !Number.isFinite(Date.parse(runtime.createdAt)) || !Number.isFinite(Date.parse(runtime.completedAt))
+    || Date.parse(runtime.createdAt) < Date.parse(provenance.completedAt)
+    || Date.parse(runtime.completedAt) < Date.parse(runtime.createdAt)
+    || Date.parse(runtime.completedAt) > Date.parse(report.createdAt)) {
+    throw new ArtifactVerificationError('Raw installed runtime contract/source/run/artifact binding differs.')
+  }
+}
+
+function assertFinalMsixDenial(runtime, { provenance, msix, profile }) {
+  if (acceptanceProfile(runtime, 'observation') !== profile) throw new ArtifactVerificationError('MSIX runtime acceptance generation differs.')
+  const readNative = nativeReaderForProfile(profile)
   const offline = runtime?.observations?.offline
   const final = offline?.finalDenial
   const app = final?.appNegative
@@ -1472,6 +1537,8 @@ function assertFinalMsixDenial(runtime, { provenance, msix }) {
   const bindingMatches = binding => binding?.msixSha256 === msix.sha256 && binding?.msixBytes === msix.bytes
     && binding?.sourceCommit === provenance.source.head && binding?.sourceApprovalSha256 === provenance.approval.sha256
     && binding?.packageVersion === provenance.packageVersion
+    && acceptanceProfile(binding, 'observation') === profile
+    && (profile !== STORE_ACCEPTANCE_PROFILE || ['runId', 'runAttempt'].every(key => binding[key] === runtime[key]))
   const identityMatches = value => value && Number.isSafeInteger(value.pid) && value.pid > 0
     && typeof value.startTicks === 'string' && /^[1-9][0-9]{17}$/.test(value.startTicks)
     && value.pid === process?.pid && value.startTicks === process?.startTicks
@@ -1555,9 +1622,13 @@ function assertFinalMsixDenial(runtime, { provenance, msix }) {
           && Date.parse(rpc.completedAt) <= Date.parse(attempt.completedAt))) {
         throw new Error('Owned diagnostic caller/attempt interval or raw receipt differs.')
       }
-      assertOwnedTempNativeObservation(attempt.nativeBefore, expected)
-      assertOwnedTempNativeObservation(attempt.nativeAfter, expected)
-      assertOwnedTempLifecycleMeasurements(attempt, probe.result, expected)
+      if (profile === STORE_ACCEPTANCE_PROFILE && (!['runId', 'runAttempt'].every(key => expected[key] === runtime[key])
+        || expected.acceptanceProfile !== profile || expected.schemaVersion !== 2)) {
+        throw new Error('Native request differs from the approved runtime profile/run.')
+      }
+      readNative(attempt.nativeBefore, expected)
+      readNative(attempt.nativeAfter, expected)
+      assertOwnedTempLifecycleMeasurements(attempt, probe.result, expected, profile)
       for (const observation of [attempt.nativeBefore, ...attempt.nativeCheckpoints.map(row => row.native), attempt.nativeAfter]) {
         if (!sameProgram(observation.collector.program, positiveHost.program)
           || observation.collector.programSha256 !== positiveHost.programSha256) {
@@ -1570,6 +1641,16 @@ function assertFinalMsixDenial(runtime, { provenance, msix }) {
       const stop = stops?.[0]
       const post = stop?.nativeFiles
       const native = post?.diagnosticResult
+      if (profile === STORE_ACCEPTANCE_PROFILE) {
+        assertStoreObservationBinding(post, post.expected)
+        if (!['runId', 'runAttempt'].every(key => post.expected[key] === runtime[key])) {
+          throw new Error('Post-stop native census run differs.')
+        }
+      } else if (acceptanceProfile(post, 'observation') !== profile
+        || acceptanceProfile(native, 'observation') !== profile
+        || Object.hasOwn(post.expected, 'acceptanceProfile') || Object.hasOwn(post.expected, 'schemaVersion')) {
+        throw new Error('Strict post-stop native census generation differs.')
+      }
       if (stops?.length !== 1 || stop.error || stop.rootExitConfirmed !== true || stop.observedLifetimesExited !== true
         || stop.ownerRetained !== false || stop.tempEmpty !== true || stop.wholeTreeExitVerified !== false
         || !Array.isArray(stop.childWitnessErrors) || stop.childWitnessErrors.length
@@ -1590,6 +1671,11 @@ function assertFinalMsixDenial(runtime, { provenance, msix }) {
         || native.requestNonce !== post.expected?.nonce || native.root !== `${expected.outputRoot}\\temp`
         || native.coverage !== 'file-census-only-no-handle-or-tree-proof' || native.fileCensusRechecked !== true
         || native.processLifetimesRechecked !== false || native.handleTableScanComplete !== false
+        || !Array.isArray(native.handles) || native.handles.length || native.fileObjectTypeVerified !== false
+        || ['inspectedOwnedHandles', 'unreadableOwnedDiskHandles', 'duplicateFailures', 'duplicateSuccesses',
+          'unknownFileTypes', 'resolvedUnknownFileTypes', 'unresolvedUnknownFileTypes', 'skippedNonFileHandles',
+          'otherDiskFiles', 'nonDiskFiles', 'unknownTypeIdentityMatches', 'unknownTypeOtherFiles',
+          'unknownTypeNonFilesystemDevices', 'unknownTypeDirectories', 'fileObjectTypeIndex'].some(key => native[key] !== 0)
         || !Array.isArray(native.files) || native.files.length || !Array.isArray(native.processes) || native.processes.length
         || post.expected.rootExitConfirmed !== true || post.expected.profile !== expected.profile
         || post.expected.mode !== 'post-stop-files' || post.expected.pid !== probe.pid
@@ -1609,7 +1695,7 @@ function assertFinalMsixDenial(runtime, { provenance, msix }) {
       }
       const known = new Map()
       for (const observation of [attempt.nativeBefore, ...attempt.nativeCheckpoints.map(row => row.native), attempt.nativeAfter]) {
-        for (const child of observation.result.processes.filter(row => row.pid !== probe.pid)) {
+        for (const child of readNative(observation, expected).processes.filter(row => row.pid !== probe.pid)) {
           known.set(`${child.pid}:${child.startTicks}`, child)
         }
       }

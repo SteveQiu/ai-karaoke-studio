@@ -5,7 +5,7 @@ import path from 'node:path'
 import {
   readPackageMetadata, releaseVersionDirectory, verifyApprovedRelease, verifyCandidateRelease, verifyInstallerAcceptance,
 } from './release-artifact-verification.mjs'
-import { assertQaPath, provenancePackageFormat, releaseArtifactNames } from './release-target-policy.mjs'
+import { acceptanceProfile, assertQaPath, provenancePackageFormat, releaseArtifactNames } from './release-target-policy.mjs'
 import { promoteOwnedRelease } from './deploy-release.mjs'
 import { acquireOperationLock } from './release-operation-lock.mjs'
 import { publishAcceptedWebsite } from './publish-website-release.mjs'
@@ -61,6 +61,7 @@ export async function discoverAcceptedCandidate(root, dependencies = {}) {
   if (!attestations.length) return null
   if (attestations.length !== 1) throw new Error('Ambiguous installed acceptance attestations at current HEAD.')
   const { relative, attestation, sha256 } = attestations[0]
+  const profile = acceptanceProfile(attestation, 'attestation')
   const { version } = await readPackageMetadata(root)
   if (attestation.packageVersion !== version) {
     throw new Error('Current installed acceptance is for a different package version; refusing to rebuild or publish.')
@@ -82,6 +83,7 @@ export async function discoverAcceptedCandidate(root, dependencies = {}) {
       throw new Error(`Cannot inspect canonical candidate ${name}; refusing to rebuild. ${error.message}`)
     }
     if (provenance.packageVersion !== version) continue
+    if (acceptanceProfile(provenance, 'provenance') !== profile) continue
     if (provenance.target !== attestation.target
       || provenance.source?.head !== attestation.sourceCommit
       || provenance.source?.approvalCommit !== attestation.sourceApprovalCommit
@@ -164,7 +166,8 @@ export async function completeArtifactRelease(root, options = {}) {
       code: 0, packaged: true, publishable: true, version: approved.version,
       artifacts: approved.artifacts, websitePublished: false,
       msixSigning: approved.provenance.verification?.msixSigning?.mode ?? 'none',
-      text: `Accepted artifacts delivered to release\\${approved.version}; no website publication or Store submission. Finalization does not sign/rebuild.\n`
+      acceptanceProfile: acceptanceProfile(approved.provenance, 'provenance'),
+      text: `Accepted artifacts delivered to release\\${approved.version} (${acceptanceProfile(approved.provenance, 'provenance')}); no website publication or Store readiness/certification. Finalization does not sign/rebuild.\n`
         + `MSIX signing: ${approved.provenance.verification?.msixSigning?.mode ?? 'none'} (no public trusted-signature claim).\n`
         + Object.values(approved.artifacts).map(artifact =>
           `${artifact.name}: ${artifact.bytes} bytes, SHA256 ${artifact.sha256}`).join('\n'),
