@@ -1009,8 +1009,41 @@ jobs:
             schemaVersion = 1; kind = 'windows-initial-console-hda-observation'; binding = $binding
             environment = 'Docker/QEMU Windows guest supervised by Linux GitHub runner; NOT native Windows Actions runner'
             observedAt = [DateTime]::UtcNow.ToString('o'); status = 'BLOCKED'; checks = @{}; errors = @()
+            stage = 'INITIAL_GUEST_OBSERVATIONS'; errorDetails = @()
             notRun = @('Nonzero capture/render monitor frames','SAPI/media encodings','Windows privacy deny/allow/restore',
               'Chromium getUserMedia','whisper-small_timestamped q8 CPU','Real htdemucs worker','EXE/MSIX acceptance')
+          }
+          function ConvertTo-ObservedFailure {
+            param([ValidateNotNull()][System.Management.Automation.ErrorRecord]$Failure)
+            $details = [ordered]@{
+              text=$Failure.ToString();fullyQualifiedErrorId=$Failure.FullyQualifiedErrorId
+              category=[string]$Failure.CategoryInfo.Category;reason=$Failure.CategoryInfo.Reason
+              targetName=$Failure.CategoryInfo.TargetName;targetType=$Failure.CategoryInfo.TargetType
+              scriptStackTrace=$Failure.ScriptStackTrace;invocation=$null;exceptions=@();exceptionChainTruncated=$false
+            }
+            if ($null -ne $Failure.InvocationInfo) {
+              $info=$Failure.InvocationInfo
+              $details.invocation=[ordered]@{commandName=$info.MyCommand.Name;commandType=[string]$info.MyCommand.CommandType;
+                scriptName=$info.ScriptName;scriptLineNumber=$info.ScriptLineNumber;offsetInLine=$info.OffsetInLine;
+                line=$info.Line;positionMessage=$info.PositionMessage}
+            }
+            $exception=$Failure.Exception
+            for($depth=0;$null -ne $exception -and $depth -lt 8;$depth++) {
+              $codes=@()
+              foreach($name in @('NativeErrorCode','StatusCode','ErrorCode')) {
+                $property=$exception.PSObject.Properties[$name]
+                if ($null -eq $property -or $null -eq $property.Value) { continue }
+                $value=$property.Value
+                $numeric=$null
+                if ($value -is [Enum] -or $value -is [int] -or $value -is [uint32] -or $value -is [long]) { $numeric=[long]$value }
+                $codes += [ordered]@{property=$name;type=$value.GetType().FullName;value=[string]$value;numericValue=$numeric}
+              }
+              $details.exceptions += [ordered]@{type=$exception.GetType().FullName;message=$exception.Message;
+                hresult=$exception.HResult;nativeCodes=$codes}
+              $exception=$exception.InnerException
+            }
+            $details.exceptionChainTruncated=$null -ne $exception
+            $details
           }
           try {
             $shareBinding = $null
@@ -1661,8 +1694,9 @@ jobs:
             for([uint32]$i=0;$i -lt [ConsoleAudioProbe]::waveInGetNumDevs();$i++) { $inputs += [ConsoleAudioProbe]::Input($i) }
             for([uint32]$i=0;$i -lt [ConsoleAudioProbe]::waveOutGetNumDevs();$i++) { $outputs += [ConsoleAudioProbe]::Output($i) }
             $result.audio = [ordered]@{windowsDirectory=$env:windir;waveInDiagnostic=$inputs;waveOutDiagnostic=$outputs;endpoints=@();bindings=@();
-              endpointDiagnostics=@();lastEndpointAttempt=$null;
+              endpointDiagnostics=@();lastEndpointAttempt=$null;driverQueries=@();signedDriverInventoryCount=$null;
               limitation='Opaque CoreAudio/WinMM identity joins and observed PnP ancestry/driver/catalog members only. No frames/privacy/app acceptance.'}
+            $result.stage='ENDPOINT_NATIVE_BINDING'
             $endpoints = @()
             for($attempt=0;$attempt -lt 60;$attempt++) {
               try {
@@ -1677,22 +1711,37 @@ jobs:
             $result.audio.endpoints = $endpoints
             $result.audio.endpointDiagnostics = $endpoints
             $result.audio.lastEndpointAttempt = $attempt
+            $result.stage='SIGNED_DRIVER_INVENTORY'
             $allDrivers = @(Get-CimInstance Win32_PnPSignedDriver)
+            $result.audio.signedDriverInventoryCount=$allDrivers.Count
             foreach($endpoint in $endpoints) {
               $id = $endpoint.functionInstanceId
+              $result.stage='HDA_FUNCTION_ID_CHECK'
+              $query=[ordered]@{endpointId=$endpoint.endpointId;flow=$endpoint.flow;functionInstanceId=$id;stage=$result.stage}
+              $result.audio.driverQueries += $query
               if (!$id.StartsWith('HDAUDIO\', [StringComparison]::OrdinalIgnoreCase)) { throw "Non-HDA function devnode: $id" }
+              $result.stage='PNP_PRESENT_QUERY';$query.stage=$result.stage
               $pnp = @(Get-PnpDevice -PresentOnly -InstanceId $id | Where-Object InstanceId -eq $id)
+              $query.pnp=@($pnp | Select-Object InstanceId,Status)
+              $result.stage='EXACT_SIGNED_DRIVER_MATCH';$query.stage=$result.stage
               $driver = @($allDrivers | Where-Object DeviceID -eq $id)
+              $query.driverMatchCount=$driver.Count
+              $query.driverMatches=@($driver | Select-Object DeviceID,DeviceName,DriverProviderName,DriverVersion,InfName,IsSigned,Signer)
               if ($pnp.Count -ne 1 -or $pnp[0].Status -ne 'OK' -or $driver.Count -ne 1) { throw "Missing exact function devnode/driver: $id" }
               $driver = $driver[0]
               if ($driver.InfName -ne 'hdaudio.inf' -or $driver.DriverProviderName -ne 'Microsoft' -or !$driver.IsSigned) {
                 throw "Not the Microsoft inbox HDA function driver: $id"
               }
+              $result.stage='DEVICE_SERVICE_PROPERTY';$query.stage=$result.stage
               $serviceName = (Get-PnpDeviceProperty -InstanceId $id -KeyName 'DEVPKEY_Device_Service').Data
+              $query.deviceService=$serviceName
               if ([string]::IsNullOrWhiteSpace($serviceName)) { throw 'Function devnode has no installed service' }
+              $result.stage='SYSTEM_DRIVER_SERVICE_QUERY';$query.stage=$result.stage
               $service = @(Get-CimInstance Win32_SystemDriver | Where-Object Name -eq $serviceName)
+              $query.serviceMatches=@($service | Select-Object Name,State,PathName)
               if ($service.Count -ne 1 -or $service[0].State -ne 'Running') { throw 'Exact function driver service not running' }
               $service = $service[0]
+              $result.stage='RESOLVE_SERVICE_IMAGE_PATH';$query.stage=$result.stage
               $servicePath = [Environment]::ExpandEnvironmentVariables($service.PathName).Trim('"')
               if ($servicePath.StartsWith('\SystemRoot\', [StringComparison]::OrdinalIgnoreCase)) {
                 $servicePath = Join-Path $env:windir $servicePath.Substring(12)
@@ -1700,10 +1749,20 @@ jobs:
               if ($servicePath.StartsWith('\??\')) { $servicePath = $servicePath.Substring(4) }
               if ($servicePath -notmatch '^[A-Za-z]:\\.+\.sys$') { throw 'Unknown installed service image syntax' }
               $servicePath = (Get-Item -LiteralPath $servicePath).FullName
+              $query.serviceImagePath=$servicePath
+              $result.stage='DRIVER_CIM_IDENTITY_DIAGNOSTICS';$query.stage=$result.stage
+              $query.driverCimIdentity=[ordered]@{className=$driver.CimSystemProperties.ClassName;
+                namespace=$driver.CimSystemProperties.Namespace;path=[string]$driver.CimSystemProperties.Path;
+                possibleKeys=@($driver.CimInstanceProperties | Where-Object Name -in @('Name','SystemName','SystemCreationClassName','DeviceID') |
+                  ForEach-Object { [ordered]@{name=$_.Name;flags=[string]$_.Flags;value=$_.Value} })}
               # WMI association is queried on this exact driver instance, not a
               # friendly-name/provider search or a DriverStore filename wildcard.
+              $result.stage='DRIVER_FILE_ASSOCIATIONS';$query.stage=$result.stage
               $associated = @(Get-CimAssociatedInstance -InputObject $driver -Association Win32_PnPSignedDriverCIMDataFile -ResultClassName CIM_DataFile)
+              $query.associatedFileNames=@($associated | Select-Object -ExpandProperty Name)
+              $result.stage='RESOLVE_ASSOCIATED_FILE_PATHS';$query.stage=$result.stage
               $associationPaths = @($associated | ForEach-Object { (Get-Item -LiteralPath $_.Name).FullName } | Sort-Object -Unique)
+              $query.associationFilePaths=$associationPaths
               if ($associationPaths.Count -eq 0 -or $associationPaths.Count -gt 64 -or $associationPaths -notcontains $servicePath) {
                 throw 'Installed service image is not in this exact driver file association'
               }
@@ -1714,6 +1773,7 @@ jobs:
                 serviceImagePath=$servicePath;associationDeviceId=$driver.DeviceID;associationFilePaths=$associationPaths;files=@()}
               $result.audio.bindings += $row
               foreach($path in $associationPaths) {
+                $result.stage='CATALOG_MEMBER_TRUST';$query.stage=$result.stage;$query.currentMemberPath=$path
                 $file = Get-Item -LiteralPath $path
                 $trust = [ConsoleAudioProbe]::CatalogMemberTrust($file.FullName)
                 $row.files += [ordered]@{associationDeviceId=$driver.DeviceID;path=$file.FullName;bytes=$file.Length;
@@ -1726,7 +1786,9 @@ jobs:
                   throw 'Exact installed driver member/provider trust did not succeed'
                 }
               }
+              $query.stage='DRIVER_BINDING_COMPLETE'
             }
+            $result.stage='FINAL_INITIAL_OBSERVATION_CHECKS'
             $result.checks.duplexEndpoints = @($endpoints | Where-Object flow -eq 'capture').Count -gt 0 -and
               @($endpoints | Where-Object flow -eq 'render').Count -gt 0
             # The supervisor additionally validates every recorded cross-reference,
@@ -1734,7 +1796,14 @@ jobs:
             $result.checks.microsoftInboxHda = $result.checks.duplexEndpoints -and
               $result.audio.bindings.Count -eq $endpoints.Count -and $endpoints.Count -gt 0
             if (@($result.checks.Values | Where-Object { $_ -ne $true }).Count -eq 0) { $result.status='INITIAL_OBSERVATIONS_COMPLETE_NOT_ACCEPTANCE' }
-          } catch { $result.errors += $_.ToString(); $result.status='BLOCKED' }
+          } catch {
+            $failure=$_
+            $result.errors += $failure.ToString()
+            $result.status='BLOCKED'
+            try { $result.errorDetails += ConvertTo-ObservedFailure -Failure $failure }
+            catch { $result.errorDetails += [ordered]@{collectionError=$_.ToString();originalText=$failure.ToString();
+              originalFullyQualifiedErrorId=$failure.FullyQualifiedErrorId} }
+          }
           finally {
             $result.completedAt=[DateTime]::UtcNow.ToString('o')
             try {
