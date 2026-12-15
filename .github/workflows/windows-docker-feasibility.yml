@@ -193,6 +193,24 @@ jobs:
                   raise RuntimeError("Unexpected patch preimage: " + before[:90])
               return data.replace(before, after, 1)
 
+          def validate_endpoint_instance_property(observation, endpoint_id, instance_id):
+              fields = {"deviceId", "hresult", "variantType", "pointerPresent", "value", "clearHresult", "availability"}
+              if (not isinstance(observation, dict) or set(observation) != fields
+                  or observation["deviceId"] != endpoint_id
+                  or type(observation["hresult"]) is not int or observation["hresult"] != 0
+                  or type(observation["clearHresult"]) is not int or observation["clearHresult"] != 0
+                  or type(observation["variantType"]) is not int or type(observation["pointerPresent"]) is not bool):
+                  raise RuntimeError("Endpoint InstanceId metadata: failed/unbound property observation")
+              if observation["variantType"] == 0:
+                  valid = (observation["availability"] == "ABSENT_VT_EMPTY" and not observation["pointerPresent"]
+                           and observation["value"] is None and instance_id is None)
+              else:
+                  valid = (observation["variantType"] == 31 and observation["availability"] == "OBSERVED_VT_LPWSTR"
+                           and observation["pointerPresent"] and isinstance(instance_id, str)
+                           and bool(instance_id.strip()) and "\0" not in instance_id and observation["value"] == instance_id)
+              if not valid:
+                  raise RuntimeError("Endpoint InstanceId metadata: unsupported/inconsistent variant")
+
           def validate_interface_identity(identity, interface_id, instance_id):
               fields = {"deviceInterfaceId", "instanceId", "sizeQueryConfigRet", "sizeQueryType",
                         "requiredBytes", "valueConfigRet", "propertyType", "returnedBytes"}
@@ -238,7 +256,8 @@ jobs:
               for endpoint in endpoints:
                   need(endpoint["state"] == 1 and endpoint["connectorCount"] == 1, "inactive/unknown topology")
                   need(endpoint["topologyDeviceId"] == endpoint["endpointId"], "endpoint/topology mismatch")
-                  need(text(endpoint["endpointInstanceId"]), "missing endpoint devnode")
+                  validate_endpoint_instance_property(endpoint["endpointInstanceProperty"],
+                                                      endpoint["endpointId"], endpoint["endpointInstanceId"])
                   need(text(endpoint["adapterId"]) and endpoint["adapterId"] == endpoint["adapterObservedId"], "connected adapter mismatch")
                   function = endpoint["functionInstanceId"]
                   validate_interface_identity(endpoint["functionIdentity"], endpoint["adapterObservedId"], function)
@@ -1034,22 +1053,39 @@ jobs:
             [DllImport("ole32.dll", ExactSpelling=true)]
             static extern int PropVariantClear(ref PropVariant value);
             static void Release(object value) { if(value!=null && Marshal.IsComObject(value)) Marshal.ReleaseComObject(value); }
-            static string InstanceId(IMMDevice device) {
+            public class InstancePropertyObservation {
+              public string deviceId, value, availability;
+              public int hresult, clearHresult;
+              public ushort variantType;
+              public bool pointerPresent;
+            }
+            static InstancePropertyObservation InstanceProperty(IMMDevice device) {
               IPropertyStore store=null;
-              string deviceId; device.GetId(out deviceId);
+              var row=new InstancePropertyObservation(); device.GetId(out row.deviceId);
               try {
                 device.OpenPropertyStore(0,out store);
                 var key=new PropertyKey {format=new Guid("78c34fc8-104a-4aca-9ea4-524d52996e57"),id=256};
                 var value=new PropVariant();
-                int hr=store.GetValue(ref key,ref value);
+                row.hresult=store.GetValue(ref key,ref value);
+                row.variantType=value.type; row.pointerPresent=value.text!=IntPtr.Zero;
                 try {
-                  if(hr!=0 || value.type!=31 || value.text==IntPtr.Zero)
-                    throw new Exception("Endpoint PKEY_Device_InstanceId: device="+deviceId+
-                      " HRESULT="+hr+" variantType="+value.type+" pointerPresent="+(value.text!=IntPtr.Zero));
-                  string instance=Marshal.PtrToStringUni(value.text);
-                  if(String.IsNullOrWhiteSpace(instance)) throw new Exception("Empty endpoint InstanceId: "+deviceId);
-                  return instance;
-                } finally { Marshal.ThrowExceptionForHR(PropVariantClear(ref value)); }
+                  if(row.hresult==0 && row.variantType==0 && !row.pointerPresent) {
+                    // This endpoint metadata is not the mandatory adapter CM devnode identity.
+                    row.availability="ABSENT_VT_EMPTY";
+                    return row;
+                  }
+                  if(row.hresult!=0 || row.variantType!=31 || !row.pointerPresent)
+                    throw new Exception("Endpoint PKEY_Device_InstanceId: device="+row.deviceId+
+                      " HRESULT="+row.hresult+" variantType="+row.variantType+" pointerPresent="+row.pointerPresent);
+                  row.value=Marshal.PtrToStringUni(value.text);
+                  if(String.IsNullOrWhiteSpace(row.value)) throw new Exception("Empty endpoint InstanceId: "+row.deviceId);
+                  row.availability="OBSERVED_VT_LPWSTR";
+                  return row;
+                } finally {
+                  row.clearHresult=PropVariantClear(ref value);
+                  if(row.clearHresult!=0) throw new Exception("Endpoint property clear HRESULT="+row.clearHresult+
+                    " readHRESULT="+row.hresult+" variantType="+row.variantType+" device="+row.deviceId);
+                }
               } finally { Release(store); }
             }
             [DllImport("cfgmgr32.dll", CharSet=CharSet.Unicode, ExactSpelling=true)]
@@ -1091,6 +1127,7 @@ jobs:
             public class Endpoint {
               public string endpointId, endpointInstanceId, flow, topologyDeviceId, adapterId, adapterObservedId, functionInstanceId;
               public uint state, connectorCount;
+              public InstancePropertyObservation endpointInstanceProperty;
               public InterfaceIdentity functionIdentity;
             }
             public static Endpoint[] Endpoints(int flow) {
@@ -1111,7 +1148,6 @@ jobs:
                     devices.Item(index,out endpoint);
                     var row=new Endpoint {flow=flow==0 ? "render" : "capture"};
                     endpoint.GetId(out row.endpointId); endpoint.GetState(out row.state);
-                    row.endpointInstanceId=InstanceId(endpoint);
                     var iid=new Guid("2A07407E-6497-4A18-9787-32F79BD0D98F");
                     endpoint.Activate(ref iid,23,IntPtr.Zero,out activated);
                     var topology=(IDeviceTopology)activated;
@@ -1124,6 +1160,8 @@ jobs:
                     adapter.GetId(out row.adapterObservedId);
                     row.functionIdentity=InterfaceInstanceId(row.adapterObservedId);
                     row.functionInstanceId=row.functionIdentity.instanceId;
+                    row.endpointInstanceProperty=InstanceProperty(endpoint);
+                    row.endpointInstanceId=row.endpointInstanceProperty.value;
                     rows.Add(row);
                   } finally { Release(adapter); Release(connector); Release(activated); Release(endpoint); }
                 }
