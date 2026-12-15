@@ -358,6 +358,7 @@ jobs:
                   seen = set()
                   chains = set()
                   rules = []
+                  empty_nat_defaults = False
                   for line in observation["stdout"].splitlines():
                       if not line or line.startswith("#"):
                           continue
@@ -366,11 +367,14 @@ jobs:
                           table = line[1:]
                           need(table in ("nat", "filter", "mangle", "raw", "security") and table not in seen, "unknown/duplicate table")
                           chains = set()
+                          chain_rows = {}
                           rules = []
                       elif line == "COMMIT":
                           need(table is not None, "unexpected COMMIT")
                           if table == "nat":
                               need({"PREROUTING", "OUTPUT", "POSTROUTING"} <= chains, "missing effective NAT chains")
+                              empty_nat_defaults = not rules and chain_rows == {
+                                  name: ["ACCEPT", "[0:0]"] for name in ("PREROUTING", "INPUT", "OUTPUT", "POSTROUTING")}
                           for rule in rules:
                               need(rule[0] == "-A" and rule[1] in chains, "unknown rule chain")
                               jump = [i for i, item in enumerate(rule) if item in ("-j", "--jump", "-g", "--goto")]
@@ -389,13 +393,17 @@ jobs:
                           need(len(fields) == 3 and fields[0][1:] not in chains and fields[1] in ("-", "ACCEPT", "DROP"),
                                "unknown chain declaration")
                           chains.add(fields[0][1:])
+                          chain_rows[fields[0][1:]] = fields[1:]
                       else:
                           need(table is not None, "rule outside table")
                           rules.append(shlex.split(line))
                   need(table is None, family + " unterminated effective NAT observation")
                   native_nat = (("ip" if family == "ipv4" else "ip6"), "nat") in tables
+                  # nft compatibility save can render empty default IPv6 chains
+                  # without a native table. Complete same-namespace nft proof is still required.
                   need(("nat" in seen and native_nat) or
-                       (family == "ipv6" and not observation["stdout"].strip() and not native_nat),
+                       (family == "ipv6" and not native_nat and
+                        (not observation["stdout"].strip() or (seen == {"nat"} and empty_nat_defaults))),
                        family + " missing/inconsistent effective NAT observation")
               chains = {(item["chain"]["family"], item["chain"]["table"], item["chain"]["name"])
                         for item in objects if set(item) == {"chain"}}
@@ -424,7 +432,11 @@ jobs:
                       if kind in ("jump", "goto"):
                           need((rule["family"], rule["table"], expression[kind]["target"]) in chains, "unknown native jump")
                       if kind == "xt":
-                          need(expression[kind]["type"] == "target" and expression[kind]["name"] in ("CHECKSUM", "TCPMSS"),
+                          value = expression[kind]
+                          need(set(value) == {"type", "name"} and
+                               (value["type"], value["name"]) in {
+                                   ("match", "comment"), ("target", "MASQUERADE"),
+                                   ("target", "CHECKSUM"), ("target", "TCPMSS")},
                                "unknown native compatibility target")
               return {"status": "OBSERVED_NO_INCOMING_DESTINATION_TRANSLATION", "scope": "owned container network namespace only"}
           def observe_network():
