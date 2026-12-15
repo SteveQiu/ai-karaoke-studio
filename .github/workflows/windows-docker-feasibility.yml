@@ -1421,7 +1421,7 @@ jobs:
               run(docker + ["run", "--detach", "--name", owner, "--label", label + "=" + owner,
                   "--device", "/dev/kvm", "--device", "/dev/net/tun", "--cap-add", "NET_ADMIN",
                   "--memory", "9g", "--cpus", "4", "--pids-limit", "512", "--stop-timeout", "45",
-                  "--log-driver", "local", "--log-opt", "max-size=2m", "--log-opt", "max-file=1",
+                  "--log-driver", "local", "--log-opt", "max-size=2m", "--log-opt", "max-file=1", "--log-opt", "compress=false",
                   "-e", "PASSWORD", "-e", "USERNAME=Feasibility", "-e", "RAM_SIZE=6G", "-e", "CPU_CORES=4",
                   "-e", "DISK_SIZE=64G", "-e", "VERSION=11e", "-e", "SERIAL=stdio",
                   "--mount", "type=bind,src=" + str((root / "storage").resolve()) + ",dst=/storage",
