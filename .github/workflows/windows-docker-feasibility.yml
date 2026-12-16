@@ -2,6 +2,11 @@ name: Windows Docker initial feasibility (not package acceptance)
 
 on:
   workflow_dispatch:
+    inputs:
+      audio_streams:
+        description: Measure real native duplex frames (not Chromium/privacy/package acceptance)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -16,6 +21,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     env:
+      AUDIO_STREAMS: ${{ inputs.audio_streams && 'true' || 'false' }}
       EVIDENCE_ROOT: qa/docker-unattended-feasibility-20261215/run-${{ github.run_id }}-${{ github.run_attempt }}
       OWNERSHIP: karaoke-feasibility-${{ github.run_id }}-${{ github.run_attempt }}
       BASE_IMAGE: ghcr.io/dockur/windows@sha256:59f8bed19cfd49cf1701debe34f9df6311e61a4e2ae68aa9f41206e2184e31cc
@@ -34,9 +40,12 @@ jobs:
           # Production orchestration is inline; no dependency on ignored local helpers.
           python3 - <<'ORCHESTRATOR'
           import copy
+          import base64
           import datetime
           import hashlib
+          import io
           import json
+          import math
           import os
           import pathlib
           import re
@@ -44,10 +53,12 @@ jobs:
           import secrets
           import shutil
           import stat
+          import struct
           import subprocess
           import tarfile
           import time
           import urllib.request
+          import wave
           import xml.etree.ElementTree as ET
 
           deadline = time.monotonic() + 158 * 60
@@ -56,6 +67,8 @@ jobs:
           label = "org.karaoke.feasibility"
           image = owner + ":local"
           initialized = False
+          audio_streams = os.environ["AUDIO_STREAMS"] == "true"
+          audio_process = None
           password = secrets.token_urlsafe(30)
           print("::add-mask::" + password, flush=True)
           os.environ["PASSWORD"] = password
@@ -69,6 +82,7 @@ jobs:
               "environment": "Linux GitHub-hosted supervisor; Docker/QEMU Windows guest, NOT a native GitHub Windows runner",
               "status": "IN_PROGRESS", "fullAcceptanceStatus": "BLOCKED",
               "scope": "Initial boot, actual local interactive console and signed inbox HDA endpoints only",
+              "nativeAudioStreamsRequested": audio_streams,
               "workflowIdentity": {
                   "path": ".github/workflows/windows-docker-feasibility.yml",
                   "bytes": pathlib.Path(".github/workflows/windows-docker-feasibility.yml").stat().st_size,
@@ -179,6 +193,131 @@ jobs:
               if check and result.returncode:
                   raise RuntimeError(json.dumps(record))
               return stdout
+
+          def retained_bytes(path, maximum=4 * 1024**2):
+              preflight(path)
+              before = path.lstat()
+              if not stat.S_ISREG(before.st_mode) or not 0 < before.st_size <= maximum:
+                  raise RuntimeError("Missing, nonregular or oversized raw audio evidence: " + str(path))
+              with path.open("rb") as stream:
+                  opened = os.fstat(stream.fileno())
+                  if (opened.st_dev, opened.st_ino, opened.st_size) != (before.st_dev, before.st_ino, before.st_size):
+                      raise RuntimeError("Raw evidence changed before read")
+                  data = stream.read(maximum + 1)
+                  after = os.fstat(stream.fileno())
+              if len(data) != before.st_size or after.st_size != before.st_size:
+                  raise RuntimeError("Raw evidence grew or shrank while reading")
+              return data
+
+          def pcm_observation(data, frequency):
+              if not isinstance(data, bytes) or len(data) % 4 or not 48000 * 4 <= len(data) <= 16 * 48000 * 4:
+                  raise RuntimeError("Invalid bounded stereo s16le PCM")
+              samples = struct.unpack("<" + "h" * (len(data) // 2), data)
+              energy = sum(value * value for value in samples)
+              # Search whole one-second windows; startup silence is not signal evidence.
+              best = 0.0
+              for start in range(0, len(samples) - 96000 + 1, 96000):
+                  window = samples[start:start + 96000:2]
+                  cosine = sum(value * math.cos(2 * math.pi * frequency * i / 48000) for i, value in enumerate(window))
+                  sine = sum(value * math.sin(2 * math.pi * frequency * i / 48000) for i, value in enumerate(window))
+                  power = sum(value * value for value in window)
+                  if power:
+                      best = max(best, math.sqrt(2 * (cosine * cosine + sine * sine) / (48000 * power)))
+              return {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest(),
+                      "frames": len(data) // 4, "sampleRate": 48000, "channels": 2, "bitsPerSample": 16,
+                      "nonzeroSamples": sum(value != 0 for value in samples),
+                      "rms": math.sqrt(energy / len(samples)), "frequencyHz": frequency, "bestToneCorrelation": best}
+
+          def validate_stream_evidence(streams, endpoints, host, capture, render, binding):
+              def need(value, message):
+                  if not value:
+                      raise RuntimeError("Native duplex: " + message)
+              need(isinstance(streams, dict) and streams.get("phase") == "COMPLETE_NATIVE_DUPLEX_STREAMS"
+                   and streams.get("errors") == [] and streams.get("memoryReleased") is True, "incomplete native lifecycle")
+              expected_calls = ["waveInOpen", "waveOutOpen", "waveInPrepareHeader", "waveOutPrepareHeader",
+                                "waveInAddBuffer", "waveInStart", "waveOutWrite", "waveInStop", "waveInReset",
+                                "waveOutReset", "waveInUnprepareHeader", "waveOutUnprepareHeader", "waveInClose", "waveOutClose"]
+              calls = streams.get("calls")
+              need(isinstance(calls, list) and all(isinstance(item, dict) for item in calls)
+                   and [item.get("api") for item in calls] == expected_calls
+                   and all(type(item.get("result")) is int and item["result"] == 0 for item in calls), "native MMRESULT sequence")
+              need(isinstance(streams.get("format"), dict) and all(type(value) is int for value in streams["format"].values())
+                   and streams["format"] == {"encoding": 1, "channels": 2, "sampleRate": 48000, "bitsPerSample": 16}
+                   and type(streams.get("waveHeaderBytes")) is int and streams["waveHeaderBytes"] == 48
+                   and type(streams.get("waveFormatBytes")) is int and streams["waveFormatBytes"] == 18, "native x64 PCM ABI")
+              for flow in ("capture", "render"):
+                  matches = [item for item in endpoints if item["flow"] == flow]
+                  need(len(matches) == 1, "requires one unambiguous endpoint per flow")
+                  endpoint = matches[0]
+                  need(type(streams.get(flow + "Index")) is int
+                       and streams[flow + "Index"] == endpoint["waveBinding"]["waveIndex"], "wrong concrete wave index")
+                  for suffix in ("Before", "After"):
+                      query = streams.get(flow + suffix)
+                      need(isinstance(query, dict), "missing stream endpoint readback")
+                      expected = endpoint["waveBinding"]["endpointBefore"]
+                      need(query == expected and all(type(query[key]) is type(value) for key, value in expected.items()),
+                           "stream endpoint changed")
+              need(type(streams.get("captureBytes")) is int and streams["captureBytes"] == len(capture)
+                   and len(capture) == 6 * 48000 * 4 and streams.get("captureSha256") == hashlib.sha256(capture).hexdigest(),
+                   "capture byte identity")
+              need(streams.get("captureDone") is True and streams.get("renderDone") is True
+                   and type(streams.get("renderBytes")) is int and streams["renderBytes"] == 4 * 48000 * 4
+                   and type(streams.get("renderFrequencyHz")) is int and streams["renderFrequencyHz"] == 1733,
+                   "native completed buffers")
+              need(isinstance(host, dict) and host.get("binding") == binding and host.get("status") == "COMPLETE"
+                   and host.get("errors") == [] and type(host.get("recorderExitCode")) is int and host["recorderExitCode"] == 0
+                   and type(host.get("playerExitCode")) is int and host["playerExitCode"] == 0
+                   and host.get("routesVerified") is True and host.get("childrenExited") is True, "Linux native route/lifecycle")
+              expected_arguments = {
+                  "recorder": ["/usr/bin/parecord", "--raw", "--format=s16le", "--rate=48000", "--channels=2",
+                               "--device=render.monitor", "/shared/render-monitor.pcm"],
+                  "player": ["/usr/bin/paplay", "--device=stimulus", "/shared/audio-stimulus.wav"],
+              }
+              for key, arguments in expected_arguments.items():
+                  process = host.get(key)
+                  need(isinstance(process, dict) and type(process.get("pid")) is int and process["pid"] > 0
+                       and process.get("arguments") == arguments, "native child identity/arguments")
+              need(host["player"]["pid"] != host["recorder"]["pid"], "duplicate native child PID")
+              binaries = host.get("binaries")
+              need(isinstance(binaries, dict) and set(binaries) == {"parecord", "paplay", "pactl"}
+                   and all(isinstance(value, str) and re.fullmatch(r"[a-f0-9]{64}", value) for value in binaries.values()),
+                   "missing native binary hashes")
+              routes = host.get("routes")
+              need(isinstance(routes, dict) and all(isinstance(routes.get(key), list)
+                   and all(isinstance(item, dict) for item in routes[key])
+                   for key in ("sinks", "sources", "sourceOutputs", "sinkInputs")), "missing raw native routes")
+              for process, collection, endpoint_collection, endpoint_name, index_key in (
+                  ("player", "sinkInputs", "sinks", "stimulus", "sink"),
+                  ("recorder", "sourceOutputs", "sources", "render.monitor", "source"),
+              ):
+                  selected = [item for item in routes[endpoint_collection] if item.get("name") == endpoint_name]
+                  observed = [item for item in routes[collection] if isinstance(item.get("properties"), dict)
+                              and item["properties"].get("application.process.id") == str(host[process]["pid"])]
+                  need(len(selected) == len(observed) == 1 and type(selected[0].get("index")) is int
+                       and type(observed[0].get(index_key)) is int and observed[0][index_key] == selected[0]["index"],
+                       "actual process-bound Pulse route mismatch")
+              results = {"capture": pcm_observation(capture, 997), "render": pcm_observation(render, 1733)}
+              for flow, observation in results.items():
+                  need(observation["nonzeroSamples"] > 48000 and observation["rms"] > 100
+                       and observation["bestToneCorrelation"] >= 0.65, flow + " lacks the distinct actual routed tone")
+              return results
+
+          def retain_stream_transport():
+              inventory, total = {}, 0
+              report["retainedRawEvidence"] = inventory
+              report["rawEvidenceComplete"] = False
+              for name in ("guest.json", "console.png", "native-capture.pcm", "render-monitor.pcm", "audio-host.json", "audio-stimulus.wav"):
+                  data = retained_bytes(root / "shared" / name)
+                  total += len(data)
+                  if total > 8 * 1024**2:
+                      raise RuntimeError("Aggregate raw audio evidence exceeds finite transport budget")
+                  identity = {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+                  if name == "guest.json" and identity != report["guestIdentity"]:
+                      raise RuntimeError("Original guest receipt changed since validation")
+                  inventory[name] = {**identity, "encoding": "base64 chunks of original file bytes",
+                      "chunks": [base64.b64encode(data[offset:offset + 12288]).decode("ascii")
+                                 for offset in range(0, len(data), 12288)]}
+              report["rawEvidenceComplete"] = True
 
           def fetch(url, destination, maximum, expected_size=None, expected_hash=None):
               destination = preflight(destination)
@@ -1116,9 +1255,109 @@ jobs:
                   preflight(root / folder).mkdir()
               token = secrets.token_hex(24)
               binding = {"repository": report["repository"], "sourceCommit": report["sourceCommit"],
-                         "runId": report["runId"], "runAttempt": report["runAttempt"], "token": token}
+                         "runId": report["runId"], "runAttempt": report["runAttempt"], "token": token,
+                         "audioStreams": audio_streams}
               write(root / "oem" / "binding.json", json.dumps(binding))
               write(root / "shared" / "binding.json", json.dumps(binding))
+              if audio_streams:
+                  report["scope"] += "; opt-in native WinMM/Pulse duplex tones, not Chromium/privacy/installed acceptance"
+                  report["notRun"]["audioStreams"] = "Native duplex experiment requested; not yet verified. Chromium capture still NOT_RUN."
+                  samples = bytearray()
+                  for frame in range(10 * 48000):
+                      value = round(5000 * math.sin(2 * math.pi * 997 * frame / 48000))
+                      samples.extend(struct.pack("<hh", value, value))
+                  fixture = io.BytesIO()
+                  with wave.open(fixture, "wb") as stream:
+                      stream.setparams((2, 2, 48000, 0, "NONE", "not compressed"))
+                      stream.writeframes(samples)
+                  write(root / "shared" / "audio-stimulus.wav", fixture.getvalue())
+                  host_audio = r'''
+          import datetime, hashlib, json, os, pathlib, signal, subprocess, time
+          root = pathlib.Path("/shared")
+          binding = json.loads((root / "binding.json").read_text())
+          os.environ.update(PULSE_COOKIE="/run/acceptpulse/cookie", PULSE_SERVER="unix:/run/acceptpulse/native")
+          result = {"binding": binding, "status": "BLOCKED", "errors": [], "commands": [],
+                    "startedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                    "routesVerified": False, "childrenExited": False}
+          recorder = player = None
+          def observe(args):
+              command = subprocess.run(args, capture_output=True, text=True, timeout=5)
+              result["commands"].append({"arguments": args, "exitCode": command.returncode,
+                                        "stdout": command.stdout, "stderr": command.stderr})
+              if command.returncode:
+                  raise RuntimeError("Pulse observation failed: " + repr(args))
+              return json.loads(command.stdout)
+          try:
+              recorder_args = ["/usr/bin/parecord", "--raw", "--format=s16le", "--rate=48000", "--channels=2",
+                               "--device=render.monitor", "/shared/render-monitor.pcm"]
+              player_args = ["/usr/bin/paplay", "--device=stimulus", "/shared/audio-stimulus.wav"]
+              result["binaries"] = {name: hashlib.sha256(pathlib.Path("/usr/bin", name).read_bytes()).hexdigest()
+                                    for name in ("parecord", "paplay", "pactl")}
+              recorder = subprocess.Popen(recorder_args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+              player = subprocess.Popen(player_args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+              result["recorder"] = {"pid": recorder.pid, "arguments": recorder_args}
+              result["player"] = {"pid": player.pid, "arguments": player_args}
+              sinks = observe(["/usr/bin/pactl", "--format=json", "list", "sinks"])
+              sources = observe(["/usr/bin/pactl", "--format=json", "list", "sources"])
+              sink_ids = [item["index"] for item in sinks if item["name"] == "stimulus"]
+              source_ids = [item["index"] for item in sources if item["name"] == "render.monitor"]
+              if len(sink_ids) != 1 or len(source_ids) != 1:
+                  raise RuntimeError("Missing or ambiguous isolated Pulse endpoints")
+              for attempt in range(10):
+                  if recorder.poll() is not None or player.poll() is not None:
+                      raise RuntimeError("Native audio child exited before route observation")
+                  outputs = observe(["/usr/bin/pactl", "--format=json", "list", "source-outputs"])
+                  inputs = observe(["/usr/bin/pactl", "--format=json", "list", "sink-inputs"])
+                  recording = [item for item in outputs if item.get("properties", {}).get("application.process.id") == str(recorder.pid)]
+                  playing = [item for item in inputs if item.get("properties", {}).get("application.process.id") == str(player.pid)]
+                  if (len(recording) == len(playing) == 1
+                      and recording[0]["source"] == source_ids[0] and playing[0]["sink"] == sink_ids[0]):
+                      result["routes"] = {"sinks": sinks, "sources": sources, "sourceOutputs": outputs, "sinkInputs": inputs}
+                      result["routesVerified"] = True
+                      break
+                  time.sleep(0.1)
+              if not result["routesVerified"]:
+                  raise RuntimeError("Actual process-bound isolated Pulse routes not observed")
+              pending = root / "audio-host-ready.pending.json"
+              pending.write_text(json.dumps(binding))
+              pending.replace(root / "audio-host-ready.json")
+              out, err = player.communicate(timeout=14)
+              result.update(playerExitCode=player.returncode, playerStdout=out.decode(), playerStderr=err.decode())
+              if player.returncode:
+                  raise RuntimeError("Native stimulus playback failed")
+              time.sleep(0.5)
+              recorder.send_signal(signal.SIGINT)
+              out, err = recorder.communicate(timeout=5)
+              result.update(recorderExitCode=recorder.returncode, recorderStdout=out.decode(), recorderStderr=err.decode())
+              if recorder.returncode:
+                  raise RuntimeError("Native render-monitor finalization failed")
+              result["status"] = "COMPLETE"
+          except Exception as error:
+              result["errors"].append(str(error))
+          finally:
+              for child in (player, recorder):
+                  if child is not None and child.poll() is None:
+                      try:
+                          child.terminate()
+                          try:
+                              child.communicate(timeout=3)
+                          except subprocess.TimeoutExpired:
+                              child.kill()
+                              child.communicate(timeout=3)
+                      except ProcessLookupError:
+                          child.communicate(timeout=3)
+                      except Exception as error:
+                          result["errors"].append("Owned child cleanup: " + str(error))
+              result["childrenExited"] = all(child is not None and child.poll() is not None for child in (player, recorder))
+              if result["errors"] or not result["childrenExited"]:
+                  result["status"] = "BLOCKED"
+              result["completedAt"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
+              pending = root / "audio-host.pending.json"
+              pending.write_text(json.dumps(result, indent=2))
+              pending.replace(root / "audio-host.json")
+          raise SystemExit(0 if result["status"] == "COMPLETE" else 1)
+          '''
+                  write(root / "shared" / "audio-host.py", host_audio.lstrip())
               guest = r'''
           $ErrorActionPreference = 'Stop'
           $ProgressPreference = 'SilentlyContinue'
@@ -1130,6 +1369,10 @@ jobs:
             stage = 'INITIAL_GUEST_OBSERVATIONS'; errorDetails = @()
             notRun = @('Nonzero capture/render monitor frames','SAPI/media encodings','Windows privacy deny/allow/restore',
               'Chromium getUserMedia','whisper-small_timestamped q8 CPU','Real htdemucs worker','EXE/MSIX acceptance')
+          }
+          if ($binding.audioStreams) {
+            $result.notRun = @($result.notRun | Where-Object { $_ -ne 'Nonzero capture/render monitor frames' })
+            $result.notRun += 'Native streams requested but not yet verified; not Chromium or installed-app capture'
           }
           function ConvertTo-ObservedFailure {
             param([ValidateNotNull()][System.Management.Automation.ErrorRecord]$Failure)
@@ -1269,6 +1512,141 @@ jobs:
             public static WaveOutCaps Output(uint id) {
               WaveOutCaps caps; uint rc=OutCaps((UIntPtr)id,out caps,(uint)Marshal.SizeOf(typeof(WaveOutCaps)));
               if(rc!=0) throw new Exception("waveOutGetDevCaps MMRESULT="+rc); return caps;
+            }
+            [StructLayout(LayoutKind.Sequential, Pack=2)]
+            struct StreamFormat {
+              public ushort encoding, channels; public uint sampleRate, bytesPerSecond;
+              public ushort blockAlign, bitsPerSample, extra;
+            }
+            [StructLayout(LayoutKind.Sequential)]
+            struct StreamHeader {
+              public IntPtr data; public uint length, recorded; public UIntPtr user;
+              public uint flags, loops; public IntPtr next; public UIntPtr reserved;
+            }
+            [DllImport("winmm.dll", ExactSpelling=true)]
+            static extern uint waveInOpen(out IntPtr device, uint index, ref StreamFormat format, UIntPtr callback, UIntPtr instance, uint flags);
+            [DllImport("winmm.dll", ExactSpelling=true)]
+            static extern uint waveOutOpen(out IntPtr device, uint index, ref StreamFormat format, UIntPtr callback, UIntPtr instance, uint flags);
+            [DllImport("winmm.dll", ExactSpelling=true)] static extern uint waveInPrepareHeader(IntPtr device, IntPtr header, uint bytes);
+            [DllImport("winmm.dll", ExactSpelling=true)] static extern uint waveOutPrepareHeader(IntPtr device, IntPtr header, uint bytes);
+            [DllImport("winmm.dll", ExactSpelling=true)] static extern uint waveInAddBuffer(IntPtr device, IntPtr header, uint bytes);
+            [DllImport("winmm.dll", ExactSpelling=true)] static extern uint waveInStart(IntPtr device);
+            [DllImport("winmm.dll", ExactSpelling=true)] static extern uint waveOutWrite(IntPtr device, IntPtr header, uint bytes);
+            [DllImport("winmm.dll", ExactSpelling=true)] static extern uint waveInStop(IntPtr device);
+            [DllImport("winmm.dll", ExactSpelling=true)] static extern uint waveInReset(IntPtr device);
+            [DllImport("winmm.dll", ExactSpelling=true)] static extern uint waveOutReset(IntPtr device);
+            [DllImport("winmm.dll", ExactSpelling=true)] static extern uint waveInUnprepareHeader(IntPtr device, IntPtr header, uint bytes);
+            [DllImport("winmm.dll", ExactSpelling=true)] static extern uint waveOutUnprepareHeader(IntPtr device, IntPtr header, uint bytes);
+            [DllImport("winmm.dll", ExactSpelling=true)] static extern uint waveInClose(IntPtr device);
+            [DllImport("winmm.dll", ExactSpelling=true)] static extern uint waveOutClose(IntPtr device);
+            public class StreamCall { public string api; public uint result; }
+            public class StreamResult {
+              public string phase="BLOCKED", startedAtUtc, completedAtUtc, captureSha256;
+              public uint captureIndex, renderIndex, captureBytes, renderBytes, waveHeaderBytes, waveFormatBytes, renderFrequencyHz=1733;
+              public bool captureDone, renderDone, memoryReleased;
+              public object format=new {encoding=1,channels=2,sampleRate=48000,bitsPerSample=16};
+              public WaveStringObservation captureBefore, renderBefore, captureAfter, renderAfter;
+              public System.Collections.Generic.List<StreamCall> calls=new System.Collections.Generic.List<StreamCall>();
+              public System.Collections.Generic.List<string> errors=new System.Collections.Generic.List<string>();
+            }
+            static void StreamCallResult(StreamResult row, string api, uint result, bool fail) {
+              row.calls.Add(new StreamCall {api=api,result=result});
+              if(result!=0) {
+                string error=api+" MMRESULT="+result;
+                row.errors.Add(error);
+                if(fail) throw new Exception(error);
+              }
+            }
+            public static StreamResult Duplex(uint captureIndex, uint renderIndex, string path) {
+              var row=new StreamResult {captureIndex=captureIndex,renderIndex=renderIndex,startedAtUtc=DateTime.UtcNow.ToString("o")};
+              IntPtr input=IntPtr.Zero, output=IntPtr.Zero, inputData=IntPtr.Zero, outputData=IntPtr.Zero;
+              IntPtr inputHeader=IntPtr.Zero, outputHeader=IntPtr.Zero;
+              bool inputPrepared=false, outputPrepared=false, inputClosed=true, outputClosed=true;
+              var format=new StreamFormat {encoding=1,channels=2,sampleRate=48000,bytesPerSecond=192000,blockAlign=4,bitsPerSample=16};
+              uint headerBytes=(uint)Marshal.SizeOf(typeof(StreamHeader));
+              row.waveHeaderBytes=headerBytes; row.waveFormatBytes=(uint)Marshal.SizeOf(typeof(StreamFormat));
+              try {
+                if(IntPtr.Size!=8 || headerBytes!=48 || row.waveFormatBytes!=18)
+                  throw new Exception("Unexpected native x64 stream ABI");
+                WaveString(1,captureIndex,0x812,0x811,out row.captureBefore);
+                WaveString(0,renderIndex,0x812,0x811,out row.renderBefore);
+                uint rc=waveInOpen(out input,captureIndex,ref format,UIntPtr.Zero,UIntPtr.Zero,0);
+                inputClosed=rc!=0; StreamCallResult(row,"waveInOpen",rc,true);
+                rc=waveOutOpen(out output,renderIndex,ref format,UIntPtr.Zero,UIntPtr.Zero,0);
+                outputClosed=rc!=0; StreamCallResult(row,"waveOutOpen",rc,true);
+                int inputLength=6*48000*4, outputLength=4*48000*4;
+                inputData=Marshal.AllocHGlobal(inputLength); outputData=Marshal.AllocHGlobal(outputLength);
+                Marshal.Copy(new byte[inputLength],0,inputData,inputLength);
+                var tone=new byte[outputLength];
+                for(int frame=0;frame<4*48000;frame++) {
+                  short value=(short)Math.Round(5000*Math.Sin(2*Math.PI*1733*frame/48000));
+                  tone[frame*4]=(byte)(value&255); tone[frame*4+1]=(byte)((value>>8)&255);
+                  tone[frame*4+2]=tone[frame*4]; tone[frame*4+3]=tone[frame*4+1];
+                }
+                Marshal.Copy(tone,0,outputData,tone.Length); row.renderBytes=(uint)tone.Length;
+                inputHeader=Marshal.AllocHGlobal((int)headerBytes); outputHeader=Marshal.AllocHGlobal((int)headerBytes);
+                Marshal.StructureToPtr(new StreamHeader {data=inputData,length=(uint)inputLength},inputHeader,false);
+                Marshal.StructureToPtr(new StreamHeader {data=outputData,length=(uint)outputLength},outputHeader,false);
+                rc=waveInPrepareHeader(input,inputHeader,headerBytes); inputPrepared=rc==0;
+                StreamCallResult(row,"waveInPrepareHeader",rc,true);
+                rc=waveOutPrepareHeader(output,outputHeader,headerBytes); outputPrepared=rc==0;
+                StreamCallResult(row,"waveOutPrepareHeader",rc,true);
+                StreamCallResult(row,"waveInAddBuffer",waveInAddBuffer(input,inputHeader,headerBytes),true);
+                StreamCallResult(row,"waveInStart",waveInStart(input),true);
+                StreamCallResult(row,"waveOutWrite",waveOutWrite(output,outputHeader,headerBytes),true);
+                var timer=System.Diagnostics.Stopwatch.StartNew();
+                while(timer.ElapsedMilliseconds<12000) {
+                  var captured=(StreamHeader)Marshal.PtrToStructure(inputHeader,typeof(StreamHeader));
+                  var rendered=(StreamHeader)Marshal.PtrToStructure(outputHeader,typeof(StreamHeader));
+                  row.captureDone=(captured.flags&1)!=0; row.renderDone=(rendered.flags&1)!=0;
+                  row.captureBytes=captured.recorded;
+                  if(row.captureDone && row.renderDone) break;
+                  System.Threading.Thread.Sleep(10);
+                }
+                if(!row.captureDone || !row.renderDone || row.captureBytes!=(uint)inputLength)
+                  throw new Exception("Native buffers did not complete within finite stream deadline");
+                var bytes=new byte[inputLength]; Marshal.Copy(inputData,bytes,0,bytes.Length);
+                System.IO.File.WriteAllBytes(path,bytes);
+                using(var hash=System.Security.Cryptography.SHA256.Create())
+                  row.captureSha256=BitConverter.ToString(hash.ComputeHash(bytes)).Replace("-","").ToLowerInvariant();
+                WaveString(1,captureIndex,0x812,0x811,out row.captureAfter);
+                WaveString(0,renderIndex,0x812,0x811,out row.renderAfter);
+              } catch(Exception error) { row.errors.Add(error.ToString()); }
+              finally {
+                if(!inputClosed) {
+                  StreamCallResult(row,"waveInStop",waveInStop(input),false);
+                  StreamCallResult(row,"waveInReset",waveInReset(input),false);
+                }
+                if(!outputClosed) StreamCallResult(row,"waveOutReset",waveOutReset(output),false);
+                if(inputPrepared) {
+                  uint rc=waveInUnprepareHeader(input,inputHeader,headerBytes);
+                  StreamCallResult(row,"waveInUnprepareHeader",rc,false); inputPrepared=rc!=0;
+                }
+                if(outputPrepared) {
+                  uint rc=waveOutUnprepareHeader(output,outputHeader,headerBytes);
+                  StreamCallResult(row,"waveOutUnprepareHeader",rc,false); outputPrepared=rc!=0;
+                }
+                if(!inputClosed) {
+                  uint rc=waveInClose(input); StreamCallResult(row,"waveInClose",rc,false); inputClosed=rc==0;
+                }
+                if(!outputClosed) {
+                  uint rc=waveOutClose(output); StreamCallResult(row,"waveOutClose",rc,false); outputClosed=rc==0;
+                }
+                // Never free a buffer still owned by a failed native device lifecycle.
+                if(inputClosed && !inputPrepared) {
+                  if(inputHeader!=IntPtr.Zero) Marshal.FreeHGlobal(inputHeader);
+                  if(inputData!=IntPtr.Zero) Marshal.FreeHGlobal(inputData);
+                }
+                if(outputClosed && !outputPrepared) {
+                  if(outputHeader!=IntPtr.Zero) Marshal.FreeHGlobal(outputHeader);
+                  if(outputData!=IntPtr.Zero) Marshal.FreeHGlobal(outputData);
+                }
+                row.memoryReleased=inputClosed && outputClosed && !inputPrepared && !outputPrepared;
+                row.completedAtUtc=DateTime.UtcNow.ToString("o");
+                if(row.errors.Count==0 && row.captureDone && row.renderDone && row.memoryReleased)
+                  row.phase="COMPLETE_NATIVE_DUPLEX_STREAMS";
+              }
+              return row;
             }
             // Read-only COM slots/GUIDs: Windows SDK mmdeviceapi.h,
             // devicetopology.h, propsys.h and functiondiscoverykeys_devpkey.h.
@@ -2004,6 +2382,28 @@ jobs:
             # member hash, provider-selected certificate/signature/time and policy.
             $result.checks.microsoftInboxHda = $result.checks.duplexEndpoints -and
               $result.audio.bindings.Count -eq $endpoints.Count -and $endpoints.Count -gt 0
+            if ($binding.audioStreams) {
+              $result.stage='NATIVE_DUPLEX_STREAMS'
+              if (@($result.checks.Values | Where-Object { $_ -ne $true }).Count -ne 0) { throw 'Initial prerequisites failed before native streams' }
+              $capture=@($endpoints | Where-Object flow -eq capture)
+              $render=@($endpoints | Where-Object flow -eq render)
+              if ($capture.Count -ne 1 -or $render.Count -ne 1) { throw 'Native stream experiment requires one concrete endpoint per flow' }
+              $bindingText=$binding | ConvertTo-Json -Compress
+              [IO.File]::WriteAllText('\\host.lan\Data\audio-guest-ready.pending.json',$bindingText)
+              Move-Item -LiteralPath '\\host.lan\Data\audio-guest-ready.pending.json' -Destination '\\host.lan\Data\audio-guest-ready.json'
+              $ready=[Diagnostics.Stopwatch]::StartNew()
+              while (!(Test-Path -LiteralPath '\\host.lan\Data\audio-host-ready.json') -and $ready.Elapsed.TotalSeconds -lt 90) {
+                Start-Sleep -Milliseconds 250
+              }
+              $hostBinding=Get-Content -Raw -LiteralPath '\\host.lan\Data\audio-host-ready.json' | ConvertFrom-Json
+              if (($hostBinding | ConvertTo-Json -Compress) -cne $bindingText) { throw 'Native audio host control binding mismatch' }
+              $result.audio['streams']=[ConsoleAudioProbe]::Duplex($capture[0].waveBinding.waveIndex,$render[0].waveBinding.waveIndex,
+                '\\host.lan\Data\native-capture.pcm')
+              $result.checks.nativeAudioStreams=$result.audio.streams.phase -ceq 'COMPLETE_NATIVE_DUPLEX_STREAMS' -and
+                $result.audio.streams.errors.Count -eq 0 -and $result.audio.streams.memoryReleased
+              if (!$result.checks.nativeAudioStreams) { throw 'Native duplex buffer or lifecycle observation failed; see audio.streams' }
+              $result.notRun=@($result.notRun | Where-Object { $_ -ne 'Native streams requested but not yet verified; not Chromium or installed-app capture' })
+            }
             if (@($result.checks.Values | Where-Object { $_ -ne $true }).Count -eq 0) { $result.status='INITIAL_OBSERVATIONS_COMPLETE_NOT_ACCEPTANCE' }
           } catch {
             $failure=$_
@@ -2032,6 +2432,10 @@ jobs:
               for name in ("guest.pending.json", "guest.json", "share-write.txt", "console.png", "answer.json", "qemu.json",
                            "pulse.log", "pulse-info.log", "pulse-sinks.log", "pulse-sources.log", "network-preexec.json"):
                   preflight(root / "shared" / name)
+              if audio_streams:
+                  for name in ("audio-guest-ready.pending.json", "audio-guest-ready.json", "audio-host-ready.pending.json",
+                               "audio-host-ready.json", "audio-host.pending.json", "audio-host.json", "native-capture.pcm", "render-monitor.pcm"):
+                      preflight(root / "shared" / name)
               run(docker + ["run", "--detach", "--name", owner, "--label", label + "=" + owner,
                   "--device", "/dev/kvm", "--device", "/dev/net/tun", "--cap-add", "NET_ADMIN",
                   "--memory", "9g", "--cpus", "4", "--pids-limit", "512", "--stop-timeout", "45",
@@ -2044,6 +2448,14 @@ jobs:
                   "--mount", "type=bind,src=" + str(iso.resolve()) + ",dst=/custom.iso,readonly", image], timeout=60)
               boot_deadline = min(deadline - 120, time.monotonic() + 110 * 60)
               while time.monotonic() < boot_deadline:
+                  ready_path = root / "shared" / "audio-guest-ready.json"
+                  if audio_streams and audio_process is None and ready_path.exists():
+                      if json.loads(retained_bytes(ready_path).decode("utf-8")) != binding:
+                          raise RuntimeError("Native audio guest readiness binding mismatch")
+                      arguments = docker + ["exec", owner, "python3", "/shared/audio-host.py"]
+                      report["nativeAudioHostCommand"] = {"arguments": arguments, "startedAt": now(),
+                          "helperSha256": hashlib.sha256((root / "shared" / "audio-host.py").read_bytes()).hexdigest()}
+                      audio_process = subprocess.Popen(arguments, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
                   if (root / "shared" / "guest.json").exists():
                       break
                   state = run(docker + ["inspect", owner, "--format", "{{.State.Status}}"], retain=False).strip()
@@ -2108,12 +2520,28 @@ jobs:
                   raise RuntimeError("Preexec/effective container network namespace mismatch")
               expected_checks = {"shareReadBinding", "localConsole", "expectedOs", "hardware", "noRemoteDesktop",
                                  "realGui", "duplexEndpoints", "microsoftInboxHda", "shareWriteReadback"}
+              if audio_streams:
+                  expected_checks.add("nativeAudioStreams")
               if (observed.get("status") != "INITIAL_OBSERVATIONS_COMPLETE_NOT_ACCEPTANCE"
                   or set(observed.get("checks", {})) != expected_checks
                   or any(value is not True for value in observed["checks"].values()) or observed.get("errors") != []):
                   raise RuntimeError("Initial guest observations incomplete or failed; guest status=" +
                                      repr(observed.get("status")) + "; guest errors=" + json.dumps(observed.get("errors")))
               validate_audio_evidence(observed["audio"])
+              if audio_streams:
+                  if audio_process is None:
+                      raise RuntimeError("Native audio helper never started")
+                  stdout, stderr = audio_process.communicate(timeout=45)
+                  report["nativeAudioHostCommand"].update(exitCode=audio_process.returncode, completedAt=now(),
+                      stdout=stdout.decode("utf-8")[-12000:], stderr=stderr.decode("utf-8")[-12000:])
+                  report["nativeAudioHost"] = json.loads(retained_bytes(root / "shared" / "audio-host.json").decode("utf-8"))
+                  if audio_process.returncode:
+                      raise RuntimeError("Owned native Pulse experiment failed; inspect retained host receipt")
+                  report["nativeAudioStreams"] = validate_stream_evidence(observed["audio"]["streams"],
+                      observed["audio"]["endpoints"], report["nativeAudioHost"],
+                      retained_bytes(root / "shared" / "native-capture.pcm"),
+                      retained_bytes(root / "shared" / "render-monitor.pcm"), binding)
+                  report["notRun"]["audioStreams"] = "Native WinMM duplex tones observed; real Chromium/installed-app capture still NOT_RUN."
               save()
               if (len(runtime["qemu"]) != 1 or runtime["qemu"][0]["arguments"] != report["qemu"]["arguments"]
                   or runtime["forbiddenProcesses"]
@@ -2126,6 +2554,22 @@ jobs:
               report["status"] = "BLOCKED"
               report["failures"].append({"observedAt": now(), "error": str(error).replace(password, "[REDACTED]")[-16000:]})
           finally:
+              if audio_process is not None and audio_process.poll() is None:
+                  try:
+                      stdout, stderr = audio_process.communicate(timeout=45)
+                      report["nativeAudioHostCommand"].update(exitCode=audio_process.returncode, completedAt=now(),
+                          stdout=stdout.decode("utf-8")[-12000:], stderr=stderr.decode("utf-8")[-12000:])
+                  except subprocess.TimeoutExpired:
+                      audio_process.kill()
+                      stdout, stderr = audio_process.communicate(timeout=5)
+                      report["status"] = "BLOCKED"
+                      report["failures"].append({"observedAt": now(), "error": "Native audio helper exceeded finalization budget"})
+              if audio_streams and initialized:
+                  try:
+                      retain_stream_transport()
+                  except Exception as error:
+                      report["status"] = "BLOCKED"
+                      report["failures"].append({"observedAt": now(), "error": "Raw native evidence retention: " + str(error)})
               report["collectionCompletedAt"] = now()
               if initialized:
                   save()
