@@ -495,10 +495,14 @@ jobs:
                       need(type(trust["winVerifyTrustLong"]) is int and trust["winVerifyTrustLong"] == 0
                            and trust["closeLong"] == 0 and trust["catalogContextReleased"] is True
                            and trust["catalogAdminReleased"] is True, "native trust/cleanup failure")
+                      # CPD's low word carries WTD policy; optional high-word
+                      # revocation overrides must not contradict that policy.
                       need(trust["actionGuid"].lower() == "00aac56b-cd44-11d0-8cc2-00c04fc295ee"
                            and trust["providerChoice"] == 2 and trust["submittedFlags"] == trust["providerTrustFlags"] == 0x3080
                            and trust["submittedRevocation"] == 0 and trust["providerError"] == trust["providerFinalError"] == 0
-                           and trust["providerFlags"] & 0x80000 and not trust["providerFlags"] & 0x10000,
+                           and type(trust["providerFlags"]) is int and 0 <= trust["providerFlags"] <= 0xFFFFFFFF
+                           and trust["providerFlags"] & 0xFFFF == 0x3080
+                           and trust["providerFlags"] & 0xF0000 in (0, 0x80000),
                            "provider effective revocation/policy mismatch")
                       signer = trust["selectedSigner"]
                       certificate = base64.b64decode(signer["certificateBase64"], validate=True)
